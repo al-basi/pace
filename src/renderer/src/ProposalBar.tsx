@@ -1,0 +1,132 @@
+// Review of what the assistant proposed. Sits above the calendar while a
+// proposal is pending; the same changes are drawn as dashed blocks in the views.
+
+import { CalendarPlus, Check as CheckIcon, ChevronDown, MessageSquare, MoveRight, Sparkles, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
+import type { Change, Doc, Proposal } from '../../core/types'
+import { useUi } from './app-context'
+import { plural, t } from './i18n'
+import { useStore } from './store'
+import { IconButton, colorVar, cx } from './ui'
+
+export function sourceName(source: string): string {
+  if (source === 'autoplan') return t('the built-in planner')
+  if (source === 'chat:claude') return 'Claude Code'
+  if (source === 'chat:codex') return 'Codex'
+  return t('your assistant (MCP)')
+}
+
+/** Day to show for a proposal: where its first change lands. */
+export function proposalDay(p: Proposal, doc: Doc, tz: string): string | null {
+  for (const ch of p.changes) {
+    if (ch.op === 'create_event') return dayKey(ch.start, tz)
+    const ev = ch.op === 'update_event' || ch.op === 'delete_event' ? doc.events.find((e) => e.id === ch.eventId) : undefined
+    if (ch.op === 'update_event') return dayKey(ch.patch.start ?? ev?.start ?? 0, tz)
+    if (ev) return dayKey(ev.start, tz)
+  }
+  return null
+}
+
+export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean): { icon: 'add' | 'move' | 'delete' | 'calendar'; title: string; detail: string; color?: string; day?: string } {
+  const when = (start: number, end: number) => `${fmtDayShort(dayKey(start, tz))}, ${fmtTime(start, tz, hour12)}–${fmtTime(end, tz, hour12)}`
+  if (ch.op === 'create_calendar') return { icon: 'calendar', title: t('New calendar “{name}”', { name: ch.name }), detail: t('Created when you accept an event in it'), color: ch.color }
+  if (ch.op === 'create_event') {
+    const subject = doc.subjects.find((s) => s.id === ch.subjectId)
+    return { icon: 'add', title: ch.title, detail: when(ch.start, ch.end), color: subject?.color, day: dayKey(ch.start, tz) }
+  }
+  const ev = doc.events.find((e) => e.id === ch.eventId)
+  const color = doc.subjects.find((s) => s.id === ev?.subjectId)?.color ?? doc.calendars.find((c) => c.id === ev?.calendarId)?.color
+  if (ch.op === 'delete_event') return { icon: 'delete', title: t('Delete “{title}”', { title: ev?.title ?? t('an event that no longer exists') }), detail: ev ? when(ev.start, ev.end) : '', color, day: ev ? dayKey(ev.start, tz) : undefined }
+  const start = ch.patch.start ?? ev?.start ?? 0
+  const end = ch.patch.end ?? ev?.end ?? 0
+  const moved = ev && (start !== ev.start || end !== ev.end)
+  return {
+    icon: 'move',
+    title: ch.patch.title && ch.patch.title !== ev?.title ? t('Rename “{from}” to “{to}”', { from: ev?.title ?? '', to: ch.patch.title }) : t('Move “{title}”', { title: ev?.title ?? '' }),
+    detail: moved && ev ? `${when(ev.start, ev.end)} → ${when(start, end)}` : when(start, end),
+    color,
+    day: dayKey(start, tz)
+  }
+}
+
+const ICONS = { add: CalendarPlus, move: MoveRight, delete: Trash2, calendar: CalendarPlus }
+
+export function ProposalBar() {
+  const { doc, pending, tz, dispatch } = useStore()
+  const ui = useUi()
+  const [open, setOpen] = useState(true)
+  if (!pending.length) return null
+  return (
+    <div className="proposals">
+      {pending.map((p) => {
+        const todo = p.changes.filter((c) => c.status === 'pending')
+        const resolve = (accept: string[], reject: string[]) => dispatch({ type: 'proposal/resolve', proposalId: p.id, accept, reject, at: Date.now() })
+        const day = proposalDay(p, doc, tz)
+        return (
+          <section key={p.id} className="proposal" aria-label={t('Proposal')}>
+            <header>
+              <span className="proposal-spark">
+                <Sparkles size={16} />
+              </span>
+              <div className="proposal-title">
+                <strong>{t('Proposal from {who}', { who: sourceName(p.source) })}</strong>
+                <span>{t('{n} waiting for you. Nothing is saved until you accept.', { n: plural(todo.length, 'change', 'changes') })}</span>
+              </div>
+              <button type="button" className="btn primary" onClick={() => resolve(todo.map((c) => c.id), [])}>
+                <CheckIcon size={14} /> {t('Accept all')}
+              </button>
+              <button type="button" className="btn" onClick={() => resolve([], todo.map((c) => c.id))}>
+                {t('Reject all')}
+              </button>
+              <IconButton label={t('Ask the assistant for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
+                <MessageSquare size={15} />
+              </IconButton>
+              <IconButton label={open ? t('Hide details') : t('Show details')} onClick={() => setOpen(!open)} className={cx('chev', open && 'open')}>
+                <ChevronDown size={16} />
+              </IconButton>
+            </header>
+            {open && (
+              <div className="proposal-body">
+                {p.rationale && <p className="proposal-why">{p.rationale}</p>}
+                <ul>
+                  {todo.map((ch, i) => {
+                    const d = describeChange(ch, doc, tz, doc.settings.hour12)
+                    const Icon = ICONS[d.icon]
+                    return (
+                      <li key={ch.id} style={{ ...colorVar(d.color ?? 'var(--accent)'), animationDelay: `${Math.min(i, 12) * 35}ms` }}>
+                        <button type="button" className="proposal-change" onClick={() => d.day && ui.goTo(d.day)} disabled={!d.day}>
+                          <Icon size={14} />
+                          <span className="proposal-change-title">{d.title}</span>
+                          <span className="proposal-change-when">{d.detail}</span>
+                        </button>
+                        {ch.op !== 'create_calendar' && (
+                          <>
+                            <IconButton label={t('Accept this change')} onClick={() => resolve([ch.id], [])} className="ok">
+                              <CheckIcon size={14} />
+                            </IconButton>
+                            <IconButton label={t('Reject this change')} onClick={() => resolve([], [ch.id])}>
+                              <X size={14} />
+                            </IconButton>
+                          </>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {day && (
+                  <p className="hint">
+                    {t('The dashed blocks in the calendar are this proposal. Drag one to adjust it before accepting.')}{' '}
+                    <button type="button" className="link" onClick={() => ui.goTo(day, 'week')}>
+                      {t('Show the week')}
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}

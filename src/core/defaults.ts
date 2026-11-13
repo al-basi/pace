@@ -1,0 +1,132 @@
+import type { Calendar, Doc, PlanningRules, Settings, WidgetInstance, WidgetType } from './types'
+import { newId } from './util'
+
+export const DEFAULT_RULES: PlanningRules = {
+  earliestStart: '08:00',
+  latestEnd: '20:00',
+  maxStudyHoursPerDay: 4,
+  daysOff: [0],
+  breakMinutes: 15,
+  bufferMinutes: 15,
+  lectureMinutes: 90,
+  custom: ''
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'system',
+  palette: 'marker',
+  weekStart: 1,
+  dayStartHour: 7,
+  dayEndHour: 22,
+  defaultEventMinutes: 60,
+  timezone: 'Europe/Oslo',
+  refreshMinutes: 60,
+  hour12: false,
+  showWeekNumbers: true,
+  showWeekends: true,
+  dimPast: true,
+  chatProvider: 'claude',
+  focusMinutes: 25,
+  breakMinutes: 5
+}
+
+export const widget = (type: WidgetType, config: Record<string, unknown> = {}): WidgetInstance => ({ id: newId(), type, config })
+
+export function defaultWidgets(): WidgetInstance[] {
+  return [widget('agenda'), widget('examStatus'), widget('lectureProgress'), widget('backlog'), widget('deadlines'), widget('studyLoad'), widget('streak'), widget('focus')]
+}
+
+export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone): Doc {
+  const calendars: Calendar[] = [
+    { id: newId(), name: 'Personal', color: '#3D6BFF', visible: true, kind: 'local' },
+    { id: newId(), name: 'Study plan', color: '#8B5CF6', visible: true, kind: 'local' }
+  ]
+  return {
+    version: 1,
+    calendars,
+    events: [],
+    subjects: [],
+    overlays: {},
+    widgets: defaultWidgets(),
+    settings: { ...DEFAULT_SETTINGS, timezone },
+    rules: { ...DEFAULT_RULES },
+    instruction: null,
+    proposals: [],
+    chat: [],
+    focusLog: [],
+    ui: { view: 'week', date: today, dockTab: 'widgets', dockOpen: true, sidebarOpen: true }
+  }
+}
+
+// ---- Templates --------------------------------------------------------------
+
+export interface Template {
+  id: string
+  name: string
+  description: string
+  calendars: { name: string; color: string }[]
+  widgets: WidgetType[]
+  rules?: Partial<PlanningRules>
+}
+
+export const TEMPLATES: Template[] = [
+  {
+    id: 'semester',
+    name: 'Regular semester',
+    description: 'Keep up with lectures week by week. Adds a study plan and deadline calendar, and widgets for progress and the week ahead.',
+    calendars: [
+      { name: 'Study plan', color: '#8B5CF6' },
+      { name: 'Deadlines', color: '#E5484D' },
+      { name: 'Events', color: '#16A37B' }
+    ],
+    widgets: ['agenda', 'nextLecture', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'weekLoad', 'streak'],
+    rules: { maxStudyHoursPerDay: 4, daysOff: [0] }
+  },
+  {
+    id: 'exam',
+    name: 'Exam period',
+    description: 'Count down and catch up. Adds an exam prep calendar, longer study days, and widgets for exam status, backlog and focus.',
+    calendars: [
+      { name: 'Exam prep', color: '#F97316' },
+      { name: 'Study plan', color: '#8B5CF6' }
+    ],
+    widgets: ['examStatus', 'countdown', 'backlog', 'lectureProgress', 'focus', 'heatmap', 'streak', 'agenda'],
+    rules: { maxStudyHoursPerDay: 7, daysOff: [], latestEnd: '21:00' }
+  },
+  {
+    id: 'minimal',
+    name: 'Just a calendar',
+    description: 'A quiet setup with today, deadlines and a notepad.',
+    calendars: [{ name: 'Personal', color: '#3D6BFF' }],
+    widgets: ['agenda', 'deadlines', 'note']
+  }
+]
+
+export function applyTemplate(doc: Doc, templateId: string): Doc {
+  const t = TEMPLATES.find((x) => x.id === templateId)
+  if (!t) return doc
+  const calendars = [...doc.calendars]
+  for (const c of t.calendars) {
+    if (!calendars.some((x) => x.name.toLowerCase() === c.name.toLowerCase())) {
+      calendars.push({ id: newId(), name: c.name, color: c.color, visible: true, kind: 'local' })
+    }
+  }
+  return { ...doc, calendars, widgets: t.widgets.map((type) => widget(type)), rules: { ...doc.rules, ...t.rules } }
+}
+
+export const WIDGET_CATALOG: { type: WidgetType; name: string; description: string }[] = [
+  { type: 'agenda', name: 'Today', description: 'What is left of today, with check-off.' },
+  { type: 'nextLecture', name: 'Next lecture', description: 'The next lecture, where it is and how long until it starts.' },
+  { type: 'countdown', name: 'Countdown', description: 'Days left to an exam or any date you choose.' },
+  { type: 'examStatus', name: 'Exam status', description: 'Per exam: days left, lectures left, and whether your pace gets you there.' },
+  { type: 'lectureProgress', name: 'Lecture progress', description: 'Reviewed, held and total lectures per subject.' },
+  { type: 'backlog', name: 'Catch-up list', description: 'Unreviewed lectures, oldest first. Tick them off here.' },
+  { type: 'progress', name: 'Progress bar', description: 'Done versus planned for a calendar or subject, this week or today.' },
+  { type: 'deadlines', name: 'Deadlines', description: 'Hand-ins and exams coming up.' },
+  { type: 'studyLoad', name: 'Study time this week', description: 'Planned study hours against the free time you have left.' },
+  { type: 'weekLoad', name: 'Week at a glance', description: 'Hours per day, split into teaching, study and everything else.' },
+  { type: 'heatmap', name: 'Study heatmap', description: 'Study time per day over the last weeks.' },
+  { type: 'streak', name: 'Streak', description: 'Days in a row you reviewed or studied something.' },
+  { type: 'focus', name: 'Focus timer', description: 'A pomodoro timer. Finished rounds count as study time.' },
+  { type: 'note', name: 'Notepad', description: 'A sticky note for whatever you need to remember.' }
+]

@@ -1,0 +1,143 @@
+/* Design tokens. Every colour, size and motion value the app uses is defined
+   here, so a theme is just another block of variables. See docs/design/design-system.md. */
+
+:root {
+  /* Type */
+  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Instrument Sans Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-lg: 15px;
+  --text-xl: 19px;
+  --text-2xl: 26px;
+  --text-3xl: 38px;
+
+  /* Space (4px base) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* Corners: small for controls, medium for blocks, large for panels */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-full: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --fast: 120ms;
+  --med: 220ms;
+  --slow: 420ms;
+
+  /* Layout */
+  --topbar-h: 48px;
+  --sidebar-w: 248px;
+  --dock-w: 344px;
+  --hour-h: 52px;
+}
+
+/* ---- Marker (default): cool paper, ink blue, highlighter yellow ---- */
+:root,
+[data-palette='marker'] {
+  --paper: #f4f5fa;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: #eceef6;
+  --ink: #1b2140;
+  --ink-2: #454c6e;
+  --muted: #6f7696;
+  --line: #e1e4ef;
+  --line-strong: #cdd2e3;
+  --accent: #3d4ee8;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8ebff;
+  --hl: #ffe066;
+  --hl-ink: #3b2f00;
+  --done: #17a673;
+  --warn: #d98a00;
+  --danger: #e5484d;
+  --shadow-1: 0 1px 2px rgb(27 33 64 / 6%), 0 2px 8px rgb(27 33 64 / 5%);
+  --shadow-2: 0 4px 12px rgb(27 33 64 / 8%), 0 16px 40px rgb(27 33 64 / 12%);
+  --event-mix: 15%;
+  --event-ink-mix: 62%;
+  color-scheme: light;
+}
+
+/* Dark mode is neutral black and dark grey in every scheme; only the accent and marker change. */
+[data-theme='dark'],
+[data-theme='dark'][data-palette='marker'],
+[data-theme='dark'][data-palette='fjord'],
+[data-theme='dark'][data-palette='plum'] {
+  --paper: #0e0e0f;
+  --surface: #171718;
+  --raised: #202022;
+  --sunken: #0a0a0b;
+  --ink: #ededee;
+  --ink-2: #c5c5c9;
+  --muted: #8e8e96;
+  --line: #29292c;
+  --line-strong: #3a3a3f;
+  --accent: #8d9bff;
+  --accent-ink: #0d0f24;
+  --accent-soft: #23263f;
+  --hl: #f2c94c;
+  --hl-ink: #2b2200;
+  --done: #3ecf9a;
+  --warn: #f0b429;
+  --danger: #ff6b70;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 2px 8px rgb(0 0 0 / 30%);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 45%), 0 16px 40px rgb(0 0 0 / 55%);
+  --event-mix: 22%;
+  --event-ink-mix: 38%;
+  color-scheme: dark;
+}
+
+/* ---- Fjord: sea-glass greens and a coral marker ---- */
+[data-palette='fjord'] {
+  --paper: #f1f6f5;
+  --sunken: #e6efed;
+  --ink: #12302f;
+  --ink-2: #375655;
+  --muted: #64807e;
+  --line: #d9e6e3;
+  --line-strong: #c2d5d1;
+  --accent: #0b7a75;
+  --accent-soft: #d8f0ed;
+  --hl: #ffb4a2;
+  --hl-ink: #4a1505;
+}
+[data-theme='dark'][data-palette='fjord'] {
+  --accent: #4fd1c5;
+  --accent-ink: #062321;
+  --accent-soft: #16302e;
+  --hl: #ff9e87;
+  --hl-ink: #3d1003;
+}
+
+/* ---- Plum: warm evening tones with a mint marker ---- */
+[data-palette='plum'] {
+  --paper: #f8f4f7;
+  --sunken: #f0e9ef;
+  --ink: #2d1b33;
+  --ink-2: #57425e;
+  --muted: #84708a;
+  --line: #eadfe8;
+  --line-strong: #d8c8d6;
+  --accent: #a2379b;
+  --accent-soft: #f8e3f6;
+  --hl: #a8f0cf;
+  --hl-ink: #063a24;
+}
+[data-theme='dark'][data-palette='plum'] {
+  --accent: #e58be0;
+  --accent-ink: #2a0e28;
+  --accent-soft: #3a2139;
+  --hl: #7fe3b8;
+  --hl-ink: #042a1a;
+}

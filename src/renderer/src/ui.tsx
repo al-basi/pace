@@ -1,0 +1,227 @@
+// Small shared building blocks.
+
+import { Check as CheckIcon, MoreHorizontal, X } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { SWATCHES, isHexColor } from '../../core/util'
+import { t } from './i18n'
+import { api, useStore } from './store'
+
+export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
+export const colorVar = (color: string) => ({ '--c': color }) as CSSProperties
+
+/** Round check-off button. The tick draws itself when it becomes checked. */
+export function Check({ checked, onChange, label, small }: { checked: boolean; onChange(next: boolean): void; label?: string; small?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label ?? (checked ? t('Mark as not done') : t('Mark as done'))}
+      title={label ?? (checked ? t('Mark as not done') : t('Mark as done'))}
+      className={cx('check', checked && 'on', small && 'small')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onChange(!checked)
+      }}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 8.5l3 3 6-7" />
+      </svg>
+    </button>
+  )
+}
+
+export function IconButton({ label, onClick, children, active, className }: { label: string; onClick?(e: React.MouseEvent): void; children: ReactNode; active?: boolean; className?: string }) {
+  return (
+    <button type="button" className={cx('icon-btn', active && 'active', className)} aria-label={label} title={label} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose(): void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    const first = ref.current?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.modal-close)')
+    first?.focus()
+    return () => previous?.focus?.()
+  }, [])
+  return (
+    <div
+      className="scrim"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          onClose()
+        }
+      }}
+    >
+      <div ref={ref} className={cx('modal', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title}>
+        <header className="modal-head">
+          <h2>{title}</h2>
+          <IconButton label={t('Close')} onClick={onClose} className="modal-close">
+            <X size={18} />
+          </IconButton>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </div>
+  )
+}
+
+export function Field({ label, hint, children, row }: { label: string; hint?: string; children: ReactNode; row?: boolean }) {
+  return (
+    <label className={cx('field', row && 'row')}>
+      <span className="field-label">
+        {label}
+        {hint && <span className="field-hint">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+export function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange(next: boolean): void; label: string; hint?: string }) {
+  return (
+    <label className="switch-row">
+      <span className="field-label">
+        {label}
+        {hint && <span className="field-hint">{hint}</span>}
+      </span>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} className={cx('switch', checked && 'on')} onClick={() => onChange(!checked)}>
+        <span />
+      </button>
+    </label>
+  )
+}
+
+export function Segmented<T extends string>({ options, value, onChange, label }: { options: { value: T; label: string }[]; value: T; onChange(v: T): void; label: string }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={cx(o.value === value && 'on')} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Swatches for speed, plus the system colour picker for any colour. */
+export function ColorField({ value, onChange }: { value: string; onChange(color: string): void }) {
+  return (
+    <div className="color-field">
+      {SWATCHES.map((c) => (
+        <button key={c} type="button" className={cx('swatch', c.toLowerCase() === value.toLowerCase() && 'on')} style={{ background: c }} aria-label={t('Colour {c}', { c })} onClick={() => onChange(c)} />
+      ))}
+      <label className="swatch custom" style={{ background: value }} title={t('Pick any colour')}>
+        <input type="color" value={isHexColor(value) ? value : '#3D6BFF'} onChange={(e) => onChange(e.target.value)} aria-label={t('Pick any colour')} />
+      </label>
+    </div>
+  )
+}
+
+export interface MenuItem {
+  label: string
+  onSelect(): void
+  danger?: boolean
+  disabled?: boolean
+}
+
+export function Menu({ items, label, children }: { items: MenuItem[]; label: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <IconButton label={label} onClick={() => setOpen((o) => !o)} active={open}>
+        {children ?? <MoreHorizontal size={16} />}
+      </IconButton>
+      {open && (
+        <div className="menu" role="menu">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              className={cx(it.danger && 'danger')}
+              onClick={() => {
+                setOpen(false)
+                it.onSelect()
+              }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Toasts() {
+  const { toasts, dismissToast } = useStore()
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {toasts.map((x) => (
+        <div key={x.id} className={cx('toast', x.error && 'error')}>
+          {!x.error && !x.undo && <CheckIcon size={15} />}
+          <span>{t(x.text)}</span>
+          {x.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                api.undo()
+                dismissToast(x.id)
+              }}
+            >
+              {t('Undo')}
+            </button>
+          )}
+          <button type="button" className="toast-x" aria-label={t('Dismiss')} onClick={() => dismissToast(x.id)}>
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Text input that saves when you leave it or press Enter, so typing is not one undo step per key. */
+export function CommitInput({ value, onCommit, ...rest }: { value: string; onCommit(v: string): void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  return (
+    <input
+      {...rest}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        rest.onKeyDown?.(e)
+      }}
+    />
+  )
+}
+
+export function CommitTextarea({ value, onCommit, ...rest }: { value: string; onCommit(v: string): void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  return <textarea {...rest} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== value && onCommit(draft)} />
+}

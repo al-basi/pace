@@ -1,0 +1,36 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+// The renderer gets this narrow API and nothing else: no Node, no file system.
+const api = {
+  getState: () => ipcRenderer.invoke('state:get'),
+  dispatch: (action: unknown) => ipcRenderer.send('dispatch', action),
+  undo: () => ipcRenderer.send('undo'),
+  redo: () => ipcRenderer.send('redo'),
+  onState: (cb: (state: unknown) => void) => {
+    ipcRenderer.on('state', (_e, s) => cb(s))
+  },
+  onFeeds: (cb: (feeds: unknown) => void) => {
+    ipcRenderer.on('feeds', (_e, f) => cb(f))
+  },
+  onNotify: (cb: (n: unknown) => void) => {
+    ipcRenderer.on('notify', (_e, n) => cb(n))
+  },
+  addFeed: (input: unknown) => ipcRenderer.invoke('feed:add', input),
+  addFeedFile: (input: unknown) => ipcRenderer.invoke('feed:addFile', input),
+  refreshFeeds: (id?: string) => ipcRenderer.invoke('feed:refresh', id),
+  exportBackup: () => ipcRenderer.invoke('backup:export'),
+  importBackup: () => ipcRenderer.invoke('backup:import'),
+  exportIcs: (id: string) => ipcRenderer.invoke('calendar:exportIcs', id),
+  loadDemo: () => ipcRenderer.invoke('demo:load'),
+  chatProviders: () => ipcRenderer.invoke('chat:providers'),
+  chatSend: (text: string) => ipcRenderer.send('chat:send', text),
+  chatCancel: () => ipcRenderer.send('chat:cancel'),
+  defaultInstruction: () => ipcRenderer.invoke('instruction:default'),
+  connectInfo: () => ipcRenderer.invoke('connect:info'),
+  writeClaudeDesktop: () => ipcRenderer.invoke('connect:writeClaudeDesktop'),
+  setTitleBar: (colors: { color: string; symbolColor: string }) => ipcRenderer.send('window:titlebar', colors),
+  openExternal: (url: string) => ipcRenderer.send('open:external', url),
+  showInFolder: (path: string) => ipcRenderer.send('open:path', path)
+}
+
+contextBridge.exposeInMainWorld('pensum', api)

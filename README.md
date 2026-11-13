@@ -1,0 +1,115 @@
+# Pensum
+
+A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, watch your progress in widgets, and let your own AI assistant plan the week. The assistant can only propose; nothing changes until you accept it.
+
+![Week view with an AI proposal](docs/screenshots/proposal-light.png)
+
+- **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
+- **Lecture progress.** Subjects are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per subject.
+- **An assistant that asks first.** Use the Claude or ChatGPT subscription you already have, through Claude Code, Codex, Claude Desktop or any MCP client. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
+- **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
+- **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.
+- **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
+
+| | |
+|---|---|
+| ![Month](docs/screenshots/month-light.png) | ![Dark week](docs/screenshots/week-dark.png) |
+| ![Agenda](docs/screenshots/agenda-light.png) | ![Subject settings](docs/screenshots/settings-subjects.png) |
+
+## Install and run
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+```bash
+git clone <this repository>
+cd Kalender
+npm install
+npm run dev        # start the app with live reload
+```
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `npm run build` then `npm start` | Build and run the production version |
+| `npm test` | Unit tests for the domain logic |
+| `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo) and checks the result |
+| `npm run screenshots` | Regenerates `docs/screenshots` from demo data |
+| `npm run typecheck` | TypeScript check |
+| `npm run dist` | Build a Windows installer (`dist/Pensum Setup <version>.exe`) with electron-builder |
+
+To look around without your own data, choose "Look around with demo data" on first start, or run `npx electron . --demo` with an empty data folder (`PENSUM_DATA_DIR=some/folder`).
+
+## First steps
+
+1. **Add your timetable.** Click + next to "My calendars", choose "Subscribe by link" and paste the iCal link.
+   - 1024 NTNU: open your timetable in 1024, choose export or subscribe, copy the iCal link.
+     Public course timetables from NTNU's TP also work, for example `https://tp.educloud.no/ntnu/timeplan/ical.php?sem=26h&id[]=COMP2200&type=course`. The lecture rule is tested against a real feed of this kind (`tests/ntnu-tp.test.ts`).
+   - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
+2. **Accept the suggested subjects.** Pensum finds course codes such as `MATH2100` and offers to create subjects. Rename them and pick colours.
+3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a subject.
+4. **Plan.** Use "Plan them" in the Catch-up widget, or open the Assistant tab and ask.
+
+Keyboard: `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
+
+## Connecting an assistant
+
+Pensum has no AI model and stores no login. There are two ways in, and both use the same eight calendar tools.
+
+**Built-in chat.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, the Assistant tab finds it. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
+
+**MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Pensum open while you chat; if it is closed, the connection starts it.
+
+What works and what does not, how the CLIs are locked down, and the test that proves it: [docs/ai-integration.md](docs/ai-integration.md).
+
+## Your data
+
+Everything lives in the app's data folder (Settings, Data and templates, "Show data folder"):
+
+- Windows: `%APPDATA%\Pensum\data`
+- macOS: `~/Library/Application Support/Pensum/data`
+- Linux: `~/.config/Pensum/data`
+
+Saving is automatic and atomic. The previous save is kept as `pensum.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
+
+The only network traffic is fetching the calendars you subscribe to, and whatever your AI tool sends to its own provider.
+
+## How the code is organised
+
+```
+src/core/      Domain logic. Pure TypeScript, no Electron, no React. Tested in tests/.
+  time.ts        time zones and day arithmetic (Intl based, DST safe)
+  ical.ts        iCalendar reader and writer
+  recur.ts       RRULE expansion
+  feed.ts        feed events to occurrences (EXDATE, RECURRENCE-ID overrides)
+  subjects.ts    subject rules, lecture/exercise/lab classification, backlog
+  freetime.ts    free time under the planning rules
+  planner.ts     the built-in planner
+  proposals.ts   validating and applying proposed changes
+  tools.ts       the assistant's tools (the only API an AI gets)
+  reducer.ts     every change to the document, as pure actions
+  backup.ts      reading damaged or old data safely
+src/main/      Electron main process: storage, feed fetching, tool server, chat providers
+src/bridge/    The MCP server (stdio) that forwards to the running app
+src/preload/   The narrow API the window is allowed to use
+src/renderer/  React UI. styles/tokens.css holds every design token
+resources/     planning-instruction.md, the default system prompt
+docs/          design system, AI integration notes, screenshots
+```
+
+Some choices worth knowing about:
+
+- **Electron + React + TypeScript**, because the MCP bridge and starting `claude`/`codex` are plain Node work. The main process owns the data; the window sends actions and receives the new document.
+- **JSON files instead of SQLite.** The data is small, a JSON file is easy to back up and inspect, and there is no native module to rebuild per platform.
+- **No calendar or date library.** Time zones use `Intl`, and the iCal and RRULE code is in `src/core` with tests, including daylight-saving changes.
+- **Overlays.** What you add to a read-only event (done, note, subject) is stored separately, keyed by the event's `UID` plus `RECURRENCE-ID`, so it survives every refresh.
+- **Text is translatable.** UI strings go through `t()` in `src/renderer/src/i18n.ts`; add a dictionary there to add a language. Only English ships.
+- **Two-way Google sync** is not included. A sync provider would sit next to `src/main/feeds.ts` and write into a calendar the same way the reducer does.
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep domain logic in `src/core` with a test next to it in `tests/`, run `npm test`, `npm run typecheck` and `npm run selftest` before you open a pull request, and use the tokens in `styles/tokens.css` rather than new colour or spacing values (see [docs/design/design-system.md](docs/design/design-system.md)).
+
+## License
+
+[MIT](LICENSE)

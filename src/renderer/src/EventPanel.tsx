@@ -1,0 +1,341 @@
+// Details and editing for one event, shown next to it.
+
+import { Copy, Link2, Lock, MapPin, Sparkles, Trash2, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
+import type { Category, LocalEvent, Overlay } from '../../core/types'
+import { newId } from '../../core/util'
+import { rememberCalendar, setDone } from './app-context'
+import { t } from './i18n'
+import { useStore, type ViewOcc } from './store'
+import { Check, CommitInput, CommitTextarea, IconButton, Switch, colorVar, cx } from './ui'
+
+const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
+const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
+
+export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor?: DOMRect; onClose(): void }) {
+  const { visible, all } = useStore()
+  const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => o.key === occKey)
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const seen = useRef(false)
+
+  // Close when the event goes away (deleted, or its proposal was resolved).
+  useEffect(() => {
+    if (occ) seen.current = true
+    else if (seen.current) onClose()
+  }, [occ, onClose])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const a = anchor ?? document.querySelector(`[data-key="${CSS.escape(occKey)}"]`)?.getBoundingClientRect()
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    if (!a) return setPos({ left: (vw - w) / 2, top: Math.max(70, (vh - h) / 2) })
+    let left = a.right + 10
+    if (left + w > vw - 12) left = a.left - w - 10
+    if (left < 12) left = Math.min(vw - w - 12, Math.max(12, a.left))
+    setPos({ left, top: Math.max(58, Math.min(a.top - 8, vh - h - 12)) })
+    // Re-measure once the content exists.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [occKey, !!occ])
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      const target = e.target as HTMLElement
+      if (ref.current?.contains(target) || target.closest('.ev, .mchip, .chip, .agenda-row, .modal, .toasts')) return
+      onClose()
+    }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    document.addEventListener('mousedown', down)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', down)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [onClose])
+
+  if (!occ) return null
+  return (
+    <div ref={ref} className="panel" role="dialog" aria-label={t('Event details')} style={{ ...colorVar(occ.color), left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}>
+      {occ.ghost ? <GhostBody occ={occ} onClose={onClose} /> : occ.source === 'local' ? <LocalBody occ={occ} onClose={onClose} /> : <FeedBody occ={occ} onClose={onClose} />}
+    </div>
+  )
+}
+
+function whenText(o: ViewOcc, tz: string, hour12: boolean): string {
+  if (o.allDay) {
+    const first = dayKey(o.start, tz)
+    const last = dayKey(o.end - 1, tz)
+    return first === last ? fmtDayLong(first) : `${fmtDayShort(first)} to ${fmtDayShort(last)}`
+  }
+  return `${fmtDayLong(dayKey(o.start, tz))}, ${fmtTime(o.start, tz, hour12)}–${fmtTime(o.end, tz, hour12)} (${fmtDuration((o.end - o.start) / MIN)})`
+}
+
+function SubjectSelect({ value, onChange, auto }: { value: string; onChange(v: string): void; auto?: string }) {
+  const { doc } = useStore()
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Subject')}>
+      <option value="auto">{auto ? t('Automatic ({name})', { name: auto }) : t('Automatic (by subject rules)')}</option>
+      <option value="none">{t('No subject')}</option>
+      {doc.subjects
+        .filter((s) => !s.archived)
+        .map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.emoji ? `${s.emoji} ` : ''}
+            {s.code} {s.name}
+          </option>
+        ))}
+    </select>
+  )
+}
+
+function TypeSelect({ value, onChange }: { value: string; onChange(v: string): void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Type')}>
+      <option value="auto">{t('Automatic')}</option>
+      {CATEGORIES.map((c) => (
+        <option key={c} value={c}>
+          {t(CATEGORY_LABELS[c])}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
+  const { doc, tz, all, stats, dispatch } = useStore()
+  const ev = doc.events.find((e) => e.id === occ.eventId)
+  if (!ev) return null
+  const update = (patch: Partial<LocalEvent>) => dispatch({ type: 'event/update', id: ev.id, patch })
+  const day = ev.allDay && ev.date ? ev.date : dayKey(ev.start, tz)
+  const startMin = minutesOfDay(ev.start, tz)
+  const duration = ev.end - ev.start
+  const endMin = minutesOfDay(ev.end, tz)
+  const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
+  const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => o.key === k) }))
+  const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !ev.linkedLectureKeys?.includes(o.key)) : []
+
+  const setDay = (next: string) => {
+    if (!isDayKey(next)) return
+    if (ev.allDay && ev.date && ev.endDate) return update({ date: next, endDate: addDays(next, Math.max(1, diffDays(ev.date, ev.endDate))) })
+    const start = atTime(next, startMin, tz)
+    update({ start, end: start + duration })
+  }
+  const setStart = (v: string) => {
+    const m = parseHHMM(v, -1)
+    if (m < 0) return
+    const start = atTime(day, m, tz)
+    update({ start, end: start + duration })
+  }
+  const setEnd = (v: string) => {
+    const m = parseHHMM(v, -1)
+    if (m < 0) return
+    let end = atTime(day, m, tz)
+    if (end <= ev.start) end = atTime(addDays(day, 1), m, tz)
+    update({ end })
+  }
+  const toggleAllDay = (on: boolean) => {
+    if (on) update({ allDay: true, date: day, endDate: addDays(day, 1) })
+    else {
+      const start = atTime(day, 9 * 60, tz)
+      update({ allDay: false, date: undefined, endDate: undefined, start, end: start + doc.settings.defaultEventMinutes * MIN })
+    }
+  }
+
+  return (
+    <>
+      <header className="panel-head">
+        <Check checked={!!ev.done} onChange={(v) => setDone(dispatch, occ, v)} />
+        <CommitInput className="panel-title" value={ev.title} onCommit={(v) => update({ title: v.trim() || ev.title })} aria-label={t('Title')} autoFocus={ev.title === 'New event'} onFocus={(e) => ev.title === 'New event' && e.currentTarget.select()} />
+        <IconButton label={t('Close')} onClick={onClose}>
+          <X size={16} />
+        </IconButton>
+      </header>
+      <div className="panel-body">
+        <div className="panel-when">
+          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label={t('Date')} />
+          {!ev.allDay && (
+            <>
+              <input type="time" value={fmtHHMM(startMin)} step={300} onChange={(e) => setStart(e.target.value)} aria-label={t('Start')} />
+              <span>{t('to')}</span>
+              <input type="time" value={fmtHHMM(endMin)} step={300} onChange={(e) => setEnd(e.target.value)} aria-label={t('End')} />
+            </>
+          )}
+        </div>
+        <Switch checked={!!ev.allDay} onChange={toggleAllDay} label={t('All day')} />
+        <div className="panel-grid">
+          <span>{t('Calendar')}</span>
+          <select
+            value={ev.calendarId}
+            onChange={(e) => {
+              rememberCalendar(e.target.value)
+              update({ calendarId: e.target.value })
+            }}
+            aria-label={t('Calendar')}
+          >
+            {doc.calendars
+              .filter((c) => c.kind === 'local')
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+          </select>
+          <span>{t('Subject')}</span>
+          <SubjectSelect value={ev.subjectId ?? 'auto'} auto={!ev.subjectId ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' || v === 'none' ? undefined : v })} />
+          <span>{t('Type')}</span>
+          <TypeSelect value={ev.category ?? 'auto'} onChange={(v) => update({ category: v === 'auto' ? undefined : (v as Category) })} />
+          <span>{t('Where')}</span>
+          <CommitInput value={ev.location ?? ''} placeholder={t('Add a place')} onCommit={(v) => update({ location: v.trim() || undefined })} aria-label={t('Location')} />
+        </div>
+        <CommitTextarea value={ev.notes ?? ''} placeholder={t('Notes')} rows={3} onCommit={(v) => update({ notes: v.trim() || undefined })} aria-label={t('Notes')} />
+
+        {(linked.length > 0 || candidates.length > 0) && (
+          <div className="panel-links">
+            <div className="panel-sub">
+              <Link2 size={13} /> {t('Lectures this session covers')}
+            </div>
+            {linked.map(({ key, occ: l }) => (
+              <div key={key} className="panel-link">
+                <span>{l ? `${l.title}, ${fmtDayShort(dayKey(l.start, tz))}` : t('A lecture that is no longer in the calendar')}</span>
+                <IconButton label={t('Unlink')} onClick={() => update({ linkedLectureKeys: ev.linkedLectureKeys!.filter((k) => k !== key) })}>
+                  <X size={13} />
+                </IconButton>
+              </div>
+            ))}
+            {candidates.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => e.target.value && update({ linkedLectureKeys: [...(ev.linkedLectureKeys ?? []), e.target.value], category: ev.category ?? 'study' })}
+                aria-label={t('Link an unreviewed lecture')}
+              >
+                <option value="">{t('Link an unreviewed lecture…')}</option>
+                {candidates.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {fmtDayShort(dayKey(o.start, tz))}: {o.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="hint">{t('Ticking off the session marks these lectures as reviewed.')}</p>
+          </div>
+        )}
+      </div>
+      <footer className="panel-foot">
+        <button
+          type="button"
+          className="btn ghost"
+          onClick={() => {
+            const copy: LocalEvent = { ...ev, id: newId(), done: undefined, doneAt: undefined }
+            if (ev.allDay && ev.date && ev.endDate) Object.assign(copy, { date: addDays(ev.date, 7), endDate: addDays(ev.endDate, 7) })
+            else {
+              copy.start = atTime(addDays(day, 7), startMin, tz)
+              copy.end = copy.start + duration
+            }
+            dispatch({ type: 'event/add', event: copy })
+            onClose()
+          }}
+        >
+          <Copy size={14} /> {t('Repeat next week')}
+        </button>
+        <button
+          type="button"
+          className="btn ghost danger"
+          onClick={() => {
+            dispatch({ type: 'event/remove', id: ev.id })
+            onClose()
+          }}
+        >
+          <Trash2 size={14} /> {t('Delete')}
+        </button>
+      </footer>
+    </>
+  )
+}
+
+function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
+  const { doc, tz, calendars, subjects, dispatch } = useStore()
+  const overlayKey = occ.key.slice(2)
+  const overlay = doc.overlays[overlayKey]
+  const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: overlayKey, patch })
+  const subjectValue = overlay?.subjectId === null ? 'none' : (overlay?.subjectId ?? 'auto')
+  const auto = overlay?.subjectId === undefined && occ.subjectId ? subjects.get(occ.subjectId)?.code : undefined
+  return (
+    <>
+      <header className="panel-head">
+        <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} />
+        <h3 className="panel-title">{occ.title}</h3>
+        <IconButton label={t('Close')} onClick={onClose}>
+          <X size={16} />
+        </IconButton>
+      </header>
+      <div className="panel-body">
+        <p className="panel-whentext">{whenText(occ, tz, doc.settings.hour12)}</p>
+        {occ.location && (
+          <p className="panel-meta">
+            <MapPin size={13} /> {occ.location}
+          </p>
+        )}
+        <p className="panel-meta">
+          <Lock size={13} /> {t('From {name}. Subscribed events cannot be edited, but you can add your own notes below.', { name: calendars.get(occ.calendarId)?.name ?? '' })}
+        </p>
+        {occ.description && <p className="panel-desc">{occ.description}</p>}
+        <div className="panel-grid">
+          <span>{t('Subject')}</span>
+          <SubjectSelect value={subjectValue} auto={auto} onChange={(v) => set({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
+          <span>{t('Type')}</span>
+          <TypeSelect value={overlay?.category ?? 'auto'} onChange={(v) => set({ category: v === 'auto' ? undefined : (v as Category) })} />
+        </div>
+        <CommitTextarea value={overlay?.note ?? ''} placeholder={t('Your notes for this event')} rows={3} onCommit={(v) => set({ note: v.trim() || undefined })} aria-label={t('Notes')} />
+        {occ.category === 'lecture' && <p className="hint">{occ.done ? t('Reviewed. This lecture counts toward your progress.') : t('Tick the circle when you have gone through this lecture.')}</p>}
+      </div>
+    </>
+  )
+}
+
+function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
+  const { doc, tz, all, calendars, dispatch } = useStore()
+  const g = occ.ghost!
+  const proposal = doc.proposals.find((p) => p.id === g.proposalId)
+  const resolve = (accept: boolean) => {
+    dispatch({ type: 'proposal/resolve', proposalId: g.proposalId, accept: accept ? [g.changeId] : [], reject: accept ? [] : [g.changeId], at: Date.now() })
+    onClose()
+  }
+  const linked = (occ.linkedLectureKeys ?? []).map((k) => all.find((o) => o.key === k)).filter(Boolean)
+  return (
+    <>
+      <header className="panel-head">
+        <span className="panel-spark">
+          <Sparkles size={16} />
+        </span>
+        <h3 className="panel-title">{occ.title}</h3>
+        <IconButton label={t('Close')} onClick={onClose}>
+          <X size={16} />
+        </IconButton>
+      </header>
+      <div className="panel-body">
+        <p className="panel-whentext">{whenText(occ, tz, doc.settings.hour12)}</p>
+        <p className="panel-meta">{g.kind === 'create' ? t('Proposed new event in {name}.', { name: calendars.get(occ.calendarId)?.name ?? occ.calendarName ?? '' }) : t('Proposed new time for an existing event.')}</p>
+        {linked.length > 0 && (
+          <p className="panel-meta">
+            <Link2 size={13} /> {t('Covers')}: {linked.map((l) => `${l!.title}, ${fmtDayShort(dayKey(l!.start, tz))}`).join('; ')}
+          </p>
+        )}
+        {proposal?.rationale && <p className="panel-desc">{proposal.rationale}</p>}
+        <p className="hint">{t('Drag the block to another time before you accept it, if you like.')}</p>
+      </div>
+      <footer className="panel-foot">
+        <button type="button" className={cx('btn', 'primary')} onClick={() => resolve(true)}>
+          {t('Accept')}
+        </button>
+        <button type="button" className="btn ghost" onClick={() => resolve(false)}>
+          {t('Reject')}
+        </button>
+      </footer>
+    </>
+  )
+}

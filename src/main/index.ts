@@ -1,0 +1,511 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import defaultInstruction from '../../resources/planning-instruction.md?raw'
+import { makeBackup, readBackup } from '../core/backup'
+import { demoData } from '../core/demo'
+import { writeIcs } from '../core/ical'
+import { reduce, undoLabel, type Action } from '../core/reducer'
+import { suggestSubjects } from '../core/subjects'
+import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
+import { runTool } from '../core/tools'
+import type { Calendar, Doc, Feeds } from '../core/types'
+import { newId, pickColor } from '../core/util'
+import { PROVIDERS, detectProviders, type BridgeCommand } from './chat'
+import { fetchFeed, normalizeUrl, readFeed } from './feeds'
+import { startToolServer } from './mcpServer'
+import { runScreenshots } from './screenshots'
+import { runSelfTest } from './selftest'
+import { Store } from './store'
+
+app.setName('Pensum')
+// Native date and time fields follow this locale: 24-hour clock, day before month.
+app.commandLine.appendSwitch('lang', 'en-GB')
+const selfTestMode = process.argv.includes('--selftest')
+// Both modes run off-screen against demo data in a throwaway folder.
+const screenshotMode = process.argv.includes('--screenshots') || selfTestMode
+if (process.env.PENSUM_DATA_DIR) app.setPath('userData', process.env.PENSUM_DATA_DIR)
+else if (screenshotMode) app.setPath('userData', join(app.getPath('temp'), `pensum-screenshots-${process.pid}`))
+
+if (!app.requestSingleInstanceLock()) app.quit()
+
+let win: BrowserWindow | null = null
+let store: Store
+let doc: Doc
+let feeds: Feeds = {}
+let startupWarning: string | undefined
+let firstRun = false
+
+const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
+
+// ---- State, undo and broadcasting -------------------------------------------------
+
+type SliceKey = 'calendars' | 'events' | 'subjects' | 'overlays' | 'widgets' | 'proposals' | 'rules'
+interface UndoEntry {
+  label: string
+  before: Partial<Doc>
+  after: Partial<Doc>
+}
+const undoStack: UndoEntry[] = []
+const redoStack: UndoEntry[] = []
+const BASE_SLICES: SliceKey[] = ['calendars', 'events', 'subjects', 'overlays', 'widgets']
+
+function pick(d: Doc, keys: SliceKey[]): Partial<Doc> {
+  const out: Partial<Doc> = {}
+  for (const k of keys) (out as Record<string, unknown>)[k] = d[k]
+  return out
+}
+
+function undoState() {
+  return { undo: undoStack[undoStack.length - 1]?.label ?? null, redo: redoStack[redoStack.length - 1]?.label ?? null }
+}
+
+function broadcast(extra: Record<string, unknown> = {}): void {
+  win?.webContents.send('state', { doc, ...undoState(), ...extra })
+}
+
+function broadcastFeeds(): void {
+  win?.webContents.send('feeds', feeds)
+}
+
+/** `internal` marks bookkeeping changes (fetch status and the like) that the user should not be able to undo. */
+function dispatch(action: Action, internal = false): void {
+  const before = doc
+  const next = reduce(doc, action)
+  if (next === before) return
+  doc = next
+  const label = internal ? null : undoLabel(action)
+  if (label) {
+    // Accepting a proposal also restores the proposal itself, so undo brings the suggestion back.
+    const keys: SliceKey[] = action.type === 'proposal/resolve' ? [...BASE_SLICES, 'proposals'] : action.type === 'template/apply' ? [...BASE_SLICES, 'rules'] : BASE_SLICES
+    undoStack.push({ label, before: pick(before, keys), after: pick(next, keys) })
+    if (undoStack.length > 100) undoStack.shift()
+    redoStack.length = 0
+  }
+  if (action.type === 'settings/update' && action.patch.theme) nativeTheme.themeSource = doc.settings.theme
+  store.save(doc)
+  broadcast()
+}
+
+function undo(): void {
+  const entry = undoStack.pop()
+  if (!entry) return
+  doc = { ...doc, ...entry.before }
+  redoStack.push(entry)
+  store.save(doc)
+  broadcast({ toast: `Undone: ${entry.label.toLowerCase()}` })
+}
+
+function redo(): void {
+  const entry = redoStack.pop()
+  if (!entry) return
+  doc = { ...doc, ...entry.after }
+  undoStack.push(entry)
+  store.save(doc)
+  broadcast({ toast: `Redone: ${entry.label.toLowerCase()}` })
+}
+
+// ---- Subscribed calendars ------------------------------------------------------------
+
+const refreshing = new Set<string>()
+
+async function refreshFeed(cal: Calendar): Promise<void> {
+  if (!cal.url || refreshing.has(cal.id)) return
+  refreshing.add(cal.id)
+  try {
+    const feed = await fetchFeed(cal.url, Date.now())
+    feeds = { ...feeds, [cal.id]: feed }
+    store.saveFeed(cal.id, feed)
+    broadcastFeeds()
+    dispatch({ type: 'calendar/update', id: cal.id, patch: { lastFetched: feed.fetchedAt, lastError: undefined } }, true)
+  } catch (err) {
+    // The last good copy stays in place; only the error note changes.
+    dispatch({ type: 'calendar/update', id: cal.id, patch: { lastError: (err as Error).message } }, true)
+  } finally {
+    refreshing.delete(cal.id)
+  }
+}
+
+function refreshDue(force = false, id?: string): Promise<void[]> {
+  const now = Date.now()
+  const due = doc.calendars.filter((c) => c.kind === 'subscribed' && c.url && (id ? c.id === id : force || now - (c.lastFetched ?? 0) > doc.settings.refreshMinutes * MIN))
+  return Promise.all(due.map(refreshFeed))
+}
+
+function addSubscribed(name: string, color: string | undefined, feed: Feeds[string], url?: string) {
+  const cal: Calendar = {
+    id: newId(),
+    name: name.trim() || feed.name || 'Subscribed calendar',
+    color: color ?? pickColor(doc.calendars.map((c) => c.color)),
+    visible: true,
+    kind: 'subscribed',
+    lastFetched: feed.fetchedAt,
+    ...(url ? { url } : {})
+  }
+  feeds = { ...feeds, [cal.id]: feed }
+  store.saveFeed(cal.id, feed)
+  broadcastFeeds()
+  dispatch({ type: 'calendar/add', calendar: cal })
+  const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description })), doc.subjects)
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
+}
+
+// ---- Assistant: tools, bridge, chat ---------------------------------------------------
+
+function bridgeCommand(): BridgeCommand {
+  const script = join(__dirname, 'mcp-bridge.js').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1')
+  return { command: process.execPath, args: [script, '--data-dir', app.getPath('userData')], env: { ELECTRON_RUN_AS_NODE: '1' } }
+}
+
+interface ActiveChat {
+  messageId: string
+  provider: string
+  cancel(): void
+  question?: string
+}
+let activeChat: ActiveChat | null = null
+
+function handleTool(tool: string, args: unknown, source: string): unknown {
+  const fromChat = source.startsWith('chat:') && activeChat
+  if (fromChat) {
+    const msg = doc.chat.find((m) => m.id === activeChat!.messageId)
+    dispatch({ type: 'chat/patch', id: activeChat!.messageId, patch: { tools: [...(msg?.tools ?? []), tool] } })
+  }
+  return runTool(tool, args, {
+    doc,
+    feeds,
+    now: Date.now(),
+    source,
+    addProposal: (p) => {
+      dispatch({ type: 'proposal/add', proposal: p })
+      if (fromChat) dispatch({ type: 'chat/patch', id: activeChat!.messageId, patch: { proposalId: p.id } })
+      else {
+        win?.webContents.send('notify', { kind: 'proposal', proposalId: p.id })
+        if (win && !win.isFocused()) win.flashFrame(true)
+      }
+    },
+    ask: fromChat ? (q) => void (activeChat!.question = q) : undefined
+  })
+}
+
+function chatPrompt(text: string): string {
+  const tz = doc.settings.timezone
+  const now = Date.now()
+  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
+  const history = doc.chat
+    .filter((m) => !m.pending && !m.error && m.text.trim())
+    .slice(-12)
+    .map((m) => `${m.role === 'user' ? 'Student' : 'Assistant'}: ${m.text.trim()}`)
+  const pending = doc.proposals.filter((p) => p.status === 'pending').length
+  return [
+    '<context>',
+    `Now: ${WEEKDAYS[weekdayOf(dayKey(now, tz))]} ${toLocalIso(now, tz).slice(0, 16)} (${tz}). Weeks start on ${doc.settings.weekStart === 0 ? 'Sunday' : 'Monday'}.`,
+    `The student is looking at: ${doc.ui.view} view, ${doc.ui.date}.`,
+    `Subjects: ${subjects.join('; ') || 'none set up yet'}.`,
+    `Local (editable) calendars: ${doc.calendars.filter((c) => c.kind === 'local').map((c) => c.name).join(', ') || 'none'}.`,
+    `Proposals waiting for the student's decision: ${pending}.`,
+    '</context>',
+    ...(history.length ? ['', '<conversation_so_far>', ...history, '</conversation_so_far>'] : []),
+    '',
+    `Student: ${text}`
+  ].join('\n')
+}
+
+async function sendChat(text: string): Promise<void> {
+  if (activeChat || !text.trim()) return
+  const provider = PROVIDERS.find((p) => p.id === doc.settings.chatProvider) ?? PROVIDERS[0]
+  const prompt = chatPrompt(text.trim())
+  dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', text: text.trim(), at: Date.now() } })
+  const id = newId()
+  dispatch({ type: 'chat/add', message: { id, role: 'assistant', text: '', at: Date.now(), provider: provider.id, pending: true } })
+
+  let streamed = ''
+  let timer: NodeJS.Timeout | null = null
+  const flush = () => {
+    timer = null
+    dispatch({ type: 'chat/patch', id, patch: { text: streamed } })
+  }
+  const run = provider.run({
+    system: doc.instruction ?? defaultInstruction,
+    prompt,
+    bridge: bridgeCommand(),
+    onText: (delta) => {
+      streamed += delta
+      timer ??= setTimeout(flush, 60)
+    },
+    onTool: () => undefined // tool use is recorded when the call reaches handleTool
+  })
+  let cancelled = false
+  activeChat = {
+    messageId: id,
+    provider: provider.id,
+    cancel: () => {
+      cancelled = true
+      run.cancel()
+    }
+  }
+  try {
+    const answer = await run.done
+    if (timer) clearTimeout(timer)
+    const final = answer || streamed.trim() || activeChat.question || (cancelled ? 'Stopped.' : 'No answer came back. Try again.')
+    dispatch({ type: 'chat/patch', id, patch: { text: final, pending: false } })
+  } catch (err) {
+    if (timer) clearTimeout(timer)
+    dispatch({ type: 'chat/patch', id, patch: cancelled ? { text: streamed.trim() || 'Stopped.', pending: false } : { text: (err as Error).message, pending: false, error: true } })
+  } finally {
+    activeChat = null
+  }
+}
+
+function connectInfo() {
+  const b = bridgeCommand()
+  const q = (s: string) => `"${s}"`
+  const toml = (s: string) => `'${s}'`
+  const desktopPath =
+    process.platform === 'win32'
+      ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json')
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
+        : join(homedir(), '.config', 'Claude', 'claude_desktop_config.json')
+  return {
+    bridge: b,
+    claudeDesktopJson: JSON.stringify({ mcpServers: { pensum: { command: b.command, args: b.args, env: b.env } } }, null, 2),
+    claudeDesktopPath: desktopPath,
+    claudeCode: `claude mcp add pensum --scope user --env ELECTRON_RUN_AS_NODE=1 -- ${q(b.command)} ${b.args.map(q).join(' ')}`,
+    codexToml: `[mcp_servers.pensum]\ncommand = ${toml(b.command)}\nargs = [${b.args.map(toml).join(', ')}]\nenv = { ELECTRON_RUN_AS_NODE = '1' }`
+  }
+}
+
+function writeClaudeDesktopConfig(): { ok: boolean; path: string; error?: string } {
+  const info = connectInfo()
+  const path = info.claudeDesktopPath
+  try {
+    let config: Record<string, unknown> = {}
+    if (existsSync(path)) {
+      const text = readFileSync(path, 'utf8')
+      if (text.trim()) {
+        try {
+          config = JSON.parse(text)
+        } catch {
+          return { ok: false, path, error: 'The existing Claude Desktop config is not valid JSON, so Pensum left it alone. Paste the snippet in by hand.' }
+        }
+        copyFileSync(path, path + '.before-pensum.bak')
+      }
+    } else mkdirSync(dirname(path), { recursive: true })
+    const servers = (config.mcpServers && typeof config.mcpServers === 'object' ? config.mcpServers : {}) as Record<string, unknown>
+    servers.pensum = { command: info.bridge.command, args: info.bridge.args, env: info.bridge.env }
+    config.mcpServers = servers
+    writeFileSync(path, JSON.stringify(config, null, 2), 'utf8')
+    return { ok: true, path }
+  } catch (err) {
+    return { ok: false, path, error: (err as Error).message }
+  }
+}
+
+// ---- IPC --------------------------------------------------------------------------------
+
+function registerIpc(): void {
+  ipcMain.handle('state:get', () => ({
+    doc,
+    feeds,
+    ...undoState(),
+    info: { version: app.getVersion(), platform: process.platform, dataDir: store.dataDir, warning: startupWarning, firstRun, screenshotMode }
+  }))
+  ipcMain.on('dispatch', (_e, action: Action) => dispatch(action))
+  ipcMain.on('undo', undo)
+  ipcMain.on('redo', redo)
+
+  ipcMain.handle('feed:add', async (_e, input: { url: string; name: string; color?: string }) => {
+    try {
+      const url = normalizeUrl(input.url)
+      if (doc.calendars.some((c) => c.url === url)) return { ok: false, error: 'You already subscribe to this calendar.' }
+      return addSubscribed(input.name, input.color, await fetchFeed(url, Date.now()), url)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  ipcMain.handle('feed:addFile', async (_e, input: { name: string; color?: string }) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Import calendar file', filters: [{ name: 'Calendar files', extensions: ['ics', 'ical', 'ifb', 'txt'] }], properties: ['openFile'] })
+    if (res.canceled || !res.filePaths[0]) return { ok: false, cancelled: true }
+    try {
+      return addSubscribed(input.name, input.color, readFeed(readFileSync(res.filePaths[0], 'utf8'), Date.now()))
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  ipcMain.handle('feed:refresh', async (_e, id?: string) => {
+    await refreshDue(true, id)
+  })
+
+  ipcMain.handle('backup:export', async () => {
+    const res = await dialog.showSaveDialog(win!, { title: 'Export backup', defaultPath: `pensum-backup-${today()}.json`, filters: [{ name: 'Pensum backup', extensions: ['json'] }] })
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
+    try {
+      writeFileSync(res.filePath, JSON.stringify(makeBackup(doc, feeds, Date.now()), null, 1), 'utf8')
+      return { ok: true, path: res.filePath }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  ipcMain.handle('backup:import', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Restore backup', filters: [{ name: 'Pensum backup', extensions: ['json'] }], properties: ['openFile'] })
+    if (res.canceled || !res.filePaths[0]) return { ok: false, cancelled: true }
+    try {
+      // Validate everything first; the current data is only replaced by a backup that reads cleanly.
+      const restored = readBackup(readFileSync(res.filePaths[0], 'utf8'), today())
+      store.snapshot(`before-restore-${Date.now()}`)
+      replaceAll(restored.doc, restored.feeds)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  ipcMain.handle('calendar:exportIcs', async (_e, id: string) => {
+    const cal = doc.calendars.find((c) => c.id === id)
+    if (!cal) return { ok: false, error: 'Calendar not found.' }
+    const res = await dialog.showSaveDialog(win!, { title: 'Export calendar', defaultPath: `${cal.name}.ics`, filters: [{ name: 'iCalendar', extensions: ['ics'] }] })
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
+    writeFileSync(res.filePath, writeIcs(cal.name, doc.events.filter((e) => e.calendarId === id), Date.now()), 'utf8')
+    return { ok: true, path: res.filePath }
+  })
+  ipcMain.handle('demo:load', () => {
+    store.snapshot(`before-demo-${Date.now()}`)
+    const demo = demoData(Date.now(), doc.settings.timezone)
+    replaceAll({ ...demo.doc, settings: { ...doc.settings }, ui: { ...doc.ui, date: today() } }, demo.feeds)
+    return { ok: true }
+  })
+
+  ipcMain.handle('chat:providers', () => detectProviders())
+  ipcMain.on('chat:send', (_e, text: string) => void sendChat(text))
+  ipcMain.on('chat:cancel', () => activeChat?.cancel())
+  ipcMain.handle('instruction:default', () => defaultInstruction)
+  ipcMain.handle('connect:info', () => connectInfo())
+  ipcMain.handle('connect:writeClaudeDesktop', () => writeClaudeDesktopConfig())
+
+  ipcMain.on('window:titlebar', (_e, colors: { color: string; symbolColor: string }) => {
+    try {
+      if (process.platform !== 'darwin') win?.setTitleBarOverlay({ ...colors, height: 48 })
+    } catch {
+      /* overlay not supported on this platform */
+    }
+  })
+  ipcMain.on('open:external', (_e, url: string) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+  })
+  ipcMain.on('open:path', (_e, path: string) => shell.showItemInFolder(path))
+}
+
+function replaceAll(nextDoc: Doc, nextFeeds: Feeds): void {
+  doc = nextDoc
+  feeds = nextFeeds
+  undoStack.length = 0
+  redoStack.length = 0
+  for (const [id, feed] of Object.entries(feeds)) store.saveFeed(id, feed)
+  nativeTheme.themeSource = doc.settings.theme
+  store.save(doc)
+  store.flush()
+  broadcastFeeds()
+  broadcast()
+}
+
+// ---- Window and lifecycle -----------------------------------------------------------------
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 940,
+    minHeight: 600,
+    show: false,
+    ...(screenshotMode ? { useContentSize: true } : {}),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0E0E0F' : '#F4F5FA',
+    titleBarStyle: 'hidden',
+    ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#7A819C', height: 48 } } : { trafficLightPosition: { x: 16, y: 17 } }),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }
+  })
+  win.once('ready-to-show', () => !screenshotMode && win?.show())
+  win.on('focus', () => win?.flashFrame(false))
+  win.on('closed', () => (win = null))
+  // Links never navigate the app window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+app.on('second-instance', () => {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+})
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null)
+  store = new Store(app.getPath('userData'))
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const loaded = store.load(dayKey(Date.now(), 'Europe/Oslo'))
+  doc = loaded.doc
+  feeds = loaded.feeds
+  startupWarning = loaded.warning
+  firstRun = loaded.firstRun
+  // First start outside Norway: use the computer's zone instead of the Oslo default.
+  if (firstRun && zone && zone !== doc.settings.timezone && !/^Europe\/(Oslo|Berlin|Stockholm|Copenhagen)$/.test(zone)) doc = { ...doc, settings: { ...doc.settings, timezone: zone } }
+  // `--demo` fills a fresh data folder with the demo week (used for trying things out and in tests).
+  if (screenshotMode || (firstRun && process.argv.includes('--demo'))) {
+    const demo = demoData(Date.now(), doc.settings.timezone)
+    doc = demo.doc
+    feeds = demo.feeds
+    firstRun = false
+    for (const [id, feed] of Object.entries(feeds)) store.saveFeed(id, feed)
+    store.save(doc)
+  }
+  nativeTheme.themeSource = doc.settings.theme
+  registerIpc()
+
+  const launch = app.isPackaged ? { command: process.execPath, args: [] } : { command: process.execPath, args: [app.getAppPath()] }
+  const toolServer = await startToolServer(app.getPath('userData'), launch, handleTool).catch((err) => {
+    console.error('Could not start the tool server:', err)
+    return null
+  })
+  app.on('will-quit', () => {
+    activeChat?.cancel()
+    toolServer?.close()
+    store.flush()
+  })
+
+  createWindow()
+  if (selfTestMode) {
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds })
+      .catch((err) => {
+        console.error('SELFTEST FAILED', err)
+        return false
+      })
+      .then((ok) => app.exit(ok ? 0 : 1))
+    return
+  }
+  if (screenshotMode) {
+    void runScreenshots(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds }).finally(() => app.quit())
+    return
+  }
+  void refreshDue()
+  setInterval(() => void refreshDue(), MIN)
+
+  // Developer smoke test: PENSUM_TEST_CHAT="plan my week" sends one chat message
+  // through the real CLI (PENSUM_TEST_PROVIDER=claude|codex), prints the outcome as JSON and quits.
+  if (process.env.PENSUM_TEST_CHAT) {
+    win!.webContents.once('did-finish-load', async () => {
+      if (process.env.PENSUM_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.PENSUM_TEST_PROVIDER } })
+      await sendChat(process.env.PENSUM_TEST_CHAT!)
+      const last = doc.chat[doc.chat.length - 1]
+      const proposal = doc.proposals.find((p) => p.id === last?.proposalId)
+      console.log('CHAT_RESULT ' + JSON.stringify({ provider: last?.provider, error: !!last?.error, tools: last?.tools, text: last?.text, proposedChanges: proposal?.changes.length ?? 0, localEvents: doc.events.length }))
+      app.quit()
+    })
+  }
+})
+
+app.on('window-all-closed', () => app.quit())

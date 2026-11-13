@@ -1,0 +1,148 @@
+// Linking events to subjects and deciding what kind of teaching an event is.
+// A 1024/TP feed mixes lectures, exercises, labs and seminars for one course
+// code; only lectures count toward lecture progress.
+
+import type { Category, Occurrence, Subject, SubjectRule } from './types'
+
+const DEFAULT_WORDS: [Category, string[]][] = [
+  // Order matters: "øvingsforelesning" is an exercise lecture, so exercise wins over lecture.
+  ['exam', ['eksamen', 'exam', 'midtsemester', 'midterm', 'prøve', 'konte']],
+  // Lab before exercise: TP writes labs as "Laboratorieøvelse".
+  ['lab', ['lab', 'laborator', 'labøving']],
+  ['exercise', ['øving', 'oving', 'exercise', 'regneøving', 'øvingstime', 'øvelse', 'tutorial', 'veiledning', 'studass']],
+  ['seminar', ['kollokvie', 'seminar', 'gruppe', 'colloquium', 'group', 'workshop']],
+  ['lecture', ['forelesning', 'forelesing', 'lecture', 'fellesundervisning', 'plenum']]
+]
+
+const isLetter = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c)
+
+/** Case-insensitive search. Short words must stand alone so "lab" does not match "available". */
+export function hasWord(text: string, word: string): boolean {
+  const t = text.toLowerCase()
+  const w = word.trim().toLowerCase()
+  if (!w) return false
+  let i = t.indexOf(w)
+  while (i >= 0) {
+    if (w.length > 5) return true
+    if (!isLetter(t[i - 1]) && (w.length === 5 || !isLetter(t[i + w.length]))) return true
+    i = t.indexOf(w, i + 1)
+  }
+  return false
+}
+
+export function classifyText(text: string): Category {
+  for (const [cat, words] of DEFAULT_WORDS) {
+    if (words.some((w) => hasWord(text, w))) return cat
+  }
+  return 'other'
+}
+
+export function defaultRule(code: string): SubjectRule {
+  return { calendarIds: [], match: code ? [code] : [], lectureWords: [], excludeWords: [], countUnlabeled: false }
+}
+
+export function matchesSubject(subject: Subject, calendarId: string, text: string): boolean {
+  const r = subject.rule
+  if (subject.archived) return false
+  if (r.calendarIds.length && !r.calendarIds.includes(calendarId)) return false
+  const terms = r.match.filter((m) => m.trim())
+  if (!terms.length) return false
+  return terms.some((m) => hasWord(text, m))
+}
+
+export function findSubject(subjects: Subject[], calendarId: string, text: string): Subject | undefined {
+  return subjects.find((s) => matchesSubject(s, calendarId, text))
+}
+
+/** Category of an event that belongs to `subject` (or to no subject). */
+export function categorize(text: string, subject?: Subject): Category {
+  const general = classifyText(text)
+  if (!subject) return general
+  const r = subject.rule
+  if (r.excludeWords.some((w) => hasWord(text, w))) return general === 'lecture' ? 'other' : general
+  if (r.lectureWords.some((w) => hasWord(text, w))) return 'lecture'
+  if (general === 'other' && r.countUnlabeled) return 'lecture'
+  return general
+}
+
+// ---- Suggesting subjects from a feed ----------------------------------------
+
+export interface SubjectSuggestion {
+  code: string
+  name: string
+  events: number
+  lectures: number
+}
+
+const CODE_RE = /(?<![\p{L}\p{N}])([A-ZÆØÅ]{2,6}\d{3,4})(?![\p{L}\p{N}])/gu
+
+export function findCourseCodes(text: string): string[] {
+  return [...text.matchAll(CODE_RE)].map((m) => m[1])
+}
+
+/** Guess a readable course name from a title like "MATH2100 Matematikk 3 - Forelesning". */
+export function guessName(title: string, code: string): string {
+  let s = title.replace(code, ' ')
+  for (const [, words] of DEFAULT_WORDS) {
+    for (const w of words) s = s.replace(new RegExp(`(^|[^\\p{L}])${w}[\\p{L}]*`, 'giu'), '$1')
+  }
+  s = s
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[-–—:|/,]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return s.length >= 3 && s.length <= 60 ? s : ''
+}
+
+export function suggestSubjects(items: { title: string; description?: string }[], existing: Subject[]): SubjectSuggestion[] {
+  const found = new Map<string, SubjectSuggestion & { names: Map<string, number> }>()
+  for (const it of items) {
+    const text = `${it.title}\n${it.description ?? ''}`
+    for (const code of new Set(findCourseCodes(text))) {
+      let s = found.get(code)
+      if (!s) found.set(code, (s = { code, name: '', events: 0, lectures: 0, names: new Map() }))
+      s.events++
+      if (classifyText(text) === 'lecture') s.lectures++
+      const n = guessName(it.title, code)
+      if (n) s.names.set(n, (s.names.get(n) ?? 0) + 1)
+    }
+  }
+  const known = new Set(existing.flatMap((s) => [s.code.toUpperCase(), ...s.rule.match.map((m) => m.toUpperCase())]))
+  return [...found.values()]
+    .filter((s) => !known.has(s.code.toUpperCase()) && s.events >= 2)
+    .map(({ names, ...s }) => ({ ...s, name: [...names.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' }))
+    .sort((a, b) => b.events - a.events)
+}
+
+// ---- Lecture backlog --------------------------------------------------------
+
+export interface SubjectStats {
+  subjectId: string
+  /** Lectures in the calendar, or the number the user typed in if that is larger. */
+  total: number
+  held: number
+  reviewed: number
+  /** Held but not yet reviewed, oldest first. */
+  backlog: Occurrence[]
+  upcoming: Occurrence[]
+}
+
+export function isReviewed(o: Occurrence, subject: Subject | undefined, now: number): boolean {
+  return o.done || (!!subject?.autoAttend && o.end <= now)
+}
+
+export function subjectStats(subject: Subject, occurrences: Occurrence[], now: number, termStart?: number): SubjectStats {
+  const lectures = occurrences
+    .filter((o) => o.subjectId === subject.id && o.category === 'lecture' && (termStart === undefined || o.start >= termStart))
+    .sort((a, b) => a.start - b.start)
+  const held = lectures.filter((o) => o.end <= now)
+  const reviewedCount = lectures.filter((o) => isReviewed(o, subject, now)).length
+  return {
+    subjectId: subject.id,
+    total: Math.max(subject.totalLectures ?? 0, lectures.length),
+    held: held.length,
+    reviewed: reviewedCount,
+    backlog: held.filter((o) => !isReviewed(o, subject, now)),
+    upcoming: lectures.filter((o) => o.end > now)
+  }
+}

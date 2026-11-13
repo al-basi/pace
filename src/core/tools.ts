@@ -1,0 +1,279 @@
+// The calendar tools the assistant gets. Both entrances (MCP clients and the
+// built-in chat) go through this one module. Note what is missing: there is no
+// tool that writes. `propose_changes` only files a proposal for the user.
+
+import type { Doc, Feeds, Occurrence, Proposal } from './types'
+import { freeSlots } from './freetime'
+import { buildOccurrences, termStartOf } from './occurrences'
+import { STUDY_PLAN, normalizeChanges } from './proposals'
+import { subjectStats } from './subjects'
+import { DAY, MIN, WEEKDAYS, dayKey, parseLocalIso, toLocalIso, weekdayOf } from './time'
+import { newId } from './util'
+
+export interface ToolDef {
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+}
+
+export interface ToolContext {
+  doc: Doc
+  feeds: Feeds
+  now: number
+  /** Where the request came from, recorded on proposals: 'mcp', 'chat:claude', ... */
+  source: string
+  addProposal(p: Proposal): void
+  /** Shows a question to the user. Present only when a chat is listening. */
+  ask?(question: string): void
+}
+
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+const when = (what: string) => ({ type: 'string', description: `${what} as local time, e.g. 2026-11-16T08:00 (or a date, 2026-11-16).` })
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: 'list_calendars',
+    description: 'List all calendars. "subscribed" calendars are read-only; only "local" calendars can be changed (through propose_changes).',
+    inputSchema: obj({})
+  },
+  {
+    name: 'list_events',
+    description: 'List events in a time range from the visible calendars, including lectures and existing study sessions. Each event has a "key"; local events also have an "event_id" you can use in update_event/delete_event.',
+    inputSchema: obj(
+      {
+        from: when('Start of the range'),
+        to: when('End of the range (exclusive)'),
+        calendars: { type: 'array', items: { type: 'string' }, description: 'Optional calendar names or ids to limit the result to.' },
+        include_hidden: { type: 'boolean', description: 'Also include calendars the user has hidden. Default false.' }
+      },
+      ['from', 'to']
+    )
+  },
+  {
+    name: 'list_subjects',
+    description: 'List the subjects with exam date, deadlines and lecture counts (total, held, reviewed, backlog).',
+    inputSchema: obj({})
+  },
+  {
+    name: 'get_lecture_backlog',
+    description: 'Lectures that have been held but not reviewed yet, per subject, oldest first. Use the "key" of a lecture in lecture_keys when you plan a session for it.',
+    inputSchema: obj({ subject: { type: 'string', description: 'Optional subject code, name or id.' } })
+  },
+  {
+    name: 'get_planning_rules',
+    description: 'The planning rules you must follow (earliest start, latest end, max study hours per day, days off, breaks, buffer, default lecture duration, free-text rules), plus the current date/time and time zone.',
+    inputSchema: obj({})
+  },
+  {
+    name: 'find_free_time',
+    description: 'Free time slots in a range, after applying the planning rules (earliest start, latest end, days off, buffer around appointments). Also reports how many study minutes are already planned per day.',
+    inputSchema: obj({ from: when('Start of the range'), to: when('End of the range (exclusive)'), min_minutes: { type: 'number', description: 'Shortest slot to return. Default: the default lecture duration.' } }, ['from', 'to'])
+  },
+  {
+    name: 'propose_changes',
+    description:
+      'Propose changes to local calendars. Nothing is saved: the user sees the proposal in the app and accepts or rejects each change. Send everything for one request as a single call.',
+    inputSchema: obj(
+      {
+        rationale: { type: 'string', description: 'Short explanation shown to the user, at most one sentence per day.' },
+        changes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['create_event', 'update_event', 'delete_event', 'create_calendar'] },
+              calendar: { type: 'string', description: `create_event: name or id of a local calendar. Defaults to "${STUDY_PLAN}". A calendar that does not exist is created. update_event: move to this local calendar.` },
+              title: { type: 'string' },
+              start: when('Start'),
+              end: when('End'),
+              subject: { type: 'string', description: 'Subject code or id to link the event to.' },
+              lecture_keys: { type: 'array', items: { type: 'string' }, description: 'Keys of the lectures a study session covers. Completing the session marks them reviewed.' },
+              notes: { type: 'string' },
+              location: { type: 'string' },
+              event_id: { type: 'string', description: 'update_event / delete_event: the event_id of a local event.' },
+              name: { type: 'string', description: 'create_calendar: name of the new calendar.' },
+              color: { type: 'string', description: 'create_calendar: optional colour as #RRGGBB.' }
+            },
+            required: ['op']
+          }
+        }
+      },
+      ['changes', 'rationale']
+    )
+  },
+  {
+    name: 'ask_user',
+    description: 'Ask the user one question when you are missing information you need for planning. The question is shown in the app. After calling this, stop and wait for the answer in the next message.',
+    inputSchema: obj({ question: { type: 'string' } }, ['question'])
+  }
+]
+
+export class ToolError extends Error {}
+
+const local = (ms: number, tz: string) => toLocalIso(ms, tz).slice(0, 16)
+
+function parseRange(args: Record<string, unknown>, tz: string): { from: number; to: number } {
+  const from = parseLocalIso(args.from, tz)
+  let to = parseLocalIso(args.to, tz)
+  if (isNaN(from) || isNaN(to)) throw new ToolError('"from" and "to" must be local times like 2026-11-16T08:00 or dates like 2026-11-16.')
+  // A bare end date means "through that day".
+  if (typeof args.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) && to <= from) to += DAY
+  if (to <= from) throw new ToolError('"to" must be after "from".')
+  if (to - from > 370 * DAY) throw new ToolError('The range is too long. Ask for at most one year.')
+  return { from, to }
+}
+
+function allOccurrences(ctx: ToolContext): Occurrence[] {
+  return buildOccurrences(ctx.doc, ctx.feeds, { from: ctx.now - 300 * DAY, to: ctx.now + 300 * DAY, includeHidden: true })
+}
+
+function describe(o: Occurrence, doc: Doc) {
+  const tz = doc.settings.timezone
+  const cal = doc.calendars.find((c) => c.id === o.calendarId)
+  const subject = doc.subjects.find((s) => s.id === o.subjectId)
+  return {
+    key: o.key,
+    ...(o.eventId ? { event_id: o.eventId } : {}),
+    title: o.title,
+    weekday: WEEKDAYS[weekdayOf(dayKey(o.start, tz))],
+    start: o.allDay ? dayKey(o.start, tz) : local(o.start, tz),
+    end: o.allDay ? dayKey(o.end - 1, tz) : local(o.end, tz),
+    ...(o.allDay ? { all_day: true } : {}),
+    calendar: cal?.name ?? '',
+    editable: cal?.kind === 'local',
+    ...(subject ? { subject: subject.code } : {}),
+    category: o.category,
+    done: o.done,
+    ...(o.location ? { location: o.location } : {}),
+    ...(o.notes ? { notes: o.notes } : {}),
+    ...(o.linkedLectureKeys?.length ? { lecture_keys: o.linkedLectureKeys } : {})
+  }
+}
+
+export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unknown {
+  const args = (rawArgs && typeof rawArgs === 'object' ? rawArgs : {}) as Record<string, unknown>
+  const { doc } = ctx
+  const tz = doc.settings.timezone
+  switch (name) {
+    case 'list_calendars':
+      return doc.calendars.map((c) => ({ id: c.id, name: c.name, kind: c.kind, editable: c.kind === 'local', visible: c.visible }))
+
+    case 'list_events': {
+      const { from, to } = parseRange(args, tz)
+      let list = buildOccurrences(doc, ctx.feeds, { from, to, includeHidden: args.include_hidden === true })
+      if (Array.isArray(args.calendars) && args.calendars.length) {
+        const wanted = new Set(args.calendars.map((c) => String(c).toLowerCase()))
+        const ids = new Set(doc.calendars.filter((c) => wanted.has(c.id.toLowerCase()) || wanted.has(c.name.toLowerCase())).map((c) => c.id))
+        list = list.filter((o) => ids.has(o.calendarId))
+      }
+      const events = list.slice(0, 500).map((o) => describe(o, doc))
+      return { timezone: tz, count: events.length, truncated: list.length > 500, events }
+    }
+
+    case 'list_subjects': {
+      const occ = allOccurrences(ctx)
+      const term = termStartOf(doc)
+      return doc.subjects
+        .filter((s) => !s.archived)
+        .map((s) => {
+          const st = subjectStats(s, occ, ctx.now, term)
+          return {
+            id: s.id,
+            code: s.code,
+            name: s.name,
+            ...(s.examAt ? { exam: local(s.examAt, tz), days_to_exam: Math.ceil((s.examAt - ctx.now) / DAY) } : {}),
+            deadlines: s.deadlines.filter((d) => !d.done).map((d) => ({ title: d.title, due: local(d.dueAt, tz) })),
+            lectures: { total: st.total, held: st.held, reviewed: st.reviewed, backlog: st.backlog.length },
+            attending_counts_as_reviewed: !!s.autoAttend
+          }
+        })
+    }
+
+    case 'get_lecture_backlog': {
+      const occ = allOccurrences(ctx)
+      const term = termStartOf(doc)
+      const ref = typeof args.subject === 'string' ? args.subject.trim().toLowerCase() : ''
+      const subjects = doc.subjects.filter((s) => !s.archived && (!ref || s.id === ref || s.code.toLowerCase() === ref || s.name.toLowerCase() === ref))
+      if (ref && !subjects.length) throw new ToolError(`No subject called "${args.subject}". Use list_subjects to see the subjects.`)
+      // Lectures that already have an upcoming, unfinished study session.
+      const planned = new Map<string, string>()
+      for (const e of doc.events) if (!e.done && e.end > ctx.now) for (const k of e.linkedLectureKeys ?? []) planned.set(k, local(e.start, tz))
+      return subjects.map((s) => {
+        const st = subjectStats(s, occ, ctx.now, term)
+        return {
+          subject: s.code,
+          name: s.name,
+          held: st.held,
+          reviewed: st.reviewed,
+          backlog: st.backlog.length,
+          unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...(planned.has(o.key) ? { already_planned_for: planned.get(o.key) } : {}) }))
+        }
+      })
+    }
+
+    case 'get_planning_rules':
+      return {
+        now: local(ctx.now, tz),
+        today: WEEKDAYS[weekdayOf(dayKey(ctx.now, tz))],
+        timezone: tz,
+        week_starts_on: doc.settings.weekStart === 0 ? 'Sunday' : 'Monday',
+        earliest_start: doc.rules.earliestStart,
+        latest_end: doc.rules.latestEnd,
+        max_study_hours_per_day: doc.rules.maxStudyHoursPerDay,
+        days_off: doc.rules.daysOff.map((d) => WEEKDAYS[d]),
+        break_between_sessions_minutes: doc.rules.breakMinutes,
+        buffer_around_appointments_minutes: doc.rules.bufferMinutes,
+        default_minutes_per_lecture: doc.rules.lectureMinutes,
+        custom_rules: doc.rules.custom || '(none)',
+        study_calendar: STUDY_PLAN
+      }
+
+    case 'find_free_time': {
+      const { from, to } = parseRange(args, tz)
+      if (to - from > 62 * DAY) throw new ToolError('Ask for at most two months of free time at once.')
+      const minMinutes = typeof args.min_minutes === 'number' && args.min_minutes > 0 ? args.min_minutes : doc.rules.lectureMinutes
+      const occ = buildOccurrences(doc, ctx.feeds, { from, to }).filter((o) => !o.allDay)
+      const slots = freeSlots({ busy: occ, from, to, rules: doc.rules, tz, minMinutes, now: ctx.now })
+      const planned: Record<string, number> = {}
+      for (const o of occ) if (o.category === 'study') planned[dayKey(o.start, tz)] = (planned[dayKey(o.start, tz)] ?? 0) + (o.end - o.start) / MIN
+      return {
+        max_study_minutes_per_day: doc.rules.maxStudyHoursPerDay * 60,
+        study_minutes_already_planned: planned,
+        slots: slots.map((s) => ({ day: s.day, weekday: WEEKDAYS[weekdayOf(s.day)], start: local(s.start, tz), end: local(s.end, tz), minutes: Math.round((s.end - s.start) / MIN) }))
+      }
+    }
+
+    case 'propose_changes': {
+      const { changes, errors } = normalizeChanges(args.changes, doc)
+      if (!changes.length) {
+        throw new ToolError(`Nothing could be proposed. ${errors.join(' ')}`.trim())
+      }
+      const proposal: Proposal = {
+        id: newId(),
+        createdAt: ctx.now,
+        source: ctx.source,
+        rationale: String(args.rationale ?? '').trim(),
+        changes,
+        status: 'pending'
+      }
+      ctx.addProposal(proposal)
+      return {
+        proposal_id: proposal.id,
+        changes_shown_to_user: changes.length,
+        ...(errors.length ? { skipped: errors } : {}),
+        message: 'The proposal is now shown in the app. Nothing is saved until the user accepts it there. Tell the user what you proposed; do not say it has been added.'
+      }
+    }
+
+    case 'ask_user': {
+      const question = String(args.question ?? '').trim()
+      if (!question) throw new ToolError('Provide a question.')
+      if (!ctx.ask) return { message: 'There is no chat window listening. Ask the question in your reply instead and wait for the answer.' }
+      ctx.ask(question)
+      return { message: 'The question is shown to the user. End your turn now; their answer arrives as the next message.' }
+    }
+
+    default:
+      throw new ToolError(`Unknown tool "${name}".`)
+  }
+}

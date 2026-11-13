@@ -1,0 +1,151 @@
+// Demo data: a realistic study week built around "now", so new users (and the
+// screenshots) can see the app with content. The subscribed calendars are
+// written as real .ics text and go through the same parser as any other feed.
+
+import type { Calendar, Doc, Feeds, LocalEvent, Subject } from './types'
+import { defaultDoc, widget } from './defaults'
+import { expandFeed, overlayKey } from './feed'
+import { parseIcs } from './ical'
+import { categorize, defaultRule } from './subjects'
+import { DAY, addDays, atTime, dayKey, startOfWeek, weekdayOf } from './time'
+import { newId } from './util'
+
+const compact = (key: string) => key.replace(/-/g, '')
+const hm = (s: string) => s.replace(':', '') + '00'
+
+interface Series {
+  title: string
+  description?: string
+  location: string
+  /** Offset from Monday, 0-6. */
+  day: number
+  start: string
+  end: string
+  interval?: number
+}
+
+function vevent(uid: string, s: Series, firstMonday: string, until: string, tz: string): string {
+  const date = compact(addDays(firstMonday, s.day))
+  return [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTART;TZID=${tz}:${date}T${hm(s.start)}`,
+    `DTEND;TZID=${tz}:${date}T${hm(s.end)}`,
+    `RRULE:FREQ=WEEKLY;INTERVAL=${s.interval ?? 1};UNTIL=${compact(until)}T225959Z`,
+    `SUMMARY:${s.title}`,
+    ...(s.description ? [`DESCRIPTION:${s.description}`] : []),
+    `LOCATION:${s.location}`,
+    'END:VEVENT'
+  ].join('\r\n')
+}
+
+const NTNU: Series[] = [
+  { title: 'MATH2100 Matematikk 3 - Forelesning', location: 'Hall A', day: 0, start: '10:15', end: '12:00' },
+  { title: 'MATH2100 Matematikk 3 - Forelesning', location: 'Hall A', day: 3, start: '08:15', end: '10:00' },
+  { title: 'MATH2100 Matematikk 3 - Øving', location: 'Room 105', day: 2, start: '14:15', end: '16:00' },
+  { title: 'COMP2200 Algoritmer og datastrukturer - Forelesning', location: 'Hall C', day: 1, start: '12:15', end: '14:00' },
+  { title: 'COMP2200 Algoritmer og datastrukturer - Forelesning', location: 'Hall C', day: 4, start: '10:15', end: '12:00' },
+  { title: 'COMP2200 Algoritmer og datastrukturer - Øvingsforelesning', location: 'Room 210', day: 3, start: '14:15', end: '15:00' },
+  { title: 'PHYS1250 Fysikk - Forelesning', location: 'Hall B', day: 2, start: '08:15', end: '10:00' },
+  { title: 'PHYS1250 Fysikk - Forelesning', location: 'Hall B', day: 4, start: '12:15', end: '14:00' },
+  { title: 'PHYS1250 Fysikk - Lab', location: 'Lab 2', day: 1, start: '08:15', end: '11:00', interval: 2 },
+  { title: 'COMP2410 Kommunikasjon - Tjenester og nett - Forelesning', location: 'Hall D', day: 0, start: '14:15', end: '16:00' }
+]
+
+const PERSONAL: Series[] = [
+  { title: 'Work at the café', location: 'Main building', day: 1, start: '16:00', end: '20:00' },
+  { title: 'Work at the café', location: 'Main building', day: 5, start: '10:00', end: '16:00' },
+  { title: 'Football practice', location: 'North field', day: 2, start: '18:00', end: '19:30' }
+]
+
+export function demoIcs(now: number, tz: string): { ntnu: string; personal: string } {
+  const today = dayKey(now, tz)
+  const monday = startOfWeek(today, 1)
+  const first = addDays(monday, -10 * 7)
+  const until = addDays(monday, 6 * 7)
+  const wrap = (name: string, body: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pensum//Demo//EN', `X-WR-CALNAME:${name}`, `X-WR-TIMEZONE:${tz}`, ...body, 'END:VCALENDAR'].join('\r\n')
+  // One-off appointments land on the next Tuesday and Friday that are still ahead.
+  const next = (weekday: number) => addDays(today, ((weekday - weekdayOf(today) + 6) % 7) + 1)
+  const doctor = compact(next(2))
+  const quiz = compact(next(5))
+  return {
+    ntnu: wrap('1024 NTNU', NTNU.map((s, i) => vevent(`demo-ntnu-${i}@pensum`, s, first, until, tz))),
+    personal: wrap('Personal (Google)', [
+      ...PERSONAL.map((s, i) => vevent(`demo-personal-${i}@pensum`, s, first, until, tz)),
+      ['BEGIN:VEVENT', 'UID:demo-doctor@pensum', `DTSTART;TZID=${tz}:${doctor}T143000`, `DTEND;TZID=${tz}:${doctor}T151500`, "SUMMARY:Doctor's appointment", 'LOCATION:Health centre', 'END:VEVENT'].join('\r\n'),
+      ['BEGIN:VEVENT', 'UID:demo-quiz@pensum', `DTSTART;TZID=${tz}:${quiz}T190000`, `DTEND;TZID=${tz}:${quiz}T220000`, 'SUMMARY:Quiz night with the flat', 'LOCATION:The Anchor', 'END:VEVENT'].join('\r\n')
+    ])
+  }
+}
+
+export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
+  const today = dayKey(now, tz)
+  const monday = startOfWeek(today, 1)
+  const doc = defaultDoc(today, tz)
+  const ics = demoIcs(now, tz)
+
+  const ntnu: Calendar = { id: newId(), name: '1024 NTNU', color: '#64748B', visible: true, kind: 'subscribed', lastFetched: now }
+  const google: Calendar = { id: newId(), name: 'Personal (Google)', color: '#16A37B', visible: true, kind: 'subscribed', lastFetched: now }
+  const plan: Calendar = { id: newId(), name: 'Study plan', color: '#8B5CF6', visible: true, kind: 'local' }
+  const life: Calendar = { id: newId(), name: 'Events', color: '#FF5D8F', visible: true, kind: 'local' }
+  doc.calendars = [ntnu, google, plan, life]
+  const feeds: Feeds = {
+    [ntnu.id]: { ...parseIcs(ics.ntnu), fetchedAt: now },
+    [google.id]: { ...parseIcs(ics.personal), fetchedAt: now }
+  }
+
+  const at = (dayOffset: number, time: string) => atTime(addDays(today, dayOffset), Number(time.slice(0, 2)) * 60 + Number(time.slice(3)), tz)
+  const subject = (code: string, name: string, color: string, emoji: string, examIn: number, examTime: string, deadlines: [string, number][]): Subject => ({
+    id: newId(),
+    code,
+    name,
+    color,
+    emoji,
+    examAt: at(examIn, examTime),
+    deadlines: deadlines.map(([title, inDays]) => ({ id: newId(), title, dueAt: at(inDays, '23:59') })),
+    rule: defaultRule(code)
+  })
+  doc.subjects = [
+    subject('MATH2100', 'Matematikk 3', '#3D6BFF', '📐', 19, '09:00', [['Øving 10', 3]]),
+    subject('COMP2200', 'Algoritmer og datastrukturer', '#F0B429', '🌲', 26, '15:00', [['Øving 9: Korteste vei', 5]]),
+    subject('PHYS1250', 'Fysikk', '#FF5D8F', '⚛️', 31, '09:00', [['Lab report 4', 8]]),
+    subject('COMP2410', 'Kommunikasjon – Tjenester og nett', '#16A37B', '📡', 38, '09:00', [])
+  ]
+
+  // Mark most past lectures as reviewed, leaving a believable backlog per subject.
+  const leaveBehind: Record<string, number> = { MATH2100: 3, COMP2200: 2, PHYS1250: 2, COMP2410: 0 }
+  const past = expandFeed(feeds[ntnu.id], now - 120 * DAY, now, tz)
+  for (const s of doc.subjects) {
+    const lectures = past.filter((o) => o.summary.includes(s.code) && categorize(o.summary, s) === 'lecture' && o.end <= now)
+    const reviewed = lectures.slice(0, Math.max(0, lectures.length - leaveBehind[s.code]))
+    for (const o of reviewed) doc.overlays[overlayKey(o.uid, o.rid)] = { done: true, doneAt: Math.min(now, o.end + (1 + (o.start % 3)) * DAY) }
+  }
+
+  // A few study sessions already in the plan: two done earlier, one coming up.
+  const session = (dayOffset: number, start: string, end: string, s: Subject, title: string, done: boolean): LocalEvent => ({
+    id: newId(),
+    calendarId: plan.id,
+    title,
+    start: at(dayOffset, start),
+    end: at(dayOffset, end),
+    subjectId: s.id,
+    category: 'study',
+    ...(done ? { done: true, doneAt: at(dayOffset, end) } : {})
+  })
+  const [m3, algdat, fysikk] = doc.subjects
+  doc.events = [
+    session(-1, '16:15', '17:45', m3, 'Review MATH2100: Laplace transforms', true),
+    session(-2, '12:15', '13:45', algdat, 'Review COMP2200: Dynamic programming', true),
+    session(-3, '15:00', '16:30', fysikk, 'Review PHYS1250: Induction', true),
+    session(-4, '17:00', '18:00', m3, 'MATH2100 exercise set 9', true),
+    session(-6, '10:00', '11:30', algdat, 'Review COMP2200: Greedy algorithms', true),
+    session(-7, '13:00', '14:30', m3, 'Review MATH2100: Fourier series', true),
+    session(-8, '09:00', '10:30', fysikk, 'Review PHYS1250: Magnetic fields', true),
+    { id: newId(), calendarId: life.id, title: 'Board game night', start: atTime(addDays(monday, 2), 20 * 60, tz), end: atTime(addDays(monday, 2), 23 * 60, tz), location: 'The flat' },
+    { id: newId(), calendarId: life.id, title: "Emma's birthday", start: 0, end: 0, allDay: true, date: addDays(monday, 5), endDate: addDays(monday, 6) }
+  ]
+  doc.focusLog = [-1, -2, -2, -4, -5, -7, -9, -10, -11, -13, -14, -16].map((d, i) => ({ at: at(d, '19:00'), minutes: 25 + (i % 3) * 25 }))
+  doc.widgets = [widget('agenda'), widget('examStatus'), widget('lectureProgress'), widget('backlog'), widget('deadlines'), widget('studyLoad'), widget('weekLoad'), widget('streak'), widget('heatmap'), widget('focus')]
+  doc.ui.date = today
+  return { doc, feeds }
+}

@@ -1,0 +1,56 @@
+{
+  "name": "pensum",
+  "version": "0.1.0",
+  "description": "Pensum — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
+  "main": "out/main/index.js",
+  "author": "Pensum contributors",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "screenshots": "electron-vite build && electron . --screenshots",
+    "selftest": "electron-vite build && electron . --selftest",
+    "dist": "electron-vite build && electron-builder --win"
+  },
+  "build": {
+    "appId": "app.pensum.calendar",
+    "productName": "Pensum",
+    "files": [
+      "out/**/*",
+      "resources/**/*"
+    ],
+    "asarUnpack": [
+      "out/main/**"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@types/node": "^20.19.43",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^2.3.0",
+    "lucide-react": "^1.72.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}
