@@ -22,9 +22,9 @@ const TABS: { id: SettingsTab; label: string }[] = [
 ]
 
 const PALETTES = [
-  { id: 'marker', name: 'Marker', colors: ['#f4f5fa', '#3d4ee8', '#ffe066'] },
-  { id: 'fjord', name: 'Fjord', colors: ['#f1f6f5', '#0b7a75', '#ffb4a2'] },
-  { id: 'plum', name: 'Plum', colors: ['#f8f4f7', '#a2379b', '#a8f0cf'] }
+  { id: 'lilac', name: 'Lilac', colors: ['#eef0f6', '#6c5ce7', '#f0b429'] },
+  { id: 'fjord', name: 'Fjord', colors: ['#ecf3f2', '#0b8a82', '#f0b429'] },
+  { id: 'plum', name: 'Plum', colors: ['#f5eff4', '#b0409f', '#f0b429'] }
 ]
 
 export function Settings({ tab: initialTab, subjectId, onClose }: { tab?: SettingsTab; subjectId?: string; onClose(): void }) {
@@ -89,7 +89,7 @@ function General() {
         <Field label={t('Colour scheme')} hint={t('Subject and calendar colours are yours to choose separately')}>
           <div className="palettes">
             {PALETTES.map((p) => (
-              <button key={p.id} type="button" className={cx('palette', s.palette === p.id && 'on')} onClick={() => set({ palette: p.id })} aria-pressed={s.palette === p.id}>
+              <button key={p.id} type="button" className={cx('palette', (s.palette === p.id || (p.id === 'lilac' && !PALETTES.some((x) => x.id === s.palette))) && 'on')} onClick={() => set({ palette: p.id })} aria-pressed={s.palette === p.id}>
                 <span className="palette-chips">
                   {p.colors.map((c) => (
                     <span key={c} style={{ background: c }} />
@@ -273,7 +273,7 @@ function Assistant() {
   const history = [...doc.proposals].reverse()
   return (
     <>
-      <Group title={t('Built-in chat')} lead={t('Pensum has no AI of its own and stores no login. The chat runs a tool you already have, with your own subscription.')}>
+      <Group title={t('Built-in chat')} lead={t('Semester has no AI of its own and stores no login. The chat runs a tool you already have, with your own subscription.')}>
         <ul className="providers">
           {(providers ?? []).map((p) => (
             <li key={p.id} className={cx(doc.settings.chatProvider === p.id && 'on')}>
@@ -365,7 +365,7 @@ function Connect() {
   if (!info) return null
   return (
     <>
-      <Group title={t('Use Pensum from your own AI app')} lead={t('Pensum is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Pensum open while you use it; if it is closed, the connection starts it.')}>
+      <Group title={t('Use Semester from your own AI app')} lead={t('Semester is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Semester open while you use it; if it is closed, the connection starts it.')}>
         <h4>Claude Desktop</h4>
         <p className="hint">{t('Add this to {path}, then restart Claude Desktop.', { path: info.claudeDesktopPath })}</p>
         <CopyBlock text={info.claudeDesktopJson} label={t('Claude Desktop configuration')} />
@@ -393,7 +393,7 @@ function Connect() {
       <Group title={t('What works and what does not')}>
         <ul className="plain-list">
           <li>{t('Works: Claude Desktop, Claude Code, Codex and other MCP clients that can start a local (stdio) server.')}</li>
-          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Pensum only listens on this computer.')}</li>
+          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Semester only listens on this computer.')}</li>
           <li>{t('Whatever you connect can read your calendar and propose changes. It can never save a change; you accept or reject every proposal here.')}</li>
         </ul>
       </Group>
@@ -436,7 +436,7 @@ function Data({ onClose }: { onClose(): void }) {
             <FolderOpen size={14} /> {t('Show data folder')}
           </button>
         </div>
-        <p className="hint">{t('Restoring replaces what is here now. Pensum first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
+        <p className="hint">{t('Restoring replaces what is here now. Semester first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
       </Group>
       <Group title={t('Templates')} lead={t('A template adds calendars it needs, sets up the widget panel and adjusts the planning rules in one step. Your events and subjects are not touched, and it can be undone.')}>
         <div className="templates">
@@ -480,7 +480,7 @@ function Data({ onClose }: { onClose(): void }) {
         )}
       </Group>
       <p className="hint">
-        Pensum {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
+        Semester {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
       </p>
     </>
   )

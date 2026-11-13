@@ -3,15 +3,15 @@
 
 :root {
   /* Type */
-  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', Georgia, serif;
   --font-ui: 'Instrument Sans Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
   --text-xs: 11.5px;
   --text-sm: 12.5px;
   --text-md: 13.5px;
-  --text-lg: 15px;
-  --text-xl: 19px;
-  --text-2xl: 26px;
-  --text-3xl: 38px;
+  --text-lg: 15.5px;
+  --text-xl: 20px;
+  --text-2xl: 27px;
+  --text-3xl: 40px;
 
   /* Space (4px base) */
   --s1: 4px;
@@ -22,10 +22,10 @@
   --s6: 24px;
   --s8: 32px;
 
-  /* Corners: small for controls, medium for blocks, large for panels */
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 16px;
+  /* Corners: everything is round. Controls are pills, blocks are soft, cards are softer. */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 24px;
   --r-full: 999px;
 
   /* Motion */
@@ -36,108 +36,108 @@
   --slow: 420ms;
 
   /* Layout */
-  --topbar-h: 48px;
-  --sidebar-w: 248px;
-  --dock-w: 344px;
+  --topbar-h: 58px;
+  --sidebar-w: 296px;
+  --dock-w: 336px;
   --hour-h: 52px;
+  --gap: 16px;
 }
 
-/* ---- Marker (default): cool paper, ink blue, highlighter yellow ---- */
+/* ---- Lilac (default) ---- */
 :root,
-[data-palette='marker'] {
-  --paper: #f4f5fa;
+[data-palette='lilac'] {
+  --paper: #eef0f6;
   --surface: #ffffff;
   --raised: #ffffff;
-  --sunken: #eceef6;
-  --ink: #1b2140;
-  --ink-2: #454c6e;
-  --muted: #6f7696;
-  --line: #e1e4ef;
-  --line-strong: #cdd2e3;
-  --accent: #3d4ee8;
+  --sunken: #f1f2f8;
+  --ink: #27293a;
+  --ink-2: #4b4e66;
+  --muted: #7c8096;
+  --line: #eceef4;
+  --line-strong: #d6d9e6;
+  --accent: #6c5ce7;
   --accent-ink: #ffffff;
-  --accent-soft: #e8ebff;
-  --hl: #ffe066;
-  --hl-ink: #3b2f00;
+  --accent-soft: #eceaff;
+  /* Marks "today" */
+  --hl: #6c5ce7;
+  --hl-ink: #ffffff;
+  --study: #f0b429;
   --done: #17a673;
   --warn: #d98a00;
   --danger: #e5484d;
-  --shadow-1: 0 1px 2px rgb(27 33 64 / 6%), 0 2px 8px rgb(27 33 64 / 5%);
-  --shadow-2: 0 4px 12px rgb(27 33 64 / 8%), 0 16px 40px rgb(27 33 64 / 12%);
-  --event-mix: 15%;
-  --event-ink-mix: 62%;
+  --shadow-1: 0 6px 24px rgb(40 44 80 / 7%);
+  --shadow-2: 0 8px 20px rgb(40 44 80 / 10%), 0 24px 56px rgb(40 44 80 / 16%);
+  --event-mix: 22%;
+  --event-ink-mix: 48%;
   color-scheme: light;
 }
 
-/* Dark mode is neutral black and dark grey in every scheme; only the accent and marker change. */
+[data-palette='fjord'] {
+  --paper: #ecf3f2;
+  --sunken: #eef5f4;
+  --ink: #17302f;
+  --ink-2: #3c5856;
+  --muted: #6b8684;
+  --line: #e4eeec;
+  --line-strong: #cbdcd9;
+  --accent: #0b8a82;
+  --accent-soft: #dcf2ef;
+  --hl: #0b8a82;
+}
+
+[data-palette='plum'] {
+  --paper: #f5eff4;
+  --sunken: #f6f0f5;
+  --ink: #2f1d35;
+  --ink-2: #5a4560;
+  --muted: #88738d;
+  --line: #f0e7ee;
+  --line-strong: #decfdc;
+  --accent: #b0409f;
+  --accent-soft: #f9e4f5;
+  --hl: #b0409f;
+}
+
+/* Dark mode is neutral black and dark grey in every scheme; only the accent changes. */
 [data-theme='dark'],
-[data-theme='dark'][data-palette='marker'],
+[data-theme='dark'][data-palette='lilac'],
 [data-theme='dark'][data-palette='fjord'],
 [data-theme='dark'][data-palette='plum'] {
   --paper: #0e0e0f;
-  --surface: #171718;
-  --raised: #202022;
-  --sunken: #0a0a0b;
-  --ink: #ededee;
-  --ink-2: #c5c5c9;
-  --muted: #8e8e96;
-  --line: #29292c;
-  --line-strong: #3a3a3f;
-  --accent: #8d9bff;
-  --accent-ink: #0d0f24;
-  --accent-soft: #23263f;
-  --hl: #f2c94c;
-  --hl-ink: #2b2200;
+  --surface: #19191b;
+  --raised: #222225;
+  --sunken: #121213;
+  --ink: #ececf1;
+  --ink-2: #c5c5cc;
+  --muted: #92929e;
+  --line: #26262a;
+  --line-strong: #3a3a41;
+  --accent: #a99bff;
+  --accent-ink: #15122e;
+  --accent-soft: #2a2740;
+  --hl: #a99bff;
+  --hl-ink: #15122e;
+  --study: #f2c94c;
   --done: #3ecf9a;
   --warn: #f0b429;
   --danger: #ff6b70;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%), 0 2px 8px rgb(0 0 0 / 30%);
-  --shadow-2: 0 4px 12px rgb(0 0 0 / 45%), 0 16px 40px rgb(0 0 0 / 55%);
-  --event-mix: 22%;
-  --event-ink-mix: 38%;
+  --shadow-1: 0 6px 24px rgb(0 0 0 / 35%);
+  --shadow-2: 0 8px 20px rgb(0 0 0 / 45%), 0 24px 56px rgb(0 0 0 / 55%);
+  --event-mix: 24%;
+  --event-ink-mix: 36%;
   color-scheme: dark;
-}
-
-/* ---- Fjord: sea-glass greens and a coral marker ---- */
-[data-palette='fjord'] {
-  --paper: #f1f6f5;
-  --sunken: #e6efed;
-  --ink: #12302f;
-  --ink-2: #375655;
-  --muted: #64807e;
-  --line: #d9e6e3;
-  --line-strong: #c2d5d1;
-  --accent: #0b7a75;
-  --accent-soft: #d8f0ed;
-  --hl: #ffb4a2;
-  --hl-ink: #4a1505;
 }
 [data-theme='dark'][data-palette='fjord'] {
   --accent: #4fd1c5;
   --accent-ink: #062321;
-  --accent-soft: #16302e;
-  --hl: #ff9e87;
-  --hl-ink: #3d1003;
-}
-
-/* ---- Plum: warm evening tones with a mint marker ---- */
-[data-palette='plum'] {
-  --paper: #f8f4f7;
-  --sunken: #f0e9ef;
-  --ink: #2d1b33;
-  --ink-2: #57425e;
-  --muted: #84708a;
-  --line: #eadfe8;
-  --line-strong: #d8c8d6;
-  --accent: #a2379b;
-  --accent-soft: #f8e3f6;
-  --hl: #a8f0cf;
-  --hl-ink: #063a24;
+  --accent-soft: #17302e;
+  --hl: #4fd1c5;
+  --hl-ink: #062321;
 }
 [data-theme='dark'][data-palette='plum'] {
   --accent: #e58be0;
   --accent-ink: #2a0e28;
   --accent-soft: #3a2139;
-  --hl: #7fe3b8;
-  --hl-ink: #042a1a;
+  --hl: #e58be0;
+  --hl-ink: #2a0e28;
 }

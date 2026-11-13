@@ -14,7 +14,7 @@ export const DEFAULT_RULES: PlanningRules = {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  palette: 'marker',
+  palette: 'lilac',
   weekStart: 1,
   dayStartHour: 7,
   dayEndHour: 22,

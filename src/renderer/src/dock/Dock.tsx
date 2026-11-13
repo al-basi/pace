@@ -1,4 +1,4 @@
-import { GripVertical, LayoutGrid, Plus, Sparkles } from 'lucide-react'
+import { GripVertical, Plus, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { WIDGET_CATALOG, widget } from '../../../core/defaults'
 import type { WidgetType } from '../../../core/types'
@@ -8,27 +8,21 @@ import { Menu, Modal, cx } from '../ui'
 import { Chat, type ChatDraft } from './Chat'
 import { WIDGETS, widgetName } from './widgets'
 
+/** The assistant, on the right. */
 export function Dock({ draft }: { draft: ChatDraft | null }) {
-  const { doc, dispatch, pending } = useStore()
-  const tab = doc.ui.dockTab
-  const setTab = (dockTab: 'widgets' | 'assistant') => dispatch({ type: 'ui/update', patch: { dockTab } })
   return (
-    <aside className="dock" aria-label={t('Widgets and assistant')}>
-      <div className="dock-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'widgets'} className={cx(tab === 'widgets' && 'on')} onClick={() => setTab('widgets')}>
-          <LayoutGrid size={15} /> {t('Widgets')}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'assistant'} className={cx(tab === 'assistant' && 'on')} onClick={() => setTab('assistant')}>
-          <Sparkles size={15} /> {t('Assistant')}
-          {pending.length > 0 && <span className="tab-dot" aria-label={t('A proposal is waiting')} />}
-        </button>
+    <aside className="dock" aria-label={t('Assistant')}>
+      <div className="dock-card">
+        <h2 className="dock-title">
+          <Sparkles size={16} /> {t('Assistant')}
+        </h2>
+        <Chat draft={draft} />
       </div>
-      {tab === 'widgets' ? <WidgetList /> : <Chat draft={draft} />}
     </aside>
   )
 }
 
-function WidgetList() {
+export function WidgetList() {
   const { doc, dispatch } = useStore()
   const [configuring, setConfiguring] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -60,7 +54,7 @@ function WidgetList() {
               onDragStart={(e) => {
                 setDragId(w.id)
                 e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/pensum-widget', w.id)
+                e.dataTransfer.setData('text/semester-widget', w.id)
               }}
               onDragEnd={() => {
                 setDragId(null)

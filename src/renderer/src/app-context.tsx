@@ -32,7 +32,7 @@ export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key'
   dispatch({ type: 'done/set', key: o.key, done, at: Date.now() })
 }
 
-const LAST_CALENDAR = 'pensum.lastCalendar'
+const LAST_CALENDAR = 'semester.lastCalendar'
 
 /** Where new events go: the calendar used last, else the first local one. */
 export function defaultCalendarId(doc: Doc): string | null {

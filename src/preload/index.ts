@@ -33,4 +33,4 @@ const api = {
   showInFolder: (path: string) => ipcRenderer.send('open:path', path)
 }
 
-contextBridge.exposeInMainWorld('pensum', api)
+contextBridge.exposeInMainWorld('semester', api)

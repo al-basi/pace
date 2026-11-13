@@ -1,9 +1,9 @@
 {
-  "name": "pensum",
+  "name": "semester",
   "version": "0.1.0",
-  "description": "Pensum — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
+  "description": "Semester — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
   "main": "out/main/index.js",
-  "author": "Pensum contributors",
+  "author": "Semester contributors",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
@@ -17,8 +17,8 @@
     "dist": "electron-vite build && electron-builder --win"
   },
   "build": {
-    "appId": "app.pensum.calendar",
-    "productName": "Pensum",
+    "appId": "app.semester.calendar",
+    "productName": "Semester",
     "files": [
       "out/**/*",
       "resources/**/*"
@@ -37,7 +37,7 @@
     }
   },
   "devDependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.31",

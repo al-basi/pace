@@ -404,8 +404,8 @@ describe('backup and damaged data', () => {
 
   it('rejects files that are not backups, with a message', () => {
     expect(() => readBackup('{ not json', today)).toThrow(/not valid JSON/)
-    expect(() => readBackup('[1,2,3]', today)).toThrow(/Not a Pensum data file/)
-    expect(() => readBackup('{"hello":"world"}', today)).toThrow(/Not a Pensum data file/)
+    expect(() => readBackup('[1,2,3]', today)).toThrow(/Not a Semester data file/)
+    expect(() => readBackup('{"hello":"world"}', today)).toThrow(/Not a Semester data file/)
   })
 
   it('keeps the good parts of a damaged document', () => {

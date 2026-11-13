@@ -1,7 +1,8 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Eye, EyeOff, Plus, RefreshCw, Rss } from 'lucide-react'
+import { AlertCircle, CalendarDays, ChevronLeft, ChevronRight, Eye, EyeOff, LayoutGrid, Plus, RefreshCw, Rss } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { addDays, addMonths, dayKey, MONTHS, parseDayKey, startOfMonth, startOfWeek, weekdayOf, WEEKDAYS } from '../../core/time'
 import { useUi } from './app-context'
+import { WidgetList } from './dock/Dock'
 import { t } from './i18n'
 import { api, useStore } from './store'
 import { IconButton, colorVar, cx } from './ui'
@@ -64,7 +65,7 @@ function MiniMonth() {
   )
 }
 
-export function Sidebar() {
+function CalendarsTab() {
   const { doc, stats, dispatch } = useStore()
   const ui = useUi()
   const [refreshing, setRefreshing] = useState(false)
@@ -94,10 +95,12 @@ export function Sidebar() {
   )
 
   return (
-    <aside className="sidebar" aria-label={t('Calendars and subjects')}>
-      <MiniMonth />
+    <div className="side-scroll">
+      <div className="side-card">
+        <MiniMonth />
+      </div>
 
-      <section className="side-section">
+      <section className="side-section side-card">
         <header>
           <h2>{t('My calendars')}</h2>
           <IconButton label={t('Add a calendar')} onClick={() => ui.openAddCalendar()}>
@@ -107,7 +110,7 @@ export function Sidebar() {
         <ul>{local.map(row)}</ul>
       </section>
 
-      <section className="side-section">
+      <section className="side-section side-card">
         <header>
           <h2>{t('Subscribed')}</h2>
           {subscribed.length > 0 && (
@@ -125,7 +128,7 @@ export function Sidebar() {
         )}
       </section>
 
-      <section className="side-section">
+      <section className="side-section side-card">
         <header>
           <h2>{t('Subjects')}</h2>
           <IconButton label={t('Add a subject')} onClick={() => ui.openSettings('subjects', 'new')}>
@@ -160,6 +163,25 @@ export function Sidebar() {
           </button>
         )}
       </section>
+    </div>
+  )
+}
+
+/** Left panel: widgets, or the calendars and subjects. */
+export function LeftPanel() {
+  const { doc, dispatch } = useStore()
+  const tab = doc.ui.dockTab
+  return (
+    <aside className="left" aria-label={t('Widgets and calendars')}>
+      <div className="left-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'widgets'} className={cx(tab === 'widgets' && 'on')} onClick={() => dispatch({ type: 'ui/update', patch: { dockTab: 'widgets' } })}>
+          <LayoutGrid size={14} /> {t('Widgets')}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'calendars'} className={cx(tab === 'calendars' && 'on')} onClick={() => dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })}>
+          <CalendarDays size={14} /> {t('Calendars')}
+        </button>
+      </div>
+      {tab === 'widgets' ? <WidgetList /> : <CalendarsTab />}
     </aside>
   )
 }

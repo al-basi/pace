@@ -23,7 +23,7 @@ export async function fetchFeed(url: string, now: number): Promise<FeedData> {
     const res = await fetch(normalizeUrl(url), {
       signal: controller.signal,
       redirect: 'follow',
-      headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': 'Pensum (study calendar)' }
+      headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': 'Semester (study calendar)' }
     })
     if (!res.ok) throw new Error(`The server answered ${res.status}${res.status === 404 ? ' (not found). Check that the link is complete' : ''}.`)
     text = await res.text()

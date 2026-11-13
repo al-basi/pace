@@ -12,7 +12,7 @@ import { ProposalBar, proposalDay, sourceName } from './ProposalBar'
 import { QuickAdd } from './QuickAdd'
 import { AddCalendar } from './settings/AddCalendar'
 import { Settings } from './settings/Settings'
-import { Sidebar } from './Sidebar'
+import { LeftPanel } from './Sidebar'
 import { api, useStore } from './store'
 import { TopBar } from './TopBar'
 import { Modal, Toasts, cx } from './ui'
@@ -69,7 +69,7 @@ export function App() {
       openQuickAdd: () => setOverlay({ kind: 'quick' }),
       openAddCalendar: () => setOverlay({ kind: 'calendar' }),
       askAssistant: (text, send = false) => {
-        dispatch({ type: 'ui/update', patch: { dockOpen: true, dockTab: 'assistant' } })
+        dispatch({ type: 'ui/update', patch: { dockOpen: true } })
         setDraft({ text, send, nonce: Date.now() })
       },
       goTo: (day, nextView) => dispatch({ type: 'ui/update', patch: { date: day, ...(nextView ? { view: nextView } : {}) } })
@@ -80,7 +80,7 @@ export function App() {
 
   // ---- One-time wiring ----
   useEffect(() => {
-    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('pensum.welcomed')) setOverlay({ kind: 'welcome' })
+    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('semester.welcomed')) setOverlay({ kind: 'welcome' })
     focusTimer.onFinish((finished) => {
       if (finished.phase === 'focus') {
         api.dispatch({ type: 'focus/log', entry: { at: Date.now(), minutes: finished.minutes, ...(finished.subjectId ? { subjectId: finished.subjectId } : {}) } })
@@ -105,7 +105,7 @@ export function App() {
   useEffect(() => {
     api.onNotify((n) => {
       if (n.kind !== 'proposal') return
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('pensum:proposal', { detail: n.proposalId })), 50)
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('semester:proposal', { detail: n.proposalId })), 50)
     })
   }, [])
   useEffect(() => {
@@ -116,8 +116,8 @@ export function App() {
       const day = proposalDay(p, doc, tz)
       if (day) dispatch({ type: 'ui/update', patch: { date: day, view: view === 'month' || view === 'agenda' ? 'week' : view } })
     }
-    window.addEventListener('pensum:proposal', on)
-    return () => window.removeEventListener('pensum:proposal', on)
+    window.addEventListener('semester:proposal', on)
+    return () => window.removeEventListener('semester:proposal', on)
   }, [doc, tz, view, dispatch, toast])
 
   // ---- Keyboard ----
@@ -180,7 +180,7 @@ export function App() {
 
   const closeOverlay = () => setOverlay(null)
   const welcomed = () => {
-    localStorage.setItem('pensum.welcomed', '1')
+    localStorage.setItem('semester.welcomed', '1')
     closeOverlay()
   }
 
@@ -188,7 +188,7 @@ export function App() {
     <UiContext.Provider value={ui}>
       <div className={cx('app', !doc.ui.sidebarOpen && 'no-sidebar', !doc.ui.dockOpen && 'no-dock')}>
         <TopBar />
-        {doc.ui.sidebarOpen && <Sidebar />}
+        {doc.ui.sidebarOpen && <LeftPanel />}
         <main className="main">
           <ProposalBar />
           <div className="view" key={view}>
@@ -217,13 +217,13 @@ export function App() {
         </Modal>
       )}
       {overlay?.kind === 'welcome' && (
-        <Modal title={t('Welcome to Pensum')} onClose={welcomed}>
+        <Modal title={t('Welcome to Semester')} onClose={welcomed}>
           <p className="lead">{t('A calendar built around your studies. Bring in your timetable, tick off lectures as you review them, and let your own AI assistant propose a plan that you approve.')}</p>
           <div className="templates">
             <button
               type="button"
               onClick={() => {
-                localStorage.setItem('pensum.welcomed', '1')
+                localStorage.setItem('semester.welcomed', '1')
                 setOverlay({ kind: 'calendar' })
               }}
             >

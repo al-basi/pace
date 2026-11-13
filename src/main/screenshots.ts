@@ -80,10 +80,11 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
       dispatch({ type: 'chat/add', message: { id: newId(), role: 'assistant', at: now, provider: 'claude', tools: ['list_events', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'propose_changes'], proposalId, text: plan.rationale + '\n\nYou can accept, adjust or reject it in the calendar.' } })
       dispatch({ type: 'proposal/add', proposal: { id: proposalId, createdAt: now, source: 'chat:claude', rationale: plan.rationale, changes: plan.changes, status: 'pending' } })
     }
-    dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, dockTab: 'assistant' } })
+    dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, dockTab: 'widgets' } })
     await shot(`proposal-${theme}`)
+    dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })
+    await shot(`calendars-${theme}`)
     dispatch({ type: 'ui/update', patch: { dockTab: 'widgets' } })
-    await shot(`widgets-${theme}`)
 
     if (theme === 'light') {
       // A few interactive states, driven with real input events.

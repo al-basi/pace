@@ -125,7 +125,8 @@ export interface Settings {
 export interface UiState {
   view: ViewKind
   date: string // YYYY-MM-DD
-  dockTab: 'widgets' | 'assistant'
+  /** Which tab the left panel shows. */
+  dockTab: 'widgets' | 'calendars'
   dockOpen: boolean
   sidebarOpen: boolean
 }

@@ -26,7 +26,7 @@ export function TopBar() {
 
   return (
     <header className={mac ? 'topbar mac' : 'topbar'}>
-      <IconButton label={t('Show or hide the sidebar')} onClick={() => dispatch({ type: 'ui/update', patch: { sidebarOpen: !doc.ui.sidebarOpen } })} active={doc.ui.sidebarOpen}>
+      <IconButton label={t('Show or hide widgets and calendars')} onClick={() => dispatch({ type: 'ui/update', patch: { sidebarOpen: !doc.ui.sidebarOpen } })} active={doc.ui.sidebarOpen}>
         <PanelLeft size={17} />
       </IconButton>
       <h1 className="topbar-title">
@@ -69,7 +69,7 @@ export function TopBar() {
       <IconButton label={t('Settings (Ctrl+,)')} onClick={() => ui.openSettings()}>
         <SettingsIcon size={16} />
       </IconButton>
-      <IconButton label={t('Show or hide widgets and assistant')} onClick={() => dispatch({ type: 'ui/update', patch: { dockOpen: !doc.ui.dockOpen } })} active={doc.ui.dockOpen} className={pending.length && !doc.ui.dockOpen ? 'has-dot' : ''}>
+      <IconButton label={t('Show or hide the assistant')} onClick={() => dispatch({ type: 'ui/update', patch: { dockOpen: !doc.ui.dockOpen } })} active={doc.ui.dockOpen} className={pending.length && !doc.ui.dockOpen ? 'has-dot' : ''}>
         <PanelRight size={17} />
       </IconButton>
     </header>
