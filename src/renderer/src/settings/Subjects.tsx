@@ -60,7 +60,7 @@ export function SubjectsTab({ initial }: { initial?: string }) {
           <Plus size={14} /> {t('Add subject')}
         </button>
       </div>
-      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Subjects tie lectures, exams and deadlines together. Add one, or subscribe to your timetable and Semester will suggest them from the course codes.')}</p>}</div>
+      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Subjects tie lectures, exams and deadlines together. Add one, or subscribe to your timetable and Chroniq will suggest them from the course codes.')}</p>}</div>
     </div>
   )
 }

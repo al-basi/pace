@@ -1,7 +1,7 @@
 // Reading data that may be damaged: a half-written file, an old backup, or
 // something edited by hand. Everything is checked field by field, bad entries
 // are dropped, and missing parts fall back to defaults. This never throws for
-// an object; it only rejects input that is not a Semester document at all.
+// an object; it only rejects input that is not a Chroniq document at all.
 
 import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Overlay, Proposal, Subject, WidgetInstance } from './types'
 import { DEFAULT_RULES, DEFAULT_SETTINGS, WIDGET_CATALOG, defaultDoc } from './defaults'
@@ -182,10 +182,10 @@ function chatMessage(v: unknown): ChatMessage | null {
 const WIDGET_TYPES = new Set<string>(WIDGET_CATALOG.map((w) => w.type))
 
 export function sanitizeDoc(input: unknown, today: string): Doc {
-  if (!isObj(input)) throw new Error('Not a Semester data file.')
+  if (!isObj(input)) throw new Error('Not a Chroniq data file.')
   const base = defaultDoc(today)
   const hasAnything = ['calendars', 'events', 'settings', 'subjects'].some((k) => k in input)
-  if (!hasAnything) throw new Error('Not a Semester data file.')
+  if (!hasAnything) throw new Error('Not a Chroniq data file.')
 
   const calendars = list(input.calendars, calendar)
   const seen = new Set<string>()
@@ -300,7 +300,7 @@ export function sanitizeFeeds(v: unknown): Feeds {
 }
 
 export interface Backup {
-  app: 'semester'
+  app: 'chroniq'
   backupVersion: 1
   exportedAt: number
   doc: Doc
@@ -308,7 +308,7 @@ export interface Backup {
 }
 
 export function makeBackup(doc: Doc, feeds: Feeds, now: number): Backup {
-  return { app: 'semester', backupVersion: 1, exportedAt: now, doc, feeds }
+  return { app: 'chroniq', backupVersion: 1, exportedAt: now, doc, feeds }
 }
 
 /** Accepts a backup file, or a bare document. Throws with a readable message if it is neither. */
@@ -317,7 +317,7 @@ export function readBackup(text: string, today: string): { doc: Doc; feeds: Feed
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error('This file is not valid JSON, so it cannot be a Semester backup.')
+    throw new Error('This file is not valid JSON, so it cannot be a Chroniq backup.')
   }
   if (isObj(parsed) && isObj(parsed.doc)) return { doc: sanitizeDoc(parsed.doc, today), feeds: sanitizeFeeds(parsed.feeds) }
   return { doc: sanitizeDoc(parsed, today), feeds: {} }

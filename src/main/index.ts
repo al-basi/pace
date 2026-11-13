@@ -19,14 +19,14 @@ import { runScreenshots } from './screenshots'
 import { runSelfTest } from './selftest'
 import { Store } from './store'
 
-app.setName('Semester')
+app.setName('Chroniq')
 // Native date and time fields follow this locale: 24-hour clock, day before month.
 app.commandLine.appendSwitch('lang', 'en-GB')
 const selfTestMode = process.argv.includes('--selftest')
 // Both modes run off-screen against demo data in a throwaway folder.
 const screenshotMode = process.argv.includes('--screenshots') || selfTestMode
-if (process.env.SEMESTER_DATA_DIR) app.setPath('userData', process.env.SEMESTER_DATA_DIR)
-else if (screenshotMode) app.setPath('userData', join(app.getPath('temp'), `semester-screenshots-${process.pid}`))
+if (process.env.CHRONIQ_DATA_DIR) app.setPath('userData', process.env.CHRONIQ_DATA_DIR)
+else if (screenshotMode) app.setPath('userData', join(app.getPath('temp'), `chroniq-screenshots-${process.pid}`))
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -270,10 +270,10 @@ function connectInfo() {
         : join(homedir(), '.config', 'Claude', 'claude_desktop_config.json')
   return {
     bridge: b,
-    claudeDesktopJson: JSON.stringify({ mcpServers: { semester: { command: b.command, args: b.args, env: b.env } } }, null, 2),
+    claudeDesktopJson: JSON.stringify({ mcpServers: { chroniq: { command: b.command, args: b.args, env: b.env } } }, null, 2),
     claudeDesktopPath: desktopPath,
-    claudeCode: `claude mcp add semester --scope user --env ELECTRON_RUN_AS_NODE=1 -- ${q(b.command)} ${b.args.map(q).join(' ')}`,
-    codexToml: `[mcp_servers.semester]\ncommand = ${toml(b.command)}\nargs = [${b.args.map(toml).join(', ')}]\nenv = { ELECTRON_RUN_AS_NODE = '1' }`
+    claudeCode: `claude mcp add chroniq --scope user --env ELECTRON_RUN_AS_NODE=1 -- ${q(b.command)} ${b.args.map(q).join(' ')}`,
+    codexToml: `[mcp_servers.chroniq]\ncommand = ${toml(b.command)}\nargs = [${b.args.map(toml).join(', ')}]\nenv = { ELECTRON_RUN_AS_NODE = '1' }`
   }
 }
 
@@ -288,13 +288,13 @@ function writeClaudeDesktopConfig(): { ok: boolean; path: string; error?: string
         try {
           config = JSON.parse(text)
         } catch {
-          return { ok: false, path, error: 'The existing Claude Desktop config is not valid JSON, so Semester left it alone. Paste the snippet in by hand.' }
+          return { ok: false, path, error: 'The existing Claude Desktop config is not valid JSON, so Chroniq left it alone. Paste the snippet in by hand.' }
         }
-        copyFileSync(path, path + '.before-semester.bak')
+        copyFileSync(path, path + '.before-chroniq.bak')
       }
     } else mkdirSync(dirname(path), { recursive: true })
     const servers = (config.mcpServers && typeof config.mcpServers === 'object' ? config.mcpServers : {}) as Record<string, unknown>
-    servers.semester = { command: info.bridge.command, args: info.bridge.args, env: info.bridge.env }
+    servers.chroniq = { command: info.bridge.command, args: info.bridge.args, env: info.bridge.env }
     config.mcpServers = servers
     writeFileSync(path, JSON.stringify(config, null, 2), 'utf8')
     return { ok: true, path }
@@ -339,7 +339,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('backup:export', async () => {
-    const res = await dialog.showSaveDialog(win!, { title: 'Export backup', defaultPath: `semester-backup-${today()}.json`, filters: [{ name: 'Semester backup', extensions: ['json'] }] })
+    const res = await dialog.showSaveDialog(win!, { title: 'Export backup', defaultPath: `chroniq-backup-${today()}.json`, filters: [{ name: 'Chroniq backup', extensions: ['json'] }] })
     if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
     try {
       writeFileSync(res.filePath, JSON.stringify(makeBackup(doc, feeds, Date.now()), null, 1), 'utf8')
@@ -349,7 +349,7 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('backup:import', async () => {
-    const res = await dialog.showOpenDialog(win!, { title: 'Restore backup', filters: [{ name: 'Semester backup', extensions: ['json'] }], properties: ['openFile'] })
+    const res = await dialog.showOpenDialog(win!, { title: 'Restore backup', filters: [{ name: 'Chroniq backup', extensions: ['json'] }], properties: ['openFile'] })
     if (res.canceled || !res.filePaths[0]) return { ok: false, cancelled: true }
     try {
       // Validate everything first; the current data is only replaced by a backup that reads cleanly.
@@ -494,12 +494,12 @@ app.whenReady().then(async () => {
   void refreshDue()
   setInterval(() => void refreshDue(), MIN)
 
-  // Developer smoke test: SEMESTER_TEST_CHAT="plan my week" sends one chat message
-  // through the real CLI (SEMESTER_TEST_PROVIDER=claude|codex), prints the outcome as JSON and quits.
-  if (process.env.SEMESTER_TEST_CHAT) {
+  // Developer smoke test: CHRONIQ_TEST_CHAT="plan my week" sends one chat message
+  // through the real CLI (CHRONIQ_TEST_PROVIDER=claude|codex), prints the outcome as JSON and quits.
+  if (process.env.CHRONIQ_TEST_CHAT) {
     win!.webContents.once('did-finish-load', async () => {
-      if (process.env.SEMESTER_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.SEMESTER_TEST_PROVIDER } })
-      await sendChat(process.env.SEMESTER_TEST_CHAT!)
+      if (process.env.CHRONIQ_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.CHRONIQ_TEST_PROVIDER } })
+      await sendChat(process.env.CHRONIQ_TEST_CHAT!)
       const last = doc.chat[doc.chat.length - 1]
       const proposal = doc.proposals.find((p) => p.id === last?.proposalId)
       console.log('CHAT_RESULT ' + JSON.stringify({ provider: last?.provider, error: !!last?.error, tools: last?.tools, text: last?.text, proposedChanges: proposal?.changes.length ?? 0, localEvents: doc.events.length }))

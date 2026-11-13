@@ -33,4 +33,4 @@ const api = {
   showInFolder: (path: string) => ipcRenderer.send('open:path', path)
 }
 
-contextBridge.exposeInMainWorld('semester', api)
+contextBridge.exposeInMainWorld('chroniq', api)

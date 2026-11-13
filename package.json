@@ -1,9 +1,9 @@
 {
-  "name": "semester",
+  "name": "chroniq",
   "version": "0.1.0",
-  "description": "Semester — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
+  "description": "Chroniq — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
   "main": "out/main/index.js",
-  "author": "Semester contributors",
+  "author": "Chroniq contributors",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
@@ -17,8 +17,8 @@
     "dist": "electron-vite build && electron-builder --win"
   },
   "build": {
-    "appId": "app.semester.calendar",
-    "productName": "Semester",
+    "appId": "app.chroniq.calendar",
+    "productName": "Chroniq",
     "files": [
       "out/**/*",
       "resources/**/*"

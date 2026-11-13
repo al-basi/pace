@@ -181,7 +181,7 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
         {doc.chat.length === 0 && (
           <div className="chat-empty">
             <h3>{t('Plan with your own assistant')}</h3>
-            <p>{none ? t('Semester uses the AI subscription you already have. Install Claude Code or Codex and sign in, or connect Claude Desktop under Settings, Connect. Until then, the built-in planner works without any AI.') : t('It reads your calendar and rules, then proposes changes. Nothing is saved until you accept it.')}</p>
+            <p>{none ? t('Chroniq uses the AI subscription you already have. Install Claude Code or Codex and sign in, or connect Claude Desktop under Settings, Connect. Until then, the built-in planner works without any AI.') : t('It reads your calendar and rules, then proposes changes. Nothing is saved until you accept it.')}</p>
             <div className="chat-suggest">
               {!none &&
                 SUGGESTIONS.map((s) => (

@@ -1,4 +1,4 @@
-# Semester
+# Chroniq
 
 A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, watch your progress in widgets, and let your own AI assistant plan the week. The assistant can only propose; nothing changes until you accept it.
 
@@ -36,9 +36,9 @@ Other commands:
 | `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo) and checks the result |
 | `npm run screenshots` | Regenerates `docs/screenshots` from demo data |
 | `npm run typecheck` | TypeScript check |
-| `npm run dist` | Build a Windows installer (`dist/Semester Setup <version>.exe`) with electron-builder |
+| `npm run dist` | Build a Windows installer (`dist/Chroniq Setup <version>.exe`) with electron-builder |
 
-To look around without your own data, choose "Look around with demo data" on first start, or run `npx electron . --demo` with an empty data folder (`SEMESTER_DATA_DIR=some/folder`).
+To look around without your own data, choose "Look around with demo data" on first start, or run `npx electron . --demo` with an empty data folder (`CHRONIQ_DATA_DIR=some/folder`).
 
 ## First steps
 
@@ -46,7 +46,7 @@ To look around without your own data, choose "Look around with demo data" on fir
    - 1024 NTNU: open your timetable in 1024, choose export or subscribe, copy the iCal link.
      Public course timetables from NTNU's TP also work, for example `https://tp.educloud.no/ntnu/timeplan/ical.php?sem=26h&id[]=COMP2200&type=course`. The lecture rule is tested against a real feed of this kind (`tests/ntnu-tp.test.ts`).
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
-2. **Accept the suggested subjects.** Semester finds course codes such as `MATH2100` and offers to create subjects. Rename them and pick colours.
+2. **Accept the suggested subjects.** Chroniq finds course codes such as `MATH2100` and offers to create subjects. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a subject.
 4. **Plan.** Use "Plan them" in the Catch-up widget, or open the Assistant tab and ask.
 
@@ -54,11 +54,11 @@ Keyboard: `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views,
 
 ## Connecting an assistant
 
-Semester has no AI model and stores no login. There are two ways in, and both use the same eight calendar tools.
+Chroniq has no AI model and stores no login. There are two ways in, and both use the same eight calendar tools.
 
 **Built-in chat.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, the Assistant tab finds it. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
 
-**MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Semester open while you chat; if it is closed, the connection starts it.
+**MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Chroniq open while you chat; if it is closed, the connection starts it.
 
 What works and what does not, how the CLIs are locked down, and the test that proves it: [docs/ai-integration.md](docs/ai-integration.md).
 
@@ -66,11 +66,11 @@ What works and what does not, how the CLIs are locked down, and the test that pr
 
 Everything lives in the app's data folder (Settings, Data and templates, "Show data folder"):
 
-- Windows: `%APPDATA%\Semester\data`
-- macOS: `~/Library/Application Support/Semester/data`
-- Linux: `~/.config/Semester/data`
+- Windows: `%APPDATA%\Chroniq\data`
+- macOS: `~/Library/Application Support/Chroniq/data`
+- Linux: `~/.config/Chroniq/data`
 
-Saving is automatic and atomic. The previous save is kept as `semester.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
+Saving is automatic and atomic. The previous save is kept as `chroniq.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
 The only network traffic is fetching the calendars you subscribe to, and whatever your AI tool sends to its own provider.
 

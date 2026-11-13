@@ -273,7 +273,7 @@ function Assistant() {
   const history = [...doc.proposals].reverse()
   return (
     <>
-      <Group title={t('Built-in chat')} lead={t('Semester has no AI of its own and stores no login. The chat runs a tool you already have, with your own subscription.')}>
+      <Group title={t('Built-in chat')} lead={t('Chroniq has no AI of its own and stores no login. The chat runs a tool you already have, with your own subscription.')}>
         <ul className="providers">
           {(providers ?? []).map((p) => (
             <li key={p.id} className={cx(doc.settings.chatProvider === p.id && 'on')}>
@@ -365,7 +365,7 @@ function Connect() {
   if (!info) return null
   return (
     <>
-      <Group title={t('Use Semester from your own AI app')} lead={t('Semester is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Semester open while you use it; if it is closed, the connection starts it.')}>
+      <Group title={t('Use Chroniq from your own AI app')} lead={t('Chroniq is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Chroniq open while you use it; if it is closed, the connection starts it.')}>
         <h4>Claude Desktop</h4>
         <p className="hint">{t('Add this to {path}, then restart Claude Desktop.', { path: info.claudeDesktopPath })}</p>
         <CopyBlock text={info.claudeDesktopJson} label={t('Claude Desktop configuration')} />
@@ -393,7 +393,7 @@ function Connect() {
       <Group title={t('What works and what does not')}>
         <ul className="plain-list">
           <li>{t('Works: Claude Desktop, Claude Code, Codex and other MCP clients that can start a local (stdio) server.')}</li>
-          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Semester only listens on this computer.')}</li>
+          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Chroniq only listens on this computer.')}</li>
           <li>{t('Whatever you connect can read your calendar and propose changes. It can never save a change; you accept or reject every proposal here.')}</li>
         </ul>
       </Group>
@@ -436,7 +436,7 @@ function Data({ onClose }: { onClose(): void }) {
             <FolderOpen size={14} /> {t('Show data folder')}
           </button>
         </div>
-        <p className="hint">{t('Restoring replaces what is here now. Semester first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
+        <p className="hint">{t('Restoring replaces what is here now. Chroniq first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
       </Group>
       <Group title={t('Templates')} lead={t('A template adds calendars it needs, sets up the widget panel and adjusts the planning rules in one step. Your events and subjects are not touched, and it can be undone.')}>
         <div className="templates">
@@ -480,7 +480,7 @@ function Data({ onClose }: { onClose(): void }) {
         )}
       </Group>
       <p className="hint">
-        Semester {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
+        Chroniq {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
       </p>
     </>
   )

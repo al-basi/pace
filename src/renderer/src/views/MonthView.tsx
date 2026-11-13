@@ -117,7 +117,7 @@ export function MonthView() {
                     if (dropDay !== day) setDropDay(day)
                   }}
                   onDragLeave={(e) => e.currentTarget === e.target && setDropDay(null)}
-                  onDrop={(e) => drop(day, e.dataTransfer.getData('text/semester-key'))}
+                  onDrop={(e) => drop(day, e.dataTransfer.getData('text/chroniq-key'))}
                 >
                   <div className="month-cell-head">
                     <button type="button" className="daynum" onClick={() => ui.goTo(day, 'day')} title={t('Open this day')}>
@@ -135,7 +135,7 @@ export function MonthView() {
                       tabIndex={0}
                       draggable={o.source === 'local'}
                       onDragStart={(e) => {
-                        e.dataTransfer.setData('text/semester-key', o.key)
+                        e.dataTransfer.setData('text/chroniq-key', o.key)
                         e.dataTransfer.effectAllowed = 'move'
                       }}
                       className={cx('mchip', o.allDay && 'allday', o.done && 'done', o.ghost && 'ghost', o.eventId && affected.get(o.eventId) && `leaving-${affected.get(o.eventId)}`)}

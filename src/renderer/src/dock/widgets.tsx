@@ -529,7 +529,7 @@ function Focus() {
   const progress = running ? 1 - remaining / Math.max(totalMs, 1) : 0
   const R = 34
   const C = 2 * Math.PI * R
-  const [chosen, setChosen] = useState(() => localStorage.getItem('semester.focusSubject') ?? '')
+  const [chosen, setChosen] = useState(() => localStorage.getItem('chroniq.focusSubject') ?? '')
   const subjectId = running ? (timer.subjectId ?? '') : (doc.subjects.find((s) => s.id === chosen)?.id ?? '')
   const subject = doc.subjects.find((s) => s.id === subjectId)
   return (
@@ -552,7 +552,7 @@ function Focus() {
               <select
                 value={subjectId}
                 onChange={(e) => {
-                  localStorage.setItem('semester.focusSubject', e.target.value)
+                  localStorage.setItem('chroniq.focusSubject', e.target.value)
                   setChosen(e.target.value)
                 }}
                 aria-label={t('Subject to focus on')}

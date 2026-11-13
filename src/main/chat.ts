@@ -1,4 +1,4 @@
-// Built-in chat. Semester has no model of its own: it runs a CLI the user already
+// Built-in chat. Chroniq has no model of its own: it runs a CLI the user already
 // has (Claude Code or Codex) non-interactively, hands it the planning
 // instruction and an MCP config that points back at this app, and allows
 // nothing but the calendar tools.
@@ -46,7 +46,7 @@ export interface ChatProvider {
   run(req: ChatRequest): { done: Promise<string>; cancel(): void }
 }
 
-const SERVER = 'semester'
+const SERVER = 'chroniq'
 const isWin = process.platform === 'win32'
 
 function which(name: string): Promise<string[]> {
@@ -130,11 +130,11 @@ const claude: ChatProvider = {
     return { installed: true, version: await version('claude', ['--version'], false) }
   },
   run(req) {
-    const dir = mkdtempSync(join(tmpdir(), 'semester-chat-'))
+    const dir = mkdtempSync(join(tmpdir(), 'chroniq-chat-'))
     const systemFile = join(dir, 'system.md')
     const mcpFile = join(dir, 'mcp.json')
     writeFileSync(systemFile, req.system, 'utf8')
-    writeFileSync(mcpFile, JSON.stringify({ mcpServers: { [SERVER]: { command: req.bridge.command, args: req.bridge.args, env: { ...req.bridge.env, SEMESTER_SOURCE: 'chat:claude' } } } }), 'utf8')
+    writeFileSync(mcpFile, JSON.stringify({ mcpServers: { [SERVER]: { command: req.bridge.command, args: req.bridge.args, env: { ...req.bridge.env, CHRONIQ_SOURCE: 'chat:claude' } } } }), 'utf8')
     const work = join(dir, 'empty')
     mkdirSync(work)
     const env = { ...process.env }
@@ -200,20 +200,20 @@ const codex: ChatProvider = {
   id: 'codex',
   name: 'Codex',
   experimental: true,
-  note: 'Experimental. Codex cannot switch off its built-in shell, so Semester runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
+  note: 'Experimental. Codex cannot switch off its built-in shell, so Chroniq runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
   async detect() {
     const cmd = await codexCommand()
     if (!cmd) return { installed: false }
     return { installed: true, version: await version('codex', ['--version'], isWin) }
   },
   run(req) {
-    const dir = mkdtempSync(join(tmpdir(), 'semester-codex-'))
+    const dir = mkdtempSync(join(tmpdir(), 'chroniq-codex-'))
     let child: ChildProcess | undefined
     let cancelled = false
     const done = (async () => {
       const cmd = await codexCommand()
       if (!cmd) throw new Error('Codex is not installed.')
-      const benv = { ...req.bridge.env, SEMESTER_SOURCE: 'chat:codex' }
+      const benv = { ...req.bridge.env, CHRONIQ_SOURCE: 'chat:codex' }
       const args = [
         ...cmd.prefix,
         'exec',

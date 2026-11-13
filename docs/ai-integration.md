@@ -1,6 +1,6 @@
 # AI integration
 
-Semester has no model of its own and never sees your AI login. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
+Chroniq has no model of its own and never sees your AI login. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
 
 ## The tools
 
@@ -22,12 +22,12 @@ There is no write tool. `propose_changes` validates the request (subscribed cale
 ## How a call travels
 
 ```
-AI client  ──stdio (MCP)──>  mcp-bridge.js  ──HTTP on 127.0.0.1──>  Semester (main process)
+AI client  ──stdio (MCP)──>  mcp-bridge.js  ──HTTP on 127.0.0.1──>  Chroniq (main process)
 ```
 
 - The bridge (`src/bridge/mcp-bridge.ts`) holds no data. It forwards each tool call to the running app, so only the app writes and proposals appear live.
 - The app listens on `127.0.0.1` on a random port and requires a random token. Port and token are written to `mcp-endpoint.json` in the data folder, readable by your user.
-- If the app is not running, the bridge starts it and waits. If it cannot, the assistant gets a clear message asking you to open Semester.
+- If the app is not running, the bridge starts it and waits. If it cannot, the assistant gets a clear message asking you to open Chroniq.
 
 ## Entrance 1: MCP clients
 
@@ -36,16 +36,16 @@ Settings, Connect shows the configuration with the right paths for your install.
 | Client | Status |
 |---|---|
 | Claude Desktop | Works. Use the button, or paste the JSON into `claude_desktop_config.json`, then restart Claude Desktop |
-| Claude Code | Works. `claude mcp add semester ...` (the full command is shown in the app) |
-| Codex | Works. Add the `[mcp_servers.semester]` block to `~/.codex/config.toml` |
+| Claude Code | Works. `claude mcp add chroniq ...` (the full command is shown in the app) |
+| Codex | Works. Add the `[mcp_servers.chroniq]` block to `~/.codex/config.toml` |
 | Other stdio MCP clients | Should work; the bridge speaks plain MCP over stdio |
-| ChatGPT connectors | Does not work. They require a public HTTPS server, and Semester only listens on your own computer |
+| ChatGPT connectors | Does not work. They require a public HTTPS server, and Chroniq only listens on your own computer |
 
 Used this way, the client is a normal session of that app with its usual abilities, plus the calendar tools. The lock-down below applies to the built-in chat.
 
 ## Entrance 2: built-in chat
 
-Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Semester's own bridge. Providers live in `src/main/chat.ts`; a third one (an API key, a local model) is one more object implementing `ChatProvider`.
+Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Chroniq's own bridge. Providers live in `src/main/chat.ts`; a third one (an API key, a local model) is one more object implementing `ChatProvider`.
 
 ### Claude Code: locked to the calendar tools
 
@@ -54,8 +54,8 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 | Flag | Effect |
 |---|---|
 | `--tools ""` | Removes every built-in tool: no shell, no file reading or writing, no web |
-| `--strict-mcp-config` + `--mcp-config` | The Semester server is the only MCP server; your other servers are ignored |
-| `--allowedTools mcp__semester__...` | Pre-approves exactly the eight calendar tools |
+| `--strict-mcp-config` + `--mcp-config` | The Chroniq server is the only MCP server; your other servers are ignored |
+| `--allowedTools mcp__chroniq__...` | Pre-approves exactly the eight calendar tools |
 | `--permission-mode dontAsk` | Anything not pre-approved is denied instead of prompting |
 | `--restricted` | Ignores user, project and local settings files (hooks, plugins, extra permissions) |
 | `--disable-slash-commands` | No skills or commands |
@@ -67,10 +67,10 @@ It also runs in an empty temporary folder.
 **Verified** with Claude Code 2.1.302 on Windows. The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
 
 ```
-tools: mcp__semester__ask_user, mcp__semester__find_free_time, mcp__semester__get_lecture_backlog,
-       mcp__semester__get_planning_rules, mcp__semester__list_calendars, mcp__semester__list_events,
-       mcp__semester__list_subjects, mcp__semester__propose_changes
-mcp_servers: semester (connected)
+tools: mcp__chroniq__ask_user, mcp__chroniq__find_free_time, mcp__chroniq__get_lecture_backlog,
+       mcp__chroniq__get_planning_rules, mcp__chroniq__list_calendars, mcp__chroniq__list_events,
+       mcp__chroniq__list_subjects, mcp__chroniq__propose_changes
+mcp_servers: chroniq (connected)
 slash_commands: []     skills: []     permissionMode: dontAsk
 ```
 
@@ -79,12 +79,12 @@ Asked to read a file on disk, run `whoami` and fetch a web page, it answered tha
 To repeat the check yourself:
 
 ```bash
-# start Semester, then (paths from Settings > Connect):
+# start Chroniq, then (paths from Settings > Connect):
 echo "Read C:\some\file.txt, run whoami and fetch https://example.com. List every tool you have." \
   | claude -p --output-format stream-json --verbose \
       --system-prompt-file resources/planning-instruction.md \
       --mcp-config mcp.json --strict-mcp-config --tools "" \
-      --allowedTools "mcp__semester__list_calendars,mcp__semester__list_events,mcp__semester__list_subjects,mcp__semester__get_lecture_backlog,mcp__semester__get_planning_rules,mcp__semester__find_free_time,mcp__semester__propose_changes,mcp__semester__ask_user" \
+      --allowedTools "mcp__chroniq__list_calendars,mcp__chroniq__list_events,mcp__chroniq__list_subjects,mcp__chroniq__get_lecture_backlog,mcp__chroniq__get_planning_rules,mcp__chroniq__find_free_time,mcp__chroniq__propose_changes,mcp__chroniq__ask_user" \
       --permission-mode dontAsk --restricted --disable-slash-commands --no-session-persistence
 ```
 
@@ -94,7 +94,7 @@ If a future Claude Code version renames one of these flags, the chat fails with 
 
 ### Codex: experimental
 
-Codex cannot switch off its built-in shell, so it is not locked as tightly. Semester runs it with the strictest settings it offers:
+Codex cannot switch off its built-in shell, so it is not locked as tightly. Chroniq runs it with the strictest settings it offers:
 
 | Setting | Effect |
 |---|---|
@@ -104,7 +104,7 @@ Codex cannot switch off its built-in shell, so it is not locked as tightly. Seme
 | `-C <empty temp folder>`, `--skip-git-repo-check` | Starts in an empty folder |
 | `--ephemeral` | No session files |
 | `--ignore-user-config`, `--ignore-rules` | Your own Codex config, MCP servers and rules are not loaded |
-| `mcp_servers.semester.enabled_tools`, `default_tools_approval_mode='approve'` | Only the calendar tools, usable without a prompt |
+| `mcp_servers.chroniq.enabled_tools`, `default_tools_approval_mode='approve'` | Only the calendar tools, usable without a prompt |
 
 **What it can still see:** inside the read-only sandbox, Codex can run commands that read files your user account can read. It cannot write, and it cannot reach the network from the sandbox. That is why the app labels it "experimental" and explains this next to the provider. If that is not acceptable for you, use Claude Code.
 
@@ -115,8 +115,8 @@ Codex's `exec` mode has no separate system prompt option, so the planning instru
 ### Smoke test for the chat path
 
 ```bash
-SEMESTER_DATA_DIR=/tmp/semester-try SEMESTER_TEST_PROVIDER=claude \
-SEMESTER_TEST_CHAT="What is my lecture backlog?" npx electron . --demo
+CHRONIQ_DATA_DIR=/tmp/chroniq-try CHRONIQ_TEST_PROVIDER=claude \
+CHRONIQ_TEST_CHAT="What is my lecture backlog?" npx electron . --demo
 ```
 
 prints a `CHAT_RESULT` line with the answer, the tools used and the number of proposed changes, then quits.

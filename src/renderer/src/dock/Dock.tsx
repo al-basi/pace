@@ -54,7 +54,7 @@ export function WidgetList() {
               onDragStart={(e) => {
                 setDragId(w.id)
                 e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/semester-widget', w.id)
+                e.dataTransfer.setData('text/chroniq-widget', w.id)
               }}
               onDragEnd={() => {
                 setDragId(null)

@@ -80,7 +80,7 @@ export function App() {
 
   // ---- One-time wiring ----
   useEffect(() => {
-    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('semester.welcomed')) setOverlay({ kind: 'welcome' })
+    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('chroniq.welcomed')) setOverlay({ kind: 'welcome' })
     focusTimer.onFinish((finished) => {
       if (finished.phase === 'focus') {
         api.dispatch({ type: 'focus/log', entry: { at: Date.now(), minutes: finished.minutes, ...(finished.subjectId ? { subjectId: finished.subjectId } : {}) } })
@@ -105,7 +105,7 @@ export function App() {
   useEffect(() => {
     api.onNotify((n) => {
       if (n.kind !== 'proposal') return
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('semester:proposal', { detail: n.proposalId })), 50)
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('chroniq:proposal', { detail: n.proposalId })), 50)
     })
   }, [])
   useEffect(() => {
@@ -116,8 +116,8 @@ export function App() {
       const day = proposalDay(p, doc, tz)
       if (day) dispatch({ type: 'ui/update', patch: { date: day, view: view === 'month' || view === 'agenda' ? 'week' : view } })
     }
-    window.addEventListener('semester:proposal', on)
-    return () => window.removeEventListener('semester:proposal', on)
+    window.addEventListener('chroniq:proposal', on)
+    return () => window.removeEventListener('chroniq:proposal', on)
   }, [doc, tz, view, dispatch, toast])
 
   // ---- Keyboard ----
@@ -180,7 +180,7 @@ export function App() {
 
   const closeOverlay = () => setOverlay(null)
   const welcomed = () => {
-    localStorage.setItem('semester.welcomed', '1')
+    localStorage.setItem('chroniq.welcomed', '1')
     closeOverlay()
   }
 
@@ -217,13 +217,13 @@ export function App() {
         </Modal>
       )}
       {overlay?.kind === 'welcome' && (
-        <Modal title={t('Welcome to Semester')} onClose={welcomed}>
+        <Modal title={t('Welcome to Chroniq')} onClose={welcomed}>
           <p className="lead">{t('A calendar built around your studies. Bring in your timetable, tick off lectures as you review them, and let your own AI assistant propose a plan that you approve.')}</p>
           <div className="templates">
             <button
               type="button"
               onClick={() => {
-                localStorage.setItem('semester.welcomed', '1')
+                localStorage.setItem('chroniq.welcomed', '1')
                 setOverlay({ kind: 'calendar' })
               }}
             >

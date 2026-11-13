@@ -65,7 +65,7 @@ export interface FileResult {
   path?: string
 }
 
-export const api = (window as unknown as { semester: Api }).semester
+export const api = (window as unknown as { chroniq: Api }).chroniq
 
 /** A proposed change drawn in the calendar before it exists. */
 export interface Ghost {
