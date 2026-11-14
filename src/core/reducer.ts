@@ -1,7 +1,7 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
-import type { Calendar, ChatMessage, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, Settings, Subject, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
 import { applyTemplate } from './defaults'
 import { resolveProposal } from './proposals'
 
@@ -12,6 +12,10 @@ export type Action =
   | { type: 'event/add'; event: LocalEvent }
   | { type: 'event/update'; id: string; patch: Partial<LocalEvent> }
   | { type: 'event/remove'; id: string }
+  /** `series` also tags an existing event, so a repeat and its original belong together. */
+  | { type: 'event/addMany'; events: LocalEvent[]; series?: { eventId: string; seriesId: string } }
+  /** Removes the events of a repeat series; with `from`, only those starting at or after it. */
+  | { type: 'event/removeSeries'; seriesId: string; from?: number }
   | { type: 'done/set'; key: string; done: boolean; at: number }
   | { type: 'overlay/set'; key: string; patch: Partial<Overlay> }
   | { type: 'subject/add'; subject: Subject }
@@ -22,6 +26,10 @@ export type Action =
   | { type: 'widget/update'; id: string; config: Record<string, unknown> }
   | { type: 'widget/remove'; id: string }
   | { type: 'widget/move'; id: string; to: number }
+  | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number; side?: boolean } }
+  | { type: 'view/add'; view: SavedView }
+  | { type: 'view/update'; id: string; patch: Partial<SavedView> }
+  | { type: 'view/remove'; id: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'rules/update'; patch: Partial<PlanningRules> }
   | { type: 'instruction/set'; text: string | null }
@@ -45,6 +53,9 @@ export function undoLabel(a: Action): string | null {
     case 'event/add': return 'Event added'
     case 'event/update': return 'Event changed'
     case 'event/remove': return 'Event deleted'
+    case 'event/addMany': return a.events.length === 1 ? 'Event added' : 'Events added'
+    case 'event/removeSeries': return 'Repeating events deleted'
+    case 'view/remove': return 'View deleted'
     case 'done/set': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'overlay/set': return 'Event changed'
     case 'subject/add': return 'Subject added'
@@ -114,6 +125,7 @@ export function reduce(doc: Doc, a: Action): Doc {
         ...doc,
         calendars: doc.calendars.filter((c) => c.id !== a.id),
         events: doc.events.filter((e) => e.calendarId !== a.id),
+        views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: v.calendarIds.filter((c) => c !== a.id) } : v)),
         subjects: doc.subjects.map((s) => (s.rule.calendarIds.includes(a.id) ? { ...s, rule: { ...s.rule, calendarIds: s.rule.calendarIds.filter((c) => c !== a.id) } } : s))
       }
     case 'event/add': {
@@ -130,6 +142,15 @@ export function reduce(doc: Doc, a: Action): Doc {
     }
     case 'event/remove':
       return { ...doc, events: doc.events.filter((e) => e.id !== a.id) }
+    case 'event/addMany': {
+      const local = new Set(doc.calendars.filter((c) => c.kind === 'local').map((c) => c.id))
+      const events = a.events.filter((e) => local.has(e.calendarId))
+      if (!events.length) return doc
+      const tagged = a.series ? doc.events.map((e) => (e.id === a.series!.eventId ? { ...e, seriesId: a.series!.seriesId } : e)) : doc.events
+      return { ...doc, events: [...tagged, ...events] }
+    }
+    case 'event/removeSeries':
+      return { ...doc, events: doc.events.filter((e) => e.seriesId !== a.seriesId || (a.from !== undefined && e.start < a.from)) }
     case 'done/set':
       return setDone(doc, a.key, a.done, a.at, true)
     case 'overlay/set':
@@ -160,6 +181,14 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, widgets: doc.widgets.filter((w) => w.id !== a.id) }
     case 'widget/move':
       return { ...doc, widgets: move(doc.widgets, a.id, a.to) }
+    case 'widget/layout':
+      return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)) }
+    case 'view/add':
+      return { ...doc, views: [...doc.views, a.view] }
+    case 'view/update':
+      return { ...doc, views: doc.views.map((v) => (v.id === a.id ? { ...v, ...a.patch, id: v.id } : v)) }
+    case 'view/remove':
+      return { ...doc, views: doc.views.filter((v) => v.id !== a.id), ui: doc.ui.viewId === a.id ? { ...doc.ui, viewId: null } : doc.ui }
     case 'settings/update':
       return { ...doc, settings: { ...doc.settings, ...a.patch } }
     case 'rules/update':

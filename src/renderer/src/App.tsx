@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
+import { DayPeek } from './DayPeek'
+import { Dashboard } from './dock/Dashboard'
 import { Dock } from './dock/Dock'
 import type { ChatDraft } from './dock/Chat'
 import { focusTimer } from './dock/focus-timer'
@@ -14,19 +16,31 @@ import { AddCalendar } from './settings/AddCalendar'
 import { Settings } from './settings/Settings'
 import { LeftPanel } from './Sidebar'
 import { api, useStore } from './store'
+import { SubjectPage } from './SubjectPage'
 import { TopBar } from './TopBar'
 import { Modal, Toasts, cx } from './ui'
+import { ViewEditor } from './ViewEditor'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
 import { TimeGrid } from './views/TimeGrid'
 
-type Overlay = { kind: 'settings'; tab?: SettingsTab; subjectId?: string } | { kind: 'quick' } | { kind: 'calendar' } | { kind: 'welcome' } | { kind: 'keys' } | null
+type Overlay =
+  | { kind: 'settings'; tab?: SettingsTab; subjectId?: string }
+  | { kind: 'quick' }
+  | { kind: 'calendar' }
+  | { kind: 'welcome' }
+  | { kind: 'keys' }
+  | { kind: 'subject'; id: string }
+  | { kind: 'day'; day: string }
+  | { kind: 'view'; id: string }
+  | null
 
 const SHORTCUTS: [string, string][] = [
   ['N', 'Add an event by typing'],
   ['T', 'Go to today'],
   ['← →', 'Previous and next'],
   ['D W M A', 'Day, week, month, agenda'],
+  ['1  2', 'Calendar and dashboard'],
   ['C', 'Open the assistant'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
@@ -37,15 +51,23 @@ const SHORTCUTS: [string, string][] = [
   ['?', 'Show this list']
 ]
 
+/** Black or white, whichever reads better on the colour. */
+function inkOn(hex: string): string {
+  const n = parseInt(hex.slice(1), 16)
+  const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+  return lum > 0.3 ? '#02070A' : '#FFFFFF'
+}
+
 export function App() {
   const store = useStore()
-  const { doc, dispatch, tz, today, info, toast } = store
+  const { doc, dispatch, tz, today, info, toast, pending, compare } = store
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [panel, setPanel] = useState<{ key: string; anchor?: DOMRect } | null>(null)
   const [draft, setDraft] = useState<ChatDraft | null>(null)
-  const { view, date } = doc.ui
+  const { view, date, screen } = doc.ui
 
-  // ---- Theme ----
+  // ---- Theme and the user's two colours ----
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -57,10 +79,13 @@ export function App() {
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
-    root.dataset.palette = doc.settings.palette
+    root.style.setProperty('--accent', doc.settings.accent)
+    root.style.setProperty('--accent-ink', inkOn(doc.settings.accent))
+    root.style.setProperty('--spark', doc.settings.spark)
+    root.style.setProperty('--spark-ink', inkOn(doc.settings.spark))
     const css = getComputedStyle(root)
     api.setTitleBar({ color: css.getPropertyValue('--paper').trim(), symbolColor: css.getPropertyValue('--muted').trim() })
-  }, [dark, doc.settings.palette])
+  }, [dark, doc.settings.accent, doc.settings.spark])
 
   const ui: Ui = useMemo(
     () => ({
@@ -68,11 +93,14 @@ export function App() {
       openSettings: (tab, subjectId) => setOverlay({ kind: 'settings', tab, subjectId }),
       openQuickAdd: () => setOverlay({ kind: 'quick' }),
       openAddCalendar: () => setOverlay({ kind: 'calendar' }),
+      openSubject: (id) => setOverlay({ kind: 'subject', id }),
+      openDay: (day) => setOverlay({ kind: 'day', day }),
+      editView: (id) => setOverlay({ kind: 'view', id }),
       askAssistant: (text, send = false) => {
         dispatch({ type: 'ui/update', patch: { dockOpen: true } })
         setDraft({ text, send, nonce: Date.now() })
       },
-      goTo: (day, nextView) => dispatch({ type: 'ui/update', patch: { date: day, ...(nextView ? { view: nextView } : {}) } })
+      goTo: (day, nextView) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day, ...(nextView ? { view: nextView } : {}) } })
     }),
     [dispatch]
   )
@@ -112,9 +140,9 @@ export function App() {
     const on = (e: Event) => {
       const p = doc.proposals.find((x) => x.id === (e as CustomEvent).detail)
       if (!p) return
-      toast(t('New proposal from {who}', { who: sourceName(p.source) }))
+      toast(t('New suggestions from {who}', { who: sourceName(p.source) }))
       const day = proposalDay(p, doc, tz)
-      if (day) dispatch({ type: 'ui/update', patch: { date: day, view: view === 'month' || view === 'agenda' ? 'week' : view } })
+      if (day) dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day, view: view === 'month' || view === 'agenda' ? 'week' : view } })
     }
     window.addEventListener('chroniq:proposal', on)
     return () => window.removeEventListener('chroniq:proposal', on)
@@ -136,22 +164,27 @@ export function App() {
         e.preventDefault()
         return setOverlay({ kind: 'quick' })
       }
+      if (e.key === 'Escape' && overlay && (overlay.kind === 'subject' || overlay.kind === 'day') && !panel) return setOverlay(null)
       if (typing || mod || e.altKey || overlay || panel) return
-      const setView = (v: ViewKind) => dispatch({ type: 'ui/update', patch: { view: v } })
+      const setView = (v: ViewKind) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: v } })
       switch (e.key) {
         case 'n':
         case 'N':
           e.preventDefault()
           return setOverlay({ kind: 'quick' })
+        case '1':
+          return dispatch({ type: 'ui/update', patch: { screen: 'calendar' } })
+        case '2':
+          return dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
         case 't':
         case 'T':
           return ui.goTo(today)
         case 'ArrowLeft':
         case 'k':
-          return ui.goTo(shiftDate(date, view, -1))
+          return screen === 'calendar' && ui.goTo(shiftDate(date, view, -1))
         case 'ArrowRight':
         case 'j':
-          return ui.goTo(shiftDate(date, view, 1))
+          return screen === 'calendar' && ui.goTo(shiftDate(date, view, 1))
         case 'd':
           return setView('day')
         case 'w':
@@ -169,7 +202,7 @@ export function App() {
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [overlay, panel, date, view, today, ui, dispatch])
+  }, [overlay, panel, date, view, screen, today, ui, dispatch])
 
   const days = useMemo(() => {
     if (view === 'day') return [date]
@@ -183,25 +216,38 @@ export function App() {
     localStorage.setItem('chroniq.welcomed', '1')
     closeOverlay()
   }
+  // While a proposal is on screen, everything that is not part of it steps back.
+  const proposing = pending.length > 0 && !compare
+  const calendar = screen === 'calendar'
 
   return (
     <UiContext.Provider value={ui}>
-      <div className={cx('app', !doc.ui.sidebarOpen && 'no-sidebar', !doc.ui.dockOpen && 'no-dock')}>
+      <div className={cx('app', calendar ? 'on-calendar' : 'on-dashboard', (!calendar || !doc.ui.sidebarOpen) && 'no-sidebar', !doc.ui.dockOpen && 'no-dock')}>
         <TopBar />
-        {doc.ui.sidebarOpen && <LeftPanel />}
-        <main className="main">
-          <ProposalBar />
-          <div className="view" key={view}>
-            {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
-          </div>
-        </main>
+        {calendar && doc.ui.sidebarOpen && <LeftPanel />}
+        {calendar ? (
+          <main className={cx('main', proposing && 'proposing')}>
+            <ProposalBar />
+            <div className="view" key={view}>
+              {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
+            </div>
+            {proposing && <span className="sweep" key={pending[0].id} aria-hidden="true" />}
+          </main>
+        ) : (
+          <main className="main dash-main">
+            <Dashboard />
+          </main>
+        )}
         {doc.ui.dockOpen && <Dock draft={draft} />}
       </div>
 
+      {overlay?.kind === 'subject' && <SubjectPage id={overlay.id} onClose={closeOverlay} />}
+      {overlay?.kind === 'day' && <DayPeek day={overlay.day} onClose={closeOverlay} />}
       {panel && <EventPanel key={panel.key} occKey={panel.key} anchor={panel.anchor} onClose={closePanel} />}
       {overlay?.kind === 'settings' && <Settings tab={overlay.tab} subjectId={overlay.subjectId} onClose={closeOverlay} />}
       {overlay?.kind === 'quick' && <QuickAdd onClose={closeOverlay} />}
       {overlay?.kind === 'calendar' && <AddCalendar onClose={closeOverlay} />}
+      {overlay?.kind === 'view' && <ViewEditor id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'keys' && (
         <Modal title={t('Keyboard shortcuts')} onClose={closeOverlay}>
           <dl className="keys">
@@ -218,7 +264,7 @@ export function App() {
       )}
       {overlay?.kind === 'welcome' && (
         <Modal title={t('Welcome to Chroniq')} onClose={welcomed}>
-          <p className="lead">{t('A calendar built around your studies. Bring in your timetable, tick off lectures as you review them, and let your own AI assistant propose a plan that you approve.')}</p>
+          <p className="lead">{t('Your timetable, your progress, and an assistant that proposes while you decide.')}</p>
           <div className="templates">
             <button
               type="button"
@@ -230,7 +276,7 @@ export function App() {
               <strong>
                 <Rss size={15} /> {t('Add my timetable')}
               </strong>
-              <span>{t('Subscribe to 1024 NTNU, Google Calendar or any iCal link.')}</span>
+              <span>{t('1024 NTNU, Google Calendar or any iCal link.')}</span>
             </button>
             <button
               type="button"
@@ -240,9 +286,9 @@ export function App() {
               }}
             >
               <strong>
-                <FlaskConical size={15} /> {t('Look around with demo data')}
+                <FlaskConical size={15} /> {t('Try the demo week')}
               </strong>
-              <span>{t('A made-up NTNU week. Replace it with your own whenever you like.')}</span>
+              <span>{t('Made-up data you can replace any time.')}</span>
             </button>
             <button type="button" onClick={welcomed}>
               <strong>

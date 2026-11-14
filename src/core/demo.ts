@@ -145,7 +145,9 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
     { id: newId(), calendarId: life.id, title: "Emma's birthday", start: 0, end: 0, allDay: true, date: addDays(monday, 5), endDate: addDays(monday, 6) }
   ]
   doc.focusLog = [-1, -2, -2, -4, -5, -7, -9, -10, -11, -13, -14, -16].map((d, i) => ({ at: at(d, '19:00'), minutes: 25 + (i % 3) * 25 }))
-  doc.widgets = [widget('agenda'), widget('examStatus'), widget('lectureProgress'), widget('backlog'), widget('deadlines'), widget('studyLoad'), widget('weekLoad'), widget('streak'), widget('heatmap'), widget('focus')]
+  doc.widgets = (['calWeek', 'agenda', 'examStatus', 'lectureProgress', 'backlog', 'deadlines', 'calMonth', 'studyLoad', 'weekLoad', 'streak', 'heatmap', 'focus'] as const).map((t) => widget(t))
+  // A saved view: just the timetable's lectures and exams plus the study plan.
+  doc.views = [{ id: newId(), name: 'Study view', calendarIds: [ntnu.id, plan.id], categories: ['lecture', 'study', 'exam'] }]
   doc.ui.date = today
   return { doc, feeds }
 }

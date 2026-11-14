@@ -18,10 +18,20 @@ export interface BridgeCommand {
   env: Record<string, string>
 }
 
+export interface ChatImage {
+  name: string
+  /** e.g. image/png */
+  mime: string
+  base64: string
+}
+
 export interface ChatRequest {
   system: string
   prompt: string
   bridge: BridgeCommand
+  /** Model name or alias. Empty = the CLI's default. */
+  model?: string
+  images?: ChatImage[]
   onText(delta: string): void
   onTool(name: string): void
 }
@@ -34,11 +44,20 @@ export interface ProviderStatus {
   experimental?: boolean
   /** What the user should know about this provider's sandboxing. */
   note: string
+  models: ModelChoice[]
+}
+
+export interface ModelChoice {
+  /** What is passed to the CLI. Empty = its default. */
+  id: string
+  label: string
 }
 
 export interface ChatProvider {
   id: string
   name: string
+  /** Suggestions; the user can also type any model name the CLI accepts. */
+  models: ModelChoice[]
   experimental?: boolean
   note: string
   detect(): Promise<{ installed: boolean; version?: string }>
@@ -102,9 +121,12 @@ const toolLabel = (name: string) => name.replace(new RegExp(`^mcp__${SERVER}__`)
  *   --restricted           ignores user/project settings files (hooks, plugins, extra permissions)
  *   --disable-slash-commands, --no-session-persistence, empty temp working directory
  */
-export function claudeArgs(systemFile: string, mcpFile: string): string[] {
+export function claudeArgs(systemFile: string, mcpFile: string, opts: { model?: string; jsonInput?: boolean } = {}): string[] {
   return [
     '-p',
+    ...(opts.model ? ['--model', opts.model] : []),
+    // Pictures travel as content blocks, which needs the JSON input format.
+    ...(opts.jsonInput ? ['--input-format', 'stream-json'] : []),
     '--output-format', 'stream-json',
     '--verbose',
     '--include-partial-messages',
@@ -120,9 +142,18 @@ export function claudeArgs(systemFile: string, mcpFile: string): string[] {
   ]
 }
 
+/** Model names go on a command line, so only plain identifiers are passed through. */
+const safeModel = (m: string | undefined) => (m && /^[\w.:\-\[\]\/]{1,80}$/.test(m.trim()) ? m.trim() : undefined)
+
 const claude: ChatProvider = {
   id: 'claude',
   name: 'Claude Code',
+  models: [
+    { id: '', label: 'Default' },
+    { id: 'haiku', label: 'Haiku (fast, cheapest)' },
+    { id: 'sonnet', label: 'Sonnet (balanced)' },
+    { id: 'opus', label: 'Opus (most capable)' }
+  ],
   note: 'Runs your installed Claude Code with every built-in tool switched off. It can only use the calendar tools, and only propose changes.',
   async detect() {
     const [path] = await which('claude')
@@ -139,7 +170,8 @@ const claude: ChatProvider = {
     mkdirSync(work)
     const env = { ...process.env }
     delete env.ELECTRON_RUN_AS_NODE
-    const child = spawn('claude', claudeArgs(systemFile, mcpFile), { cwd: work, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const images = req.images ?? []
+    const child = spawn('claude', claudeArgs(systemFile, mcpFile, { model: safeModel(req.model), jsonInput: images.length > 0 }), { cwd: work, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let answer = ''
     let result: string | undefined
     let failure: string | undefined
@@ -163,7 +195,10 @@ const claude: ChatProvider = {
         else if (typeof ev.result === 'string') result = ev.result
       }
     })
-    child.stdin?.end(req.prompt)
+    if (images.length) {
+      const content = [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.base64 } })), { type: 'text', text: req.prompt }]
+      child.stdin?.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n')
+    } else child.stdin?.end(req.prompt)
     const done = new Promise<string>((resolve, reject) => {
       child.on('error', (err) => reject(new Error(`Could not start Claude Code: ${err.message}`)))
       child.on('close', (code) => {
@@ -199,6 +234,7 @@ async function codexCommand(): Promise<{ command: string; prefix: string[]; shel
 const codex: ChatProvider = {
   id: 'codex',
   name: 'Codex',
+  models: [{ id: '', label: 'Default' }],
   experimental: true,
   note: 'Experimental. Codex cannot switch off its built-in shell, so Chroniq runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
   async detect() {
@@ -214,9 +250,17 @@ const codex: ChatProvider = {
       const cmd = await codexCommand()
       if (!cmd) throw new Error('Codex is not installed.')
       const benv = { ...req.bridge.env, CHRONIQ_SOURCE: 'chat:codex' }
+      const model = safeModel(req.model)
+      const imageFiles = (req.images ?? []).map((img, i) => {
+        const file = join(dir, `image-${i}.${img.mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'}`)
+        writeFileSync(file, Buffer.from(img.base64, 'base64'))
+        return file
+      })
       const args = [
         ...cmd.prefix,
         'exec',
+        ...(model ? ['-m', model] : []),
+        ...imageFiles.map((f) => `--image=${f}`),
         '--sandbox', 'read-only',
         '--skip-git-repo-check',
         '--ephemeral',
@@ -290,7 +334,7 @@ export async function detectProviders(): Promise<ProviderStatus[]> {
   return Promise.all(
     PROVIDERS.map(async (p) => {
       const d = await p.detect().catch(() => ({ installed: false, version: undefined }))
-      return { id: p.id, name: p.name, installed: d.installed, version: d.version, experimental: p.experimental, note: p.note }
+      return { id: p.id, name: p.name, installed: d.installed, version: d.version, experimental: p.experimental, note: p.note, models: p.models }
     })
   )
 }

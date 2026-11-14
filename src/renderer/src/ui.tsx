@@ -112,10 +112,10 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
 }
 
 /** Swatches for speed, plus the system colour picker for any colour. */
-export function ColorField({ value, onChange }: { value: string; onChange(color: string): void }) {
+export function ColorField({ value, onChange, swatches = SWATCHES }: { value: string; onChange(color: string): void; swatches?: string[] }) {
   return (
     <div className="color-field">
-      {SWATCHES.map((c) => (
+      {swatches.map((c) => (
         <button key={c} type="button" className={cx('swatch', c.toLowerCase() === value.toLowerCase() && 'on')} style={{ background: c }} aria-label={t('Colour {c}', { c })} onClick={() => onChange(c)} />
       ))}
       <label className="swatch custom" style={{ background: value }} title={t('Pick any colour')}>
@@ -130,9 +130,11 @@ export interface MenuItem {
   onSelect(): void
   danger?: boolean
   disabled?: boolean
+  /** Marks the current choice in a pick-one menu. */
+  checked?: boolean
 }
 
-export function Menu({ items, label, children }: { items: MenuItem[]; label: string; children?: ReactNode }) {
+export function Menu({ items, label, children, buttonClass }: { items: MenuItem[]; label: string; children?: ReactNode; buttonClass?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -148,9 +150,15 @@ export function Menu({ items, label, children }: { items: MenuItem[]; label: str
   }, [open])
   return (
     <div className="menu-wrap" ref={ref}>
-      <IconButton label={label} onClick={() => setOpen((o) => !o)} active={open}>
-        {children ?? <MoreHorizontal size={16} />}
-      </IconButton>
+      {buttonClass ? (
+        <button type="button" className={cx(buttonClass, open && 'open')} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {children}
+        </button>
+      ) : (
+        <IconButton label={label} onClick={() => setOpen((o) => !o)} active={open}>
+          {children ?? <MoreHorizontal size={16} />}
+        </IconButton>
+      )}
       {open && (
         <div className="menu" role="menu">
           {items.map((it) => (
@@ -159,7 +167,7 @@ export function Menu({ items, label, children }: { items: MenuItem[]; label: str
               type="button"
               role="menuitem"
               disabled={it.disabled}
-              className={cx(it.danger && 'danger')}
+              className={cx(it.danger && 'danger', it.checked && 'checked')}
               onClick={() => {
                 setOpen(false)
                 it.onSelect()

@@ -64,9 +64,14 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   const plan = planStudySessions({ doc, occurrences, from: dayStart(nextMonday, tz), to: dayStart(addDays(nextMonday, 7), tz), now })
   const proposalId = newId()
 
-  for (const theme of ['light', 'dark'] as const) {
+  const js = (code: string) => win.webContents.executeJavaScript(code)
+  const clickText = (selector: string, text: string) => js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.click()`)
+  const subjectId = doc.subjects[0]?.id
+
+  // Dark first: it is the look most people will use.
+  for (const theme of ['dark', 'light'] as const) {
     dispatch({ type: 'settings/update', patch: { theme } })
-    dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, dockTab: 'widgets', dockOpen: true } })
+    dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: nextMonday, dockTab: 'widgets', dockOpen: true, sidebarOpen: true, viewId: null } })
     await shot(`week-${theme}`)
     dispatch({ type: 'ui/update', patch: { view: 'month', date: today } })
     await shot(`month-${theme}`)
@@ -74,23 +79,52 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     await shot(`day-${theme}`)
     dispatch({ type: 'ui/update', patch: { view: 'agenda', date: today } })
     await shot(`agenda-${theme}`)
+    dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+    await shot(`dashboard-${theme}`)
 
-    if (theme === 'light') {
+    if (theme === 'dark') {
+      await clickText('.dash-head .btn', 'Customize')
+      await shot('dashboard-customize')
+      await key('Escape')
+      dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'month', date: today } })
+      await wait(300)
+      await click('.month-cell.today')
+      await shot('day-panel')
+      await key('Escape')
+      if (subjectId) {
+        dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })
+        await wait(300)
+        await click('.side-subject button')
+        await shot('subject-page')
+        await key('Escape')
+        await shot('calendars')
+      }
+      // The saved "Study view": lectures and study sessions only.
+      const study = getDoc().views[0]
+      if (study) {
+        dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, viewId: study.id, dockTab: 'widgets' } })
+        await shot('study-view')
+        dispatch({ type: 'ui/update', patch: { viewId: null } })
+      }
       dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', at: now, text: "I want to get through 7 lectures this week. I also have work, a doctor's appointment on Tuesday and lectures in other subjects. Plan the week so the extra 7 are easy to get through." } })
-      dispatch({ type: 'chat/add', message: { id: newId(), role: 'assistant', at: now, provider: 'claude', tools: ['list_events', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'propose_changes'], proposalId, text: plan.rationale + '\n\nYou can accept, adjust or reject it in the calendar.' } })
+      dispatch({ type: 'chat/add', message: { id: newId(), role: 'assistant', at: now, provider: 'claude', tools: ['list_events', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'propose_changes'], proposalId, text: plan.rationale } })
       dispatch({ type: 'proposal/add', proposal: { id: proposalId, createdAt: now, source: 'chat:claude', rationale: plan.rationale, changes: plan.changes, status: 'pending' } })
     }
-    dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, dockTab: 'widgets' } })
+    dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: nextMonday, dockTab: 'widgets' } })
+    await wait(1400) // let the sweep finish
     await shot(`proposal-${theme}`)
-    dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })
-    await shot(`calendars-${theme}`)
-    dispatch({ type: 'ui/update', patch: { dockTab: 'widgets' } })
 
-    if (theme === 'light') {
-      // A few interactive states, driven with real input events.
+    if (theme === 'dark') {
+      await clickText('.compare button', 'Current')
+      await shot('proposal-compare')
+      await clickText('.compare button', 'Suggested')
       await click('.ev.ghost')
       await shot('panel-proposal')
       await key('Escape')
+      dispatch({ type: 'ui/update', patch: { view: 'month', date: nextMonday } })
+      await shot('proposal-month')
+      dispatch({ type: 'ui/update', patch: { view: 'week' } })
+      await wait(300)
       await click('.ev.readonly')
       await shot('panel-lecture')
       await key('Escape')
@@ -101,13 +135,10 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
       await click('[aria-label^="Settings"]')
       await shot('settings-general')
       for (const tab of ['Subjects', 'Planning rules', 'Assistant', 'Connect', 'Data and templates', 'Calendars']) {
-        await win.webContents.executeJavaScript(`[...document.querySelectorAll('.settings-nav button')].find((b) => b.textContent === ${JSON.stringify(tab)})?.click()`)
+        await clickText('.settings-nav button', tab)
         await shot(`settings-${tab.toLowerCase().split(' ')[0]}`)
       }
       await key('Escape')
-      await win.webContents.executeJavaScript(`document.querySelector('.dock-scroll').scrollTop = 99999`)
-      await shot('widgets-more')
-      await win.webContents.executeJavaScript(`document.querySelector('.dock-scroll').scrollTop = 0`)
     }
   }
 }

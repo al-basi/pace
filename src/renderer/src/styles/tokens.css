@@ -1,17 +1,23 @@
 /* Design tokens. Every colour, size and motion value the app uses is defined
-   here, so a theme is just another block of variables. See docs/design/design-system.md. */
+   here. See docs/design/design-system.md.
+
+   Two colours belong to the user and are set from Settings at run time:
+     --accent  actions, selection, links
+     --spark   today, the current time, and everything the assistant suggests
+   Everything derived from them (soft fills, readable text) is computed below,
+   so any colour the user picks works in both themes. */
 
 :root {
   /* Type */
-  --font-display: 'Fraunces Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', Georgia, serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
   --font-ui: 'Instrument Sans Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
   --text-xs: 11.5px;
   --text-sm: 12.5px;
   --text-md: 13.5px;
-  --text-lg: 15.5px;
-  --text-xl: 20px;
-  --text-2xl: 27px;
-  --text-3xl: 40px;
+  --text-lg: 15px;
+  --text-xl: 19px;
+  --text-2xl: 26px;
+  --text-3xl: 38px;
 
   /* Space (4px base) */
   --s1: 4px;
@@ -22,10 +28,10 @@
   --s6: 24px;
   --s8: 32px;
 
-  /* Corners: everything is round. Controls are pills, blocks are soft, cards are softer. */
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 24px;
+  /* Corners: the grid is square, the things on it are rounded. */
+  --r-sm: 7px;
+  --r-md: 10px;
+  --r-lg: 14px;
   --r-full: 999px;
 
   /* Motion */
@@ -36,108 +42,69 @@
   --slow: 420ms;
 
   /* Layout */
-  --topbar-h: 58px;
-  --sidebar-w: 296px;
-  --dock-w: 336px;
+  --topbar-h: 52px;
+  --sidebar-w: 288px;
+  --dock-w: 340px;
   --hour-h: 52px;
-  --gap: 16px;
+  --gap: 12px;
+
+  /* The user's colours; these are the fallbacks until Settings are applied. */
+  --accent: #0297de;
+  --accent-ink: #02070a;
+  --spark: #fc734d;
+  --spark-ink: #02070a;
+  --study: #f5a524;
 }
 
-/* ---- Lilac (default) ---- */
-:root,
-[data-palette='lilac'] {
-  --paper: #eef0f6;
+/* ---- Light ---- */
+:root {
+  --paper: #f1f4f6;
   --surface: #ffffff;
   --raised: #ffffff;
-  --sunken: #f1f2f8;
-  --ink: #27293a;
-  --ink-2: #4b4e66;
-  --muted: #7c8096;
-  --line: #eceef4;
-  --line-strong: #d6d9e6;
-  --accent: #6c5ce7;
-  --accent-ink: #ffffff;
-  --accent-soft: #eceaff;
-  /* Marks "today" */
-  --hl: #6c5ce7;
-  --hl-ink: #ffffff;
-  --study: #f0b429;
-  --done: #17a673;
-  --warn: #d98a00;
-  --danger: #e5484d;
-  --shadow-1: 0 6px 24px rgb(40 44 80 / 7%);
-  --shadow-2: 0 8px 20px rgb(40 44 80 / 10%), 0 24px 56px rgb(40 44 80 / 16%);
-  --event-mix: 22%;
-  --event-ink-mix: 48%;
+  --sunken: #eaeff2;
+  --ink: #02070a;
+  --ink-2: #30414c;
+  --muted: #607482;
+  --line: #e0e7ec;
+  --line-strong: #c6d2da;
+  --done: #12956a;
+  --warn: #c77d00;
+  --danger: #e03e52;
+  --shadow-1: 0 1px 2px rgb(2 7 10 / 5%);
+  --shadow-2: 0 4px 14px rgb(2 7 10 / 10%), 0 18px 44px rgb(2 7 10 / 16%);
+  --event-mix: 14%;
+  --event-ink-mix: 58%;
+  --tint: 12%;
   color-scheme: light;
 }
 
-[data-palette='fjord'] {
-  --paper: #ecf3f2;
-  --sunken: #eef5f4;
-  --ink: #17302f;
-  --ink-2: #3c5856;
-  --muted: #6b8684;
-  --line: #e4eeec;
-  --line-strong: #cbdcd9;
-  --accent: #0b8a82;
-  --accent-soft: #dcf2ef;
-  --hl: #0b8a82;
-}
-
-[data-palette='plum'] {
-  --paper: #f5eff4;
-  --sunken: #f6f0f5;
-  --ink: #2f1d35;
-  --ink-2: #5a4560;
-  --muted: #88738d;
-  --line: #f0e7ee;
-  --line-strong: #decfdc;
-  --accent: #b0409f;
-  --accent-soft: #f9e4f5;
-  --hl: #b0409f;
-}
-
-/* Dark mode is neutral black and dark grey in every scheme; only the accent changes. */
-[data-theme='dark'],
-[data-theme='dark'][data-palette='lilac'],
-[data-theme='dark'][data-palette='fjord'],
-[data-theme='dark'][data-palette='plum'] {
-  --paper: #0e0e0f;
-  --surface: #19191b;
-  --raised: #222225;
-  --sunken: #121213;
-  --ink: #ececf1;
-  --ink-2: #c5c5cc;
-  --muted: #92929e;
-  --line: #26262a;
-  --line-strong: #3a3a41;
-  --accent: #a99bff;
-  --accent-ink: #15122e;
-  --accent-soft: #2a2740;
-  --hl: #a99bff;
-  --hl-ink: #15122e;
-  --study: #f2c94c;
-  --done: #3ecf9a;
-  --warn: #f0b429;
-  --danger: #ff6b70;
-  --shadow-1: 0 6px 24px rgb(0 0 0 / 35%);
-  --shadow-2: 0 8px 20px rgb(0 0 0 / 45%), 0 24px 56px rgb(0 0 0 / 55%);
-  --event-mix: 24%;
-  --event-ink-mix: 36%;
+/* ---- Dark: near-black with a breath of blue ---- */
+[data-theme='dark'] {
+  --paper: #02070a;
+  --surface: #071016;
+  --raised: #0c1820;
+  --sunken: #040b10;
+  --ink: #e9f2f7;
+  --ink-2: #b6c6d0;
+  --muted: #6d8391;
+  --line: #101e27;
+  --line-strong: #1d313e;
+  --done: #2fcf96;
+  --warn: #f5a524;
+  --danger: #ff6b7a;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 55%), 0 24px 60px rgb(0 0 0 / 60%);
+  --event-mix: 20%;
+  --event-ink-mix: 34%;
+  --tint: 16%;
   color-scheme: dark;
 }
-[data-theme='dark'][data-palette='fjord'] {
-  --accent: #4fd1c5;
-  --accent-ink: #062321;
-  --accent-soft: #17302e;
-  --hl: #4fd1c5;
-  --hl-ink: #062321;
-}
-[data-theme='dark'][data-palette='plum'] {
-  --accent: #e58be0;
-  --accent-ink: #2a0e28;
-  --accent-soft: #3a2139;
-  --hl: #e58be0;
-  --hl-ink: #2a0e28;
+
+/* Derived from the user's colours */
+:root,
+[data-theme='dark'] {
+  --accent-soft: color-mix(in srgb, var(--accent) var(--tint), var(--surface));
+  --accent-text: color-mix(in srgb, var(--accent) 72%, var(--ink));
+  --spark-soft: color-mix(in srgb, var(--spark) var(--tint), var(--surface));
+  --spark-text: color-mix(in srgb, var(--spark) 72%, var(--ink));
 }

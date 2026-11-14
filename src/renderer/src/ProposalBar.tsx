@@ -1,5 +1,6 @@
 // Review of what the assistant proposed. Sits above the calendar while a
-// proposal is pending; the same changes are drawn as dashed blocks in the views.
+// proposal is pending. In the views the suggestions light up and everything
+// else steps back; "Current" flips to the calendar as it is now, to compare.
 
 import { CalendarPlus, Check as CheckIcon, ChevronDown, MessageSquare, MoveRight, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
@@ -53,9 +54,9 @@ export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean
 const ICONS = { add: CalendarPlus, move: MoveRight, delete: Trash2, calendar: CalendarPlus }
 
 export function ProposalBar() {
-  const { doc, pending, tz, dispatch } = useStore()
+  const { doc, pending, tz, dispatch, compare, setCompare } = useStore()
   const ui = useUi()
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   if (!pending.length) return null
   return (
     <div className="proposals">
@@ -69,20 +70,28 @@ export function ProposalBar() {
               <span className="proposal-spark">
                 <Sparkles size={16} />
               </span>
-              <div className="proposal-title">
-                <strong>{t('Proposal from {who}', { who: sourceName(p.source) })}</strong>
-                <span>{t('{n} waiting for you. Nothing is saved until you accept.', { n: plural(todo.length, 'change', 'changes') })}</span>
+              <button type="button" className="proposal-title" onClick={() => day && ui.goTo(day, doc.ui.view === 'month' ? 'month' : 'week')} title={t('Show in the calendar')}>
+                <strong>{t('{n} from {who}', { n: plural(todo.filter((c) => c.op !== 'create_calendar').length, 'suggestion', 'suggestions'), who: sourceName(p.source) })}</strong>
+                {p.rationale && !open && <span>{p.rationale}</span>}
+              </button>
+              <div className="segmented compare" role="radiogroup" aria-label={t('Compare')}>
+                <button type="button" role="radio" aria-checked={!compare} onClick={() => setCompare(false)}>
+                  {t('Suggested')}
+                </button>
+                <button type="button" role="radio" aria-checked={compare} onClick={() => setCompare(true)} title={t('See the calendar as it is now')}>
+                  {t('Current')}
+                </button>
               </div>
-              <button type="button" className="btn primary" onClick={() => resolve(todo.map((c) => c.id), [])}>
+              <button type="button" className="btn spark" onClick={() => resolve(todo.map((c) => c.id), [])}>
                 <CheckIcon size={14} /> {t('Accept all')}
               </button>
               <button type="button" className="btn" onClick={() => resolve([], todo.map((c) => c.id))}>
-                {t('Reject all')}
+                {t('Reject')}
               </button>
-              <IconButton label={t('Ask the assistant for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
+              <IconButton label={t('Ask for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
                 <MessageSquare size={15} />
               </IconButton>
-              <IconButton label={open ? t('Hide details') : t('Show details')} onClick={() => setOpen(!open)} className={cx('chev', open && 'open')}>
+              <IconButton label={open ? t('Hide details') : t('Show each change')} onClick={() => setOpen(!open)} className={cx('chev', open && 'open')}>
                 <ChevronDown size={16} />
               </IconButton>
             </header>
@@ -94,7 +103,7 @@ export function ProposalBar() {
                     const d = describeChange(ch, doc, tz, doc.settings.hour12)
                     const Icon = ICONS[d.icon]
                     return (
-                      <li key={ch.id} style={{ ...colorVar(d.color ?? 'var(--accent)'), animationDelay: `${Math.min(i, 12) * 35}ms` }}>
+                      <li key={ch.id} style={{ ...colorVar(d.color ?? 'var(--spark)'), animationDelay: `${Math.min(i, 12) * 35}ms` }}>
                         <button type="button" className="proposal-change" onClick={() => d.day && ui.goTo(d.day)} disabled={!d.day}>
                           <Icon size={14} />
                           <span className="proposal-change-title">{d.title}</span>
@@ -114,14 +123,6 @@ export function ProposalBar() {
                     )
                   })}
                 </ul>
-                {day && (
-                  <p className="hint">
-                    {t('The dashed blocks in the calendar are this proposal. Drag one to adjust it before accepting.')}{' '}
-                    <button type="button" className="link" onClick={() => ui.goTo(day, 'week')}>
-                      {t('Show the week')}
-                    </button>
-                  </p>
-                )}
               </div>
             )}
           </section>

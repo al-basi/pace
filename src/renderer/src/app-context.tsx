@@ -13,6 +13,12 @@ export interface Ui {
   openEvent(key: string, anchor?: DOMRect): void
   openSettings(tab?: SettingsTab, subjectId?: string): void
   openQuickAdd(): void
+  /** The subject's page: exam, lectures, exercises, labs, deadlines. */
+  openSubject(id: string): void
+  /** Side panel with one day's events. */
+  openDay(day: string): void
+  /** Editor for a saved view; 'new' starts a new one. */
+  editView(id: string): void
   openAddCalendar(): void
   /** Put text in the assistant's input (and send it right away if asked). */
   askAssistant(text: string, send?: boolean): void

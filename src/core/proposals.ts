@@ -119,13 +119,24 @@ export function normalizeChanges(raw: unknown, doc: Doc): NormalizeResult {
           const s = findSubjectRef(doc.subjects, item.subject)
           if (s) patch.subjectId = s.id
         }
+        let toCalendar: string | undefined
         if (item.calendar !== undefined) {
-          const cal = findCalendar(doc.calendars, String(item.calendar))
-          if (!cal || cal.kind !== 'local') return void errors.push(`${at}: events can only be moved to an existing local calendar.`)
-          patch.calendarId = cal.id
+          const ref = String(item.calendar).trim()
+          const cal = findCalendar(doc.calendars, ref)
+          if (cal?.kind === 'subscribed') return void errors.push(`${at}: "${cal.name}" is a subscribed calendar and is read-only. Events can only be moved to a local calendar.`)
+          if (cal) {
+            if (cal.id !== ev.calendarId) patch.calendarId = cal.id
+          } else if (ref) {
+            // Moving into a calendar that does not exist yet creates it, as its own visible step.
+            toCalendar = ref
+            if (!newCalendars.has(ref.toLowerCase())) {
+              newCalendars.add(ref.toLowerCase())
+              implicit.push(ref)
+            }
+          }
         }
-        if (!Object.keys(patch).length) return void errors.push(`${at}: nothing to change.`)
-        changes.push({ ...base, op: 'update_event', eventId: ev.id, patch })
+        if (!Object.keys(patch).length && !toCalendar) return void errors.push(`${at}: nothing to change.`)
+        changes.push({ ...base, op: 'update_event', eventId: ev.id, patch, ...(toCalendar ? { toCalendar } : {}) })
         return
       }
       case 'delete_event': {
@@ -167,7 +178,7 @@ export function previewEvent(change: Change, doc: Doc): (LocalEvent & { calendar
     const ev = doc.events.find((e) => e.id === change.eventId)
     if (!ev) return null
     const merged = { ...ev, ...change.patch }
-    return { ...merged, calendarName: doc.calendars.find((c) => c.id === merged.calendarId)?.name ?? '' }
+    return { ...merged, calendarName: change.toCalendar ?? doc.calendars.find((c) => c.id === merged.calendarId)?.name ?? '' }
   }
   return null
 }
@@ -213,7 +224,9 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
       events = [...events, ev]
     } else if (ch.op === 'update_event') {
       if (!events.some((e) => e.id === ch.eventId)) return { ...ch, status: 'rejected' }
-      events = events.map((e) => (e.id === ch.eventId ? { ...e, ...ch.patch } : e))
+      const target = ch.toCalendar ? ensureCalendar(ch.toCalendar) : null
+      if (ch.toCalendar && !target) return { ...ch, status: 'rejected' }
+      events = events.map((e) => (e.id === ch.eventId ? { ...e, ...ch.patch, ...(target ? { calendarId: target } : {}) } : e))
     } else if (ch.op === 'delete_event') {
       events = events.filter((e) => e.id !== ch.eventId)
     }
@@ -225,7 +238,7 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
   for (let i = 0; i < changes.length; i++) {
     const ch = changes[i]
     if (ch.op !== 'create_calendar' || ch.status !== 'pending') continue
-    const dependents = changes.filter((c) => c.op === 'create_event' && sameName(c.calendar, ch.name))
+    const dependents = changes.filter((c) => (c.op === 'create_event' && sameName(c.calendar, ch.name)) || (c.op === 'update_event' && !!c.toCalendar && sameName(c.toCalendar, ch.name)))
     if (findCalendar(calendars, ch.name)) changes[i] = { ...ch, status: 'accepted' }
     else if (dependents.length && dependents.every((c) => c.status === 'rejected')) changes[i] = { ...ch, status: 'rejected' }
   }

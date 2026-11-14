@@ -12,7 +12,7 @@ import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
 import type { Calendar, Doc, Feeds } from '../core/types'
 import { newId, pickColor } from '../core/util'
-import { PROVIDERS, detectProviders, type BridgeCommand } from './chat'
+import { PROVIDERS, detectProviders, type BridgeCommand, type ChatImage } from './chat'
 import { fetchFeed, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
@@ -212,11 +212,27 @@ function chatPrompt(text: string): string {
   ].join('\n')
 }
 
-async function sendChat(text: string): Promise<void> {
-  if (activeChat || !text.trim()) return
+interface IncomingImage {
+  name: string
+  dataUrl: string
+}
+
+/** Pictures arrive from the window as data URLs; anything that is not a reasonably sized image is dropped. */
+function readImages(list: IncomingImage[] | undefined): ChatImage[] {
+  const out: ChatImage[] = []
+  for (const img of (Array.isArray(list) ? list : []).slice(0, 4)) {
+    const m = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(img?.dataUrl ?? '')
+    if (m && m[2].length < 7_000_000) out.push({ name: String(img.name || 'image').slice(0, 80), mime: m[1], base64: m[2] })
+  }
+  return out
+}
+
+async function sendChat(text: string, incoming?: IncomingImage[]): Promise<void> {
+  const images = readImages(incoming)
+  if (activeChat || (!text.trim() && !images.length)) return
   const provider = PROVIDERS.find((p) => p.id === doc.settings.chatProvider) ?? PROVIDERS[0]
-  const prompt = chatPrompt(text.trim())
-  dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', text: text.trim(), at: Date.now() } })
+  const prompt = chatPrompt(text.trim() || 'See the attached picture.')
+  dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', text: text.trim(), at: Date.now(), ...(images.length ? { images: images.map((i) => i.name) } : {}) } })
   const id = newId()
   dispatch({ type: 'chat/add', message: { id, role: 'assistant', text: '', at: Date.now(), provider: provider.id, pending: true } })
 
@@ -230,6 +246,8 @@ async function sendChat(text: string): Promise<void> {
     system: doc.instruction ?? defaultInstruction,
     prompt,
     bridge: bridgeCommand(),
+    model: doc.settings.chatModels[provider.id] || undefined,
+    images,
     onText: (delta) => {
       streamed += delta
       timer ??= setTimeout(flush, 60)
@@ -377,7 +395,20 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('chat:providers', () => detectProviders())
-  ipcMain.on('chat:send', (_e, text: string) => void sendChat(text))
+  ipcMain.on('chat:send', (_e, text: string, images?: IncomingImage[]) => void sendChat(text, images))
+  ipcMain.handle('chat:pickImages', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Attach pictures', filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }], properties: ['openFile', 'multiSelections'] })
+    if (res.canceled) return []
+    return res.filePaths.slice(0, 4).flatMap((path) => {
+      try {
+        const ext = path.split('.').pop()!.toLowerCase()
+        const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
+        return [{ name: path.split(/[\\/]/).pop()!, dataUrl: `data:${mime};base64,${readFileSync(path).toString('base64')}` }]
+      } catch {
+        return []
+      }
+    })
+  })
   ipcMain.on('chat:cancel', () => activeChat?.cancel())
   ipcMain.handle('instruction:default', () => defaultInstruction)
   ipcMain.handle('connect:info', () => connectInfo())
@@ -419,7 +450,7 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     ...(screenshotMode ? { useContentSize: true } : {}),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0E0E0F' : '#F4F5FA',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#02070A' : '#F2F5F7',
     titleBarStyle: 'hidden',
     ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#7A819C', height: 48 } } : { trafficLightPosition: { x: 16, y: 17 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }

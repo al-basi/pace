@@ -58,7 +58,7 @@ export function AgendaView() {
               const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
               return (
                 <li key={o.key} data-key={o.key} className={cx('agenda-row', o.done && 'done', o.ghost && 'ghost')} style={colorVar(o.color)}>
-                  {o.ghost ? <span className="agenda-ghost">{t('proposed')}</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
+                  {o.ghost ? <span className="agenda-ghost">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
                   <button type="button" className="agenda-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
                     <span className="agenda-time">{o.allDay ? t('All day') : `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`}</span>
                     <span className="agenda-bar" />

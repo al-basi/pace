@@ -21,11 +21,8 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'data', label: 'Data and templates' }
 ]
 
-const PALETTES = [
-  { id: 'lilac', name: 'Lilac', colors: ['#eef0f6', '#6c5ce7', '#f0b429'] },
-  { id: 'fjord', name: 'Fjord', colors: ['#ecf3f2', '#0b8a82', '#f0b429'] },
-  { id: 'plum', name: 'Plum', colors: ['#f5eff4', '#b0409f', '#f0b429'] }
-]
+const ACCENTS = ['#0297DE', '#7C6CF6', '#12B886', '#F0437A', '#F5A524', '#22B8CF', '#FC734D', '#94A3B8']
+const SPARKS = ['#FC734D', '#F5A524', '#F0437A', '#A3E635', '#C084FC', '#0297DE']
 
 export function Settings({ tab: initialTab, subjectId, onClose }: { tab?: SettingsTab; subjectId?: string; onClose(): void }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
@@ -86,19 +83,11 @@ function General() {
         <Field label={t('Theme')} row>
           <Segmented label={t('Theme')} value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'light', label: t('Light') }, { value: 'dark', label: t('Dark') }, { value: 'system', label: t('Follow system') }]} />
         </Field>
-        <Field label={t('Colour scheme')} hint={t('Subject and calendar colours are yours to choose separately')}>
-          <div className="palettes">
-            {PALETTES.map((p) => (
-              <button key={p.id} type="button" className={cx('palette', (s.palette === p.id || (p.id === 'lilac' && !PALETTES.some((x) => x.id === s.palette))) && 'on')} onClick={() => set({ palette: p.id })} aria-pressed={s.palette === p.id}>
-                <span className="palette-chips">
-                  {p.colors.map((c) => (
-                    <span key={c} style={{ background: c }} />
-                  ))}
-                </span>
-                {p.name}
-              </button>
-            ))}
-          </div>
+        <Field label={t('Accent colour')} hint={t('Buttons, selection and links')}>
+          <ColorField value={s.accent} swatches={ACCENTS} onChange={(accent) => set({ accent })} />
+        </Field>
+        <Field label={t('Highlight colour')} hint={t('Today, the current time and what the assistant suggests')}>
+          <ColorField value={s.spark} swatches={SPARKS} onChange={(spark) => set({ spark })} />
         </Field>
       </Group>
       <Group title={t('Calendar')}>

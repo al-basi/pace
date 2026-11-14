@@ -111,7 +111,7 @@ export function MonthView() {
                 <div
                   key={day}
                   className={cx('month-cell', parseDayKey(day).m !== month && 'other', day === today && 'today', day < today && settings.dimPast && 'past', dropDay === day && 'drop')}
-                  onDoubleClick={(e) => e.target === e.currentTarget && createOn(day)}
+                  onClick={(e) => (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('month-cell-head')) && ui.openDay(day)}
                   onDragOver={(e) => {
                     e.preventDefault()
                     if (dropDay !== day) setDropDay(day)
@@ -120,7 +120,7 @@ export function MonthView() {
                   onDrop={(e) => drop(day, e.dataTransfer.getData('text/chroniq-key'))}
                 >
                   <div className="month-cell-head">
-                    <button type="button" className="daynum" onClick={() => ui.goTo(day, 'day')} title={t('Open this day')}>
+                    <button type="button" className="daynum" onClick={() => ui.openDay(day)} title={t('Open this day')}>
                       {parseDayKey(day).d}
                     </button>
                     <button type="button" className="month-add" aria-label={t('New event on this day')} title={t('New event on this day')} onClick={() => createOn(day)}>
@@ -149,7 +149,7 @@ export function MonthView() {
                     </div>
                   ))}
                   {list.length > shown.length && (
-                    <button type="button" className="month-more" onClick={() => ui.goTo(day, 'day')}>
+                    <button type="button" className="month-more" onClick={() => ui.openDay(day)}>
                       {t('{n} more', { n: list.length - shown.length })}
                     </button>
                   )}

@@ -444,3 +444,75 @@ describe('backup and damaged data', () => {
     expect(readBackup(JSON.stringify({ doc: defaultDoc(today), feeds: { c1: feed, c2: 'broken' } }), today).feeds).toEqual({ c1: feed })
   })
 })
+
+describe('repeat, views and layout', () => {
+  it('adds repeats as one step and removes a series from a date on', () => {
+    const { doc } = demoData(NOW, OSLO)
+    const plan = doc.calendars.find((c) => c.name === 'Study plan')!
+    const first = { id: 'r0', calendarId: plan.id, title: 'Gym', start: NOW, end: NOW + HOUR }
+    let d = reduce(doc, { type: 'event/add', event: first })
+    const copies = [1, 2, 3].map((k) => ({ ...first, id: `r${k}`, start: NOW + k * 7 * DAY, end: NOW + k * 7 * DAY + HOUR, seriesId: 'S' }))
+    d = reduce(d, { type: 'event/addMany', events: copies, series: { eventId: 'r0', seriesId: 'S' } })
+    expect(d.events.filter((e) => e.seriesId === 'S').map((e) => e.id)).toEqual(['r0', 'r1', 'r2', 'r3'])
+    expect(undoLabel({ type: 'event/addMany', events: copies })).toBe('Events added')
+    const later = reduce(d, { type: 'event/removeSeries', seriesId: 'S', from: NOW + 2 * 7 * DAY })
+    expect(later.events.filter((e) => e.seriesId === 'S').map((e) => e.id)).toEqual(['r0', 'r1'])
+    expect(reduce(d, { type: 'event/removeSeries', seriesId: 'S' }).events.some((e) => e.seriesId === 'S')).toBe(false)
+    // Copies aimed at a subscribed calendar are refused.
+    const feedCal = doc.calendars.find((c) => c.kind === 'subscribed')!
+    expect(reduce(doc, { type: 'event/addMany', events: [{ ...first, id: 'x', calendarId: feedCal.id }] })).toBe(doc)
+  })
+
+  it('keeps saved views consistent when calendars and views go away', () => {
+    const { doc } = demoData(NOW, OSLO)
+    const view = doc.views[0]
+    expect(view).toMatchObject({ name: 'Study view', categories: ['lecture', 'study', 'exam'] })
+    const active = reduce(doc, { type: 'ui/update', patch: { viewId: view.id } })
+    const removedCal = reduce(active, { type: 'calendar/remove', id: view.calendarIds![0] })
+    expect(removedCal.views[0].calendarIds).toEqual([view.calendarIds![1]])
+    const removedView = reduce(active, { type: 'view/remove', id: view.id })
+    expect(removedView.views).toHaveLength(0)
+    expect(removedView.ui.viewId).toBeNull()
+  })
+
+  it('stores widget size and where it shows', () => {
+    const { doc } = demoData(NOW, OSLO)
+    const w = doc.widgets[0]
+    expect(w).toMatchObject({ type: 'calWeek', w: 8, h: 4 })
+    const d = reduce(doc, { type: 'widget/layout', id: w.id, patch: { w: 12, h: 5, side: true } })
+    expect(d.widgets[0]).toMatchObject({ w: 12, h: 5, side: true })
+  })
+
+  it('reads old data: widgets get sizes, colours and views get defaults', () => {
+    const old = { calendars: [{ id: 'c1', name: 'Mine', color: '#112233', kind: 'local' }], widgets: [{ id: 'w1', type: 'agenda', config: {} }], settings: { palette: 'lilac', accent: 'blue' }, views: [{ id: 'v1', name: 'V', calendarIds: ['c1', 'gone'], categories: ['lecture', 'nonsense'] }], ui: { viewId: 'v1', screen: 'dashboard' } }
+    const doc = sanitizeDoc(old, '2026-11-13')
+    expect(doc.widgets[0]).toMatchObject({ w: 4, h: 3, side: true })
+    expect(doc.settings).toMatchObject({ accent: '#0297DE', spark: '#FC734D', chatModels: {} })
+    expect(doc.views).toEqual([{ id: 'v1', name: 'V', calendarIds: ['c1'], categories: ['lecture'] }])
+    expect(doc.ui).toMatchObject({ viewId: 'v1', screen: 'dashboard' })
+  })
+
+  it('lets the assistant move events into a calendar that does not exist yet', () => {
+    const { doc } = demoData(NOW, OSLO)
+    const [a, b] = doc.events
+    const { changes, errors } = normalizeChanges(
+      [
+        { op: 'update_event', event_id: a.id, calendar: 'Maths' },
+        { op: 'update_event', event_id: b.id, calendar: 'Maths' },
+        { op: 'update_event', event_id: a.id, calendar: '1024 NTNU' }
+      ],
+      doc
+    )
+    expect(errors).toHaveLength(1)
+    expect(changes.map((c) => c.op)).toEqual(['create_calendar', 'update_event', 'update_event'])
+    const p: Proposal = { id: 'pm', createdAt: NOW, source: 'mcp', rationale: '', changes, status: 'pending' }
+    const pending = reduce(doc, { type: 'proposal/add', proposal: p })
+    const out = reduce(pending, { type: 'proposal/resolve', proposalId: 'pm', accept: [changes[1].id], reject: [changes[2].id], at: NOW })
+    const maths = out.calendars.find((c) => c.name === 'Maths')!
+    expect(maths.kind).toBe('local')
+    expect(out.events.find((e) => e.id === a.id)!.calendarId).toBe(maths.id)
+    expect(out.events.find((e) => e.id === b.id)!.calendarId).toBe(b.calendarId)
+    expect(out.events.find((e) => e.id === a.id)!.start).toBe(a.start)
+    expect(out.proposals[0].status).toBe('partial')
+  })
+})

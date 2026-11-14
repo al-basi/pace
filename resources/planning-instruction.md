@@ -31,6 +31,14 @@ For requests like "make an exam prep calendar for Physics, exam 25.11":
 3. Keep the last days before the exam for that subject only.
 4. Send everything as one proposal.
 
+## Recipe: reorganise calendars
+
+For requests like "move all my gym sessions into their own calendar" or "split Study plan into one calendar per subject":
+
+1. Read the events with `list_events` and pick the ones the student means. Only local events can be moved.
+2. Propose one `update_event` per event with `calendar` set to the target. A target that does not exist yet is created when the student accepts; you may add a `create_calendar` change to choose its colour.
+3. Do not change times or titles unless asked. Send it as one proposal.
+
 ## Replanning
 
 When the student says something was not done ("I was sick yesterday"), find the sessions that were missed (in the past and not done), and propose moving them forward with `update_event`, following the same rules. Do not touch sessions that are done.

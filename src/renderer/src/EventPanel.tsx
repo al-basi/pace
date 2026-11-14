@@ -1,14 +1,14 @@
 // Details and editing for one event, shown next to it.
 
-import { Copy, Link2, Lock, MapPin, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
 import { newId } from '../../core/util'
-import { rememberCalendar, setDone } from './app-context'
+import { rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
-import { Check, CommitInput, CommitTextarea, IconButton, Switch, colorVar, cx } from './ui'
+import { Check, CommitInput, CommitTextarea, IconButton, Menu, Switch, colorVar, cx } from './ui'
 
 const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
@@ -46,7 +46,7 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
   useEffect(() => {
     const down = (e: MouseEvent) => {
       const target = e.target as HTMLElement
-      if (ref.current?.contains(target) || target.closest('.ev, .mchip, .chip, .agenda-row, .modal, .toasts')) return
+      if (ref.current?.contains(target) || target.closest('.ev, .mchip, .chip, .agenda-row, .peek-row, .sp-row, .tl-ev, .w-row, .modal, .toasts, .menu')) return
       onClose()
     }
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -75,9 +75,11 @@ function whenText(o: ViewOcc, tz: string, hour12: boolean): string {
   return `${fmtDayLong(dayKey(o.start, tz))}, ${fmtTime(o.start, tz, hour12)}–${fmtTime(o.end, tz, hour12)} (${fmtDuration((o.end - o.start) / MIN)})`
 }
 
-function SubjectSelect({ value, onChange, auto }: { value: string; onChange(v: string): void; auto?: string }) {
+function SubjectSelect({ value, onChange, auto, open }: { value: string; onChange(v: string): void; auto?: string; open?: string }) {
   const { doc } = useStore()
+  const ui = useUi()
   return (
+    <span className="panel-subject">
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Subject')}>
       <option value="auto">{auto ? t('Automatic ({name})', { name: auto }) : t('Automatic (by subject rules)')}</option>
       <option value="none">{t('No subject')}</option>
@@ -90,6 +92,12 @@ function SubjectSelect({ value, onChange, auto }: { value: string; onChange(v: s
           </option>
         ))}
     </select>
+      {open && (
+        <IconButton label={t('Open the subject page')} onClick={() => ui.openSubject(open)}>
+          <ArrowUpRight size={14} />
+        </IconButton>
+      )}
+    </span>
   )
 }
 
@@ -118,6 +126,36 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
   const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => o.key === k) }))
   const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !ev.linkedLectureKeys?.includes(o.key)) : []
+
+  // Repeating makes real copies, so each one can be moved or ticked off on its own.
+  const [repeating, setRepeating] = useState(false)
+  const [every, setEvery] = useState(1)
+  const [mode, setMode] = useState<'count' | 'until'>('count')
+  const [count, setCount] = useState(4)
+  const [until, setUntil] = useState(addDays(day, 8 * 7))
+  const copies: string[] = []
+  for (let k = 1; k <= 60; k++) {
+    const d = addDays(day, 7 * every * k)
+    if (mode === 'count' ? k > count : !isDayKey(until) || d > until) break
+    copies.push(d)
+  }
+  const createCopies = () => {
+    const seriesId = ev.seriesId ?? newId()
+    const events = copies.map((d): LocalEvent => {
+      const copy: LocalEvent = { ...ev, id: newId(), seriesId }
+      delete copy.done
+      delete copy.doneAt
+      delete copy.linkedLectureKeys
+      if (ev.allDay && ev.date && ev.endDate) Object.assign(copy, { date: d, endDate: addDays(d, Math.max(1, diffDays(ev.date, ev.endDate))) })
+      else {
+        copy.start = atTime(d, startMin, tz)
+        copy.end = copy.start + duration
+      }
+      return copy
+    })
+    dispatch({ type: 'event/addMany', events, series: { eventId: ev.id, seriesId } })
+    setRepeating(false)
+  }
 
   const setDay = (next: string) => {
     if (!isDayKey(next)) return
@@ -186,7 +224,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
               ))}
           </select>
           <span>{t('Subject')}</span>
-          <SubjectSelect value={ev.subjectId ?? 'auto'} auto={!ev.subjectId ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' || v === 'none' ? undefined : v })} />
+          <SubjectSelect open={occ.subjectId} value={ev.subjectId ?? 'auto'} auto={!ev.subjectId ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' || v === 'none' ? undefined : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={ev.category ?? 'auto'} onChange={(v) => update({ category: v === 'auto' ? undefined : (v as Category) })} />
           <span>{t('Where')}</span>
@@ -225,33 +263,48 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           </div>
         )}
       </div>
+      {repeating && (
+        <div className="panel-repeat">
+          <span>{t('Every')}</span>
+          <input type="number" min={1} max={8} value={every} onChange={(e) => setEvery(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} aria-label={t('Weeks between')} />
+          <span>{every === 1 ? t('week') : t('weeks')}</span>
+          <select value={mode} onChange={(e) => setMode(e.target.value as 'count' | 'until')} aria-label={t('Ends')}>
+            <option value="count">{t('this many times')}</option>
+            <option value="until">{t('until')}</option>
+          </select>
+          {mode === 'count' ? <input type="number" min={1} max={52} value={count} onChange={(e) => setCount(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label={t('How many more')} /> : <input type="date" value={until} min={addDays(day, 1)} onChange={(e) => setUntil(e.target.value)} aria-label={t('Last date')} />}
+          <button type="button" className="btn primary small" disabled={!copies.length} onClick={createCopies}>
+            {t('Add {n}', { n: copies.length })}
+          </button>
+        </div>
+      )}
       <footer className="panel-foot">
-        <button
-          type="button"
-          className="btn ghost"
-          onClick={() => {
-            const copy: LocalEvent = { ...ev, id: newId(), done: undefined, doneAt: undefined }
-            if (ev.allDay && ev.date && ev.endDate) Object.assign(copy, { date: addDays(ev.date, 7), endDate: addDays(ev.endDate, 7) })
-            else {
-              copy.start = atTime(addDays(day, 7), startMin, tz)
-              copy.end = copy.start + duration
-            }
-            dispatch({ type: 'event/add', event: copy })
-            onClose()
-          }}
-        >
-          <Copy size={14} /> {t('Repeat next week')}
+        <button type="button" className={cx('btn ghost', repeating && 'on')} onClick={() => setRepeating(!repeating)}>
+          <Repeat2 size={14} /> {ev.seriesId ? t('Repeats') : t('Repeat')}
         </button>
-        <button
-          type="button"
-          className="btn ghost danger"
-          onClick={() => {
-            dispatch({ type: 'event/remove', id: ev.id })
-            onClose()
-          }}
-        >
-          <Trash2 size={14} /> {t('Delete')}
-        </button>
+        {ev.seriesId ? (
+          <Menu
+            label={t('Delete')}
+            items={[
+              { label: t('Delete this one'), onSelect: () => (dispatch({ type: 'event/remove', id: ev.id }), onClose()), danger: true },
+              { label: t('Delete this and later ones'), onSelect: () => (dispatch({ type: 'event/removeSeries', seriesId: ev.seriesId!, from: ev.start }), onClose()), danger: true },
+              { label: t('Delete the whole series'), onSelect: () => (dispatch({ type: 'event/removeSeries', seriesId: ev.seriesId! }), onClose()), danger: true }
+            ]}
+          >
+            <Trash2 size={15} />
+          </Menu>
+        ) : (
+          <button
+            type="button"
+            className="btn ghost danger"
+            onClick={() => {
+              dispatch({ type: 'event/remove', id: ev.id })
+              onClose()
+            }}
+          >
+            <Trash2 size={14} /> {t('Delete')}
+          </button>
+        )}
       </footer>
     </>
   )
@@ -286,7 +339,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         {occ.description && <p className="panel-desc">{occ.description}</p>}
         <div className="panel-grid">
           <span>{t('Subject')}</span>
-          <SubjectSelect value={subjectValue} auto={auto} onChange={(v) => set({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
+          <SubjectSelect open={occ.subjectId} value={subjectValue} auto={auto} onChange={(v) => set({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={overlay?.category ?? 'auto'} onChange={(v) => set({ category: v === 'auto' ? undefined : (v as Category) })} />
         </div>

@@ -58,7 +58,7 @@ export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFee
   const now = Date.now()
   const monday = addDays(startOfWeek(dayKey(now, tz), 1), 7)
   const sunday = addDays(monday, 6)
-  dispatch({ type: 'ui/update', patch: { view: 'week', date: monday, dockTab: 'widgets', dockOpen: true } })
+  dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: monday, dockTab: 'widgets', dockOpen: true, sidebarOpen: true, viewId: null } })
   await wait(800)
 
   // Geometry of the time grid, read from the page.
@@ -132,7 +132,7 @@ export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFee
   const ghostAfter = getDoc().proposals.find((p) => p.id === proposalId)!.changes.find((c) => c.id === changeId)!
   check('a proposed block can be dragged before accepting', ghostBefore.op === 'create_event' && ghostAfter.op === 'create_event' && ghostAfter.start === ghostBefore.start + 30 * MIN && getDoc().events.length === before)
 
-  const accept = (await rectOf('.proposal .btn.primary'))!
+  const accept = (await rectOf('.proposal .btn.spark'))!
   await click(accept.left + accept.width / 2, accept.top + accept.height / 2)
   const accepted = getDoc().proposals.find((p) => p.id === proposalId)!
   check('accepting applies every change', getDoc().events.length === before + sessions && accepted.status === 'accepted', `${getDoc().events.length - before} events added`)

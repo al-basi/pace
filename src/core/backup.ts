@@ -3,8 +3,8 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Chroniq document at all.
 
-import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Overlay, Proposal, Subject, WidgetInstance } from './types'
-import { DEFAULT_RULES, DEFAULT_SETTINGS, WIDGET_CATALOG, defaultDoc } from './defaults'
+import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
+import { DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_SIZES, defaultDoc } from './defaults'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
 import { isHexColor } from './util'
@@ -66,7 +66,8 @@ function event(v: unknown, calendarIds: Set<string>): LocalEvent | null {
     doneAt: optNum(v.doneAt),
     subjectId: optStr(v.subjectId),
     category: optCategory(v.category),
-    linkedLectureKeys: Array.isArray(v.linkedLectureKeys) && v.linkedLectureKeys.length ? strList(v.linkedLectureKeys) : undefined
+    linkedLectureKeys: Array.isArray(v.linkedLectureKeys) && v.linkedLectureKeys.length ? strList(v.linkedLectureKeys) : undefined,
+    seriesId: optStr(v.seriesId)
   })
 }
 
@@ -92,7 +93,8 @@ function subject(v: unknown): Subject | null {
       countUnlabeled: r.countUnlabeled === true
     },
     autoAttend: v.autoAttend === true || undefined,
-    archived: v.archived === true || undefined
+    archived: v.archived === true || undefined,
+    hide: Array.isArray(v.hide) && v.hide.length ? v.hide.filter((c): c is Category => CATEGORIES.includes(c as Category)) : undefined
   })
 }
 
@@ -139,7 +141,8 @@ function change(v: unknown): Change | null {
         ...base,
         op: 'update_event',
         eventId: str(v.eventId),
-        patch: compact({ title: optStr(p.title), start: optNum(p.start), end: optNum(p.end), notes: optStr(p.notes), location: optStr(p.location), subjectId: optStr(p.subjectId), calendarId: optStr(p.calendarId) })
+        patch: compact({ title: optStr(p.title), start: optNum(p.start), end: optNum(p.end), notes: optStr(p.notes), location: optStr(p.location), subjectId: optStr(p.subjectId), calendarId: optStr(p.calendarId) }),
+        ...(optStr(v.toCalendar) ? { toCalendar: str(v.toCalendar) } : {})
       }
     }
     case 'delete_event':
@@ -174,12 +177,39 @@ function chatMessage(v: unknown): ChatMessage | null {
     provider: optStr(v.provider),
     tools: Array.isArray(v.tools) ? strList(v.tools) : undefined,
     proposalId: optStr(v.proposalId),
+    images: Array.isArray(v.images) && v.images.length ? strList(v.images) : undefined,
     error: v.error === true || undefined
     // `pending` is deliberately dropped: nothing is still streaming after a restart.
   })
 }
 
 const WIDGET_TYPES = new Set<string>(WIDGET_CATALOG.map((w) => w.type))
+
+function widgetInstance(w: unknown): WidgetInstance | null {
+  if (!isObj(w) || !optStr(w.id) || !WIDGET_TYPES.has(str(w.type))) return null
+  const type = w.type as WidgetInstance['type']
+  const [dw, dh] = WIDGET_SIZES[type]
+  // Widgets saved before the dashboard existed all sat beside the calendar.
+  const legacy = w.w === undefined && w.h === undefined && w.side === undefined
+  return compact({
+    id: str(w.id),
+    type,
+    config: isObj(w.config) ? w.config : {},
+    w: Math.round(range(w.w, 2, GRID_COLUMNS, dw)),
+    h: Math.round(range(w.h, 1, 8, dh)),
+    side: w.side === true || legacy || undefined
+  })
+}
+
+function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {
+  if (!isObj(v) || !optStr(v.id)) return null
+  return {
+    id: str(v.id),
+    name: str(v.name, 'View') || 'View',
+    calendarIds: Array.isArray(v.calendarIds) ? strList(v.calendarIds).filter((id) => calendarIds.has(id)) : null,
+    categories: Array.isArray(v.categories) ? v.categories.filter((c): c is Category => CATEGORIES.includes(c as Category)) : null
+  }
+}
 
 export function sanitizeDoc(input: unknown, today: string): Doc {
   if (!isObj(input)) throw new Error('Not a Chroniq data file.')
@@ -203,7 +233,6 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       if (o) overlays[k] = o
     }
   }
-  void calendarIds
   const dayStartHour = Math.round(range(s.dayStartHour, 0, 23, DEFAULT_SETTINGS.dayStartHour))
   const dayEndHour = Math.round(range(s.dayEndHour, 1, 24, DEFAULT_SETTINGS.dayEndHour))
 
@@ -214,11 +243,13 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     subjects: list(input.subjects, subject),
     overlays,
     widgets: Array.isArray(input.widgets)
-      ? list(input.widgets, (w): WidgetInstance | null => (isObj(w) && optStr(w.id) && WIDGET_TYPES.has(str(w.type)) ? { id: str(w.id), type: w.type as WidgetInstance['type'], config: isObj(w.config) ? w.config : {} } : null))
+      ? list(input.widgets, widgetInstance)
       : base.widgets,
+    views: list(input.views, (v) => savedView(v, calendarIds)),
     settings: compact({
       theme: oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),
-      palette: str(s.palette, DEFAULT_SETTINGS.palette),
+      accent: isHexColor(s.accent) ? s.accent : DEFAULT_SETTINGS.accent,
+      spark: isHexColor(s.spark) ? s.spark : DEFAULT_SETTINGS.spark,
       weekStart: s.weekStart === 0 ? 0 : 1,
       dayStartHour: dayStartHour < dayEndHour ? dayStartHour : DEFAULT_SETTINGS.dayStartHour,
       dayEndHour: dayStartHour < dayEndHour ? dayEndHour : DEFAULT_SETTINGS.dayEndHour,
@@ -231,6 +262,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       dimPast: s.dimPast !== false,
       termStart: isDayKey(s.termStart) ? s.termStart : undefined,
       chatProvider: str(s.chatProvider, DEFAULT_SETTINGS.chatProvider),
+      chatModels: isObj(s.chatModels) ? Object.fromEntries(Object.entries(s.chatModels).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].length < 80)) : {},
       focusMinutes: range(s.focusMinutes, 1, 180, DEFAULT_SETTINGS.focusMinutes),
       breakMinutes: range(s.breakMinutes, 1, 60, DEFAULT_SETTINGS.breakMinutes)
     }),
@@ -249,6 +281,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     chat: list(input.chat, chatMessage),
     focusLog: list(input.focusLog, (f): FocusEntry | null => (isObj(f) && optNum(f.at) !== undefined && optNum(f.minutes) !== undefined ? compact({ at: num(f.at, 0), minutes: num(f.minutes, 0), subjectId: optStr(f.subjectId) }) : null)),
     ui: {
+      screen: ui.screen === 'dashboard' ? 'dashboard' : 'calendar',
+      viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
       view: oneOf(ui.view, ['month', 'week', 'day', 'agenda'] as const, 'week'),
       date: isDayKey(ui.date) ? ui.date : today,
       dockTab: oneOf(ui.dockTab, ['widgets', 'calendars'] as const, 'widgets'),

@@ -14,7 +14,8 @@ export const DEFAULT_RULES: PlanningRules = {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  palette: 'lilac',
+  accent: '#0297DE',
+  spark: '#FC734D',
   weekStart: 1,
   dayStartHour: 7,
   dayEndHour: 22,
@@ -26,14 +27,46 @@ export const DEFAULT_SETTINGS: Settings = {
   showWeekends: true,
   dimPast: true,
   chatProvider: 'claude',
+  chatModels: {},
   focusMinutes: 25,
   breakMinutes: 5
 }
 
-export const widget = (type: WidgetType, config: Record<string, unknown> = {}): WidgetInstance => ({ id: newId(), type, config })
+/** Dashboard grid: 12 columns, rows of a fixed height. Sizes are [columns, rows]. */
+export const GRID_COLUMNS = 12
+export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
+  agenda: [4, 3],
+  nextLecture: [4, 2],
+  countdown: [4, 2],
+  examStatus: [4, 3],
+  lectureProgress: [4, 3],
+  backlog: [4, 3],
+  progress: [4, 2],
+  deadlines: [4, 3],
+  studyLoad: [4, 2],
+  weekLoad: [4, 3],
+  heatmap: [4, 3],
+  streak: [4, 2],
+  focus: [4, 2],
+  note: [4, 2],
+  calDay: [4, 5],
+  calWeek: [8, 4],
+  calMonth: [4, 4]
+}
+/** Widgets that also sit beside the calendar unless the user decides otherwise. */
+const SIDE_BY_DEFAULT: WidgetType[] = ['agenda', 'backlog', 'examStatus']
+
+export const widget = (type: WidgetType, config: Record<string, unknown> = {}): WidgetInstance => ({
+  id: newId(),
+  type,
+  config,
+  w: WIDGET_SIZES[type][0],
+  h: WIDGET_SIZES[type][1],
+  ...(SIDE_BY_DEFAULT.includes(type) ? { side: true } : {})
+})
 
 export function defaultWidgets(): WidgetInstance[] {
-  return [widget('agenda'), widget('examStatus'), widget('lectureProgress'), widget('backlog'), widget('deadlines'), widget('studyLoad'), widget('streak'), widget('focus')]
+  return (['calWeek', 'agenda', 'examStatus', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'streak', 'focus'] as WidgetType[]).map((t) => widget(t))
 }
 
 export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone): Doc {
@@ -48,13 +81,14 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     subjects: [],
     overlays: {},
     widgets: defaultWidgets(),
+    views: [],
     settings: { ...DEFAULT_SETTINGS, timezone },
     rules: { ...DEFAULT_RULES },
     instruction: null,
     proposals: [],
     chat: [],
     focusLog: [],
-    ui: { view: 'week', date: today, dockTab: 'widgets', dockOpen: true, sidebarOpen: true }
+    ui: { screen: 'calendar', view: 'week', viewId: null, date: today, dockTab: 'widgets', dockOpen: true, sidebarOpen: true }
   }
 }
 
@@ -79,7 +113,7 @@ export const TEMPLATES: Template[] = [
       { name: 'Deadlines', color: '#E5484D' },
       { name: 'Events', color: '#16A37B' }
     ],
-    widgets: ['agenda', 'nextLecture', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'weekLoad', 'streak'],
+    widgets: ['calWeek', 'agenda', 'nextLecture', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'weekLoad', 'streak'],
     rules: { maxStudyHoursPerDay: 4, daysOff: [0] }
   },
   {
@@ -90,7 +124,7 @@ export const TEMPLATES: Template[] = [
       { name: 'Exam prep', color: '#F97316' },
       { name: 'Study plan', color: '#8B5CF6' }
     ],
-    widgets: ['examStatus', 'countdown', 'backlog', 'lectureProgress', 'focus', 'heatmap', 'streak', 'agenda'],
+    widgets: ['examStatus', 'countdown', 'backlog', 'calDay', 'lectureProgress', 'focus', 'heatmap', 'streak', 'agenda'],
     rules: { maxStudyHoursPerDay: 7, daysOff: [], latestEnd: '21:00' }
   },
   {
@@ -98,7 +132,7 @@ export const TEMPLATES: Template[] = [
     name: 'Just a calendar',
     description: 'A quiet setup with today, deadlines and a notepad.',
     calendars: [{ name: 'Personal', color: '#3D6BFF' }],
-    widgets: ['agenda', 'deadlines', 'note']
+    widgets: ['calMonth', 'agenda', 'deadlines', 'note']
   }
 ]
 
@@ -128,5 +162,8 @@ export const WIDGET_CATALOG: { type: WidgetType; name: string; description: stri
   { type: 'heatmap', name: 'Study heatmap', description: 'Study time per day over the last weeks.' },
   { type: 'streak', name: 'Streak', description: 'Days in a row you reviewed or studied something.' },
   { type: 'focus', name: 'Focus timer', description: 'A pomodoro timer. Finished rounds count as study time.' },
-  { type: 'note', name: 'Notepad', description: 'A sticky note for whatever you need to remember.' }
+  { type: 'note', name: 'Notepad', description: 'A sticky note for whatever you need to remember.' },
+  { type: 'calDay', name: 'Day calendar', description: 'Today as a compact timeline.' },
+  { type: 'calWeek', name: 'Week calendar', description: 'The whole week, compact.' },
+  { type: 'calMonth', name: 'Month calendar', description: 'A small month with a dot on busy days.' }
 ]

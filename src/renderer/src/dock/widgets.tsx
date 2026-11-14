@@ -8,12 +8,13 @@ import { WIDGET_CATALOG } from '../../../core/defaults'
 import { freeSlots } from '../../../core/freetime'
 import { planStudySessions } from '../../../core/planner'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
-import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
+import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
 import type { Occurrence, WidgetInstance } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
 import { plural, t } from '../i18n'
-import { useStore } from '../store'
+import { MiniMonth } from '../MiniMonth'
+import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, CommitTextarea, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
 
@@ -80,7 +81,7 @@ function Agenda() {
           </li>
         ))}
       </ul>
-      <p className="w-foot">{left.length ? t('{n} left today', { n: left.length }) : t('Nothing more is coming up today.')}</p>
+      {left.length > 0 && <p className="w-foot">{t('{n} left today', { n: left.length })}</p>}
     </>
   )
 }
@@ -184,7 +185,7 @@ function ExamStatus() {
     <ul className="w-exams">
       {rows.map(({ s, pace }) => (
         <li key={s.id} style={colorVar(s.color)}>
-          <button type="button" onClick={() => ui.openSettings('subjects', s.id)}>
+          <button type="button" onClick={() => ui.openSubject(s.id)}>
             <span className="w-exam-days">
               <strong>{Math.max(0, pace.daysLeft)}</strong>
               {pace.daysLeft === 1 ? t('day') : t('days')}
@@ -222,7 +223,7 @@ function LectureProgress() {
           const total = Math.max(st.total, 1)
           return (
             <li key={s.id} style={colorVar(s.color)}>
-              <button type="button" onClick={() => ui.openSettings('subjects', s.id)}>
+              <button type="button" onClick={() => ui.openSubject(s.id)}>
                 <span className="w-progress-head">
                   <strong>{s.code}</strong>
                   <span>
@@ -422,7 +423,6 @@ function StudyLoad() {
         <span className="meter-held" style={{ width: `${(data.planned / scale) * 100}%` }} />
         <span className="meter-done" style={{ width: `${(data.done / scale) * 100}%` }} />
       </div>
-      <p className="w-foot">{data.free < 1 && data.planned === 0 ? t('The rest of the week is full under your planning rules.') : t('Free time counts the hours your planning rules allow, minus appointments.')}</p>
     </div>
   )
 }
@@ -482,7 +482,7 @@ function Heatmap() {
           <span key={c.day} className={cx('heat', `l${level(c.m)}`, c.future && 'future', c.day === today && 'today')} title={`${fmtDayShort(c.day)}: ${c.m ? fmtDuration(c.m) : t('no study logged')}`} />
         ))}
       </div>
-      <p className="w-foot">{t('{d} of study in {n} weeks. Finished study sessions and focus rounds count.', { d: fmtDuration(total), n: WEEKS })}</p>
+      <p className="w-foot">{t('{d} in {n} weeks', { d: fmtDuration(total), n: WEEKS })}</p>
     </>
   )
 }
@@ -502,7 +502,7 @@ function Streak() {
       </div>
       <div className="w-streak-text">
         <strong>{s.current === 1 ? t('day in a row') : t('days in a row')}</strong>
-        <span>{s.todayDone ? t('Today is counted. Best so far: {n}.', { n: s.best }) : s.current > 0 ? t('Review or study something today to keep it going.') : t('Tick off a lecture or a study session to start a streak.')}</span>
+        <span>{s.todayDone ? t('Best so far: {n}', { n: s.best }) : s.current > 0 ? t('Do something today to keep it going') : t('Tick something off to start')}</span>
         <div className="w-streak-dots">
           {last.map((d) => (
             <span key={d} className={cx(days.has(d) && 'on', d === today && 'today')} title={fmtDayShort(d)}>
@@ -590,7 +590,79 @@ function Note({ w }: Props) {
   return <CommitTextarea className="w-note" value={str(w.config, 'text')} placeholder={t('Write anything. It saves when you click away.')} rows={4} onCommit={(v) => setConfig({ text: v })} aria-label={t('Note')} />
 }
 
+// ---- Calendar widgets -------------------------------------------------------------------------------------------------
+
+/** Events of one day laid out on a compact timeline. Positions are percentages, so it fits any widget size. */
+function Timeline({ day, list, labels }: { day: string; list: ViewOcc[]; labels?: boolean }) {
+  const { tz, now, today, doc } = useStore()
+  const ui = useUi()
+  const d0 = dayStart(day, tz)
+  const d1 = dayStart(addDays(day, 1), tz)
+  const timed = list.filter((o) => !o.allDay && !o.ghost && o.end > d0 && o.start < d1)
+  const from = Math.min(doc.settings.dayStartHour + 1, ...timed.map((o) => Math.floor(minutesOfDay(Math.max(o.start, d0), tz) / 60))) * 60
+  const to = Math.max(doc.settings.dayEndHour - 2, ...timed.map((o) => Math.ceil((o.end >= d1 ? 1440 : minutesOfDay(o.end, tz)) / 60))) * 60
+  const pct = (min: number) => ((Math.min(Math.max(min, from), to) - from) / (to - from)) * 100
+  const hours: number[] = []
+  for (let h = from / 60; h <= to / 60; h += labels ? 2 : 3) hours.push(h)
+  return (
+    <div className={cx('tl', labels && 'labels')}>
+      {hours.map((h) => (
+        <span key={h} className="tl-hour" style={{ top: `${pct(h * 60)}%` }}>
+          {labels && <i>{String(h).padStart(2, '0')}</i>}
+        </span>
+      ))}
+      {timed.map((o) => {
+        const top = pct(o.start <= d0 ? 0 : minutesOfDay(o.start, tz))
+        const bottom = pct(o.end >= d1 ? 1440 : minutesOfDay(o.end, tz))
+        return (
+          <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+            <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}` : o.title}</span>
+          </button>
+        )
+      })}
+      {day === today && <span className="tl-now" style={{ top: `${pct(minutesOfDay(now, tz))}%` }} />}
+    </div>
+  )
+}
+
+function CalDay() {
+  const { visible, today } = useStore()
+  return (
+    <div className="w-cal day">
+      <Timeline day={today} list={visible} labels />
+    </div>
+  )
+}
+
+function CalWeek() {
+  const { doc, visible, today } = useStore()
+  const ui = useUi()
+  const start = startOfWeek(today, doc.settings.weekStart)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
+  return (
+    <div className="w-cal week">
+      {days.map((day) => (
+        <div key={day} className={cx('w-cal-col', day === today && 'today', day < today && 'past')}>
+          <button type="button" className="w-cal-head" onClick={() => ui.openDay(day)}>
+            <i>{t(WEEKDAYS[weekdayOf(day)]).slice(0, 2)}</i>
+            <b>{parseDayKey(day).d}</b>
+          </button>
+          <Timeline day={day} list={visible} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CalMonth() {
+  const ui = useUi()
+  return <MiniMonth follow={false} onPick={(day) => ui.openDay(day)} />
+}
+
 export const WIDGETS: Record<string, { render(p: Props): ReactNode; configurable?: boolean }> = {
+  calDay: { render: () => <CalDay /> },
+  calWeek: { render: () => <CalWeek /> },
+  calMonth: { render: () => <CalMonth /> },
   agenda: { render: () => <Agenda /> },
   nextLecture: { render: () => <NextLecture /> },
   countdown: { render: (p) => <Countdown {...p} />, configurable: true },

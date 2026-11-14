@@ -39,6 +39,8 @@ export interface LocalEvent {
   category?: Category
   /** Occurrence keys of lectures this study session covers. */
   linkedLectureKeys?: string[]
+  /** Events created together by "Repeat" share this id. */
+  seriesId?: ID
 }
 
 /** Local additions to a read-only subscribed event, keyed by `uid::recurrenceId`. */
@@ -84,6 +86,8 @@ export interface Subject {
   /** Lectures count as reviewed as soon as they have been held. */
   autoAttend?: boolean
   archived?: boolean
+  /** Types of this subject's events that are kept out of the calendar (e.g. exercises). */
+  hide?: Category[]
 }
 
 export interface PlanningRules {
@@ -99,12 +103,24 @@ export interface PlanningRules {
 }
 
 export type ViewKind = 'month' | 'week' | 'day' | 'agenda'
+
+/** A saved filter: which calendars and which types of events to show. */
+export interface SavedView {
+  id: ID
+  name: string
+  /** null = follow each calendar's own show/hide switch. */
+  calendarIds: ID[] | null
+  /** null = every type. */
+  categories: Category[] | null
+}
 export type ThemeMode = 'light' | 'dark' | 'system'
 
 export interface Settings {
   theme: ThemeMode
-  /** Named token set, see renderer/styles/themes.css */
-  palette: string
+  /** Main colour for actions and selection, #RRGGBB. */
+  accent: string
+  /** Second colour: today, "now" and everything the assistant proposes. */
+  spark: string
   weekStart: 0 | 1
   dayStartHour: number
   dayEndHour: number
@@ -118,12 +134,17 @@ export interface Settings {
   /** YYYY-MM-DD. Lectures before this date are ignored in progress. */
   termStart?: string
   chatProvider: string
+  /** Model per chat provider id. Empty = the CLI's own default. */
+  chatModels: Record<string, string>
   focusMinutes: number
   breakMinutes: number
 }
 
 export interface UiState {
+  screen: 'calendar' | 'dashboard'
   view: ViewKind
+  /** Active saved view, or null for "Everything". */
+  viewId: ID | null
   date: string // YYYY-MM-DD
   /** Which tab the left panel shows. */
   dockTab: 'widgets' | 'calendars'
@@ -146,11 +167,19 @@ export type WidgetType =
   | 'note'
   | 'weekLoad'
   | 'backlog'
+  | 'calDay'
+  | 'calWeek'
+  | 'calMonth'
 
 export interface WidgetInstance {
   id: ID
   type: WidgetType
   config: Record<string, unknown>
+  /** Size on the dashboard, in grid columns (of 12) and rows. */
+  w?: number
+  h?: number
+  /** Also shown in the panel beside the calendar. */
+  side?: boolean
 }
 
 export type ChangeStatus = 'pending' | 'accepted' | 'rejected'
@@ -176,6 +205,8 @@ export interface UpdateEventChange extends ChangeBase {
   op: 'update_event'
   eventId: ID
   patch: Partial<Pick<LocalEvent, 'title' | 'start' | 'end' | 'notes' | 'location' | 'subjectId' | 'calendarId'>>
+  /** Move to this calendar by name; it is created on accept if it does not exist yet. */
+  toCalendar?: string
 }
 export interface DeleteEventChange extends ChangeBase {
   op: 'delete_event'
@@ -209,6 +240,8 @@ export interface ChatMessage {
   /** Names of calendar tools the assistant used while answering. */
   tools?: string[]
   proposalId?: ID
+  /** File names of pictures sent with the message. */
+  images?: string[]
   pending?: boolean
   error?: boolean
 }
@@ -226,6 +259,7 @@ export interface Doc {
   subjects: Subject[]
   overlays: Record<string, Overlay>
   widgets: WidgetInstance[]
+  views: SavedView[]
   settings: Settings
   rules: PlanningRules
   /** Custom planning instruction; null = use the built-in default. */

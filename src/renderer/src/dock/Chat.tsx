@@ -1,12 +1,12 @@
 // The assistant tab: a chat that runs the user's own Claude Code or Codex.
 
-import { ArrowUp, FlaskConical, Square, Trash2, Wand2 } from 'lucide-react'
+import { ArrowUp, FlaskConical, Image as ImageIcon, Paperclip, Sparkles, Square, Trash2, Wand2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../app-context'
 import { t } from '../i18n'
 import { proposalDay } from '../ProposalBar'
-import { api, useStore, type ProviderStatus } from '../store'
-import { IconButton, cx } from '../ui'
+import { api, useStore, type ChatAttachment, type ProviderStatus } from '../store'
+import { CommitInput, IconButton, cx } from '../ui'
 import { usePlanner } from './widgets'
 
 export interface ChatDraft {
@@ -103,17 +103,37 @@ function Rich({ text }: { text: string }) {
   )
 }
 
+/** Reads pictures dropped or pasted into the chat as data URLs. */
+function readFiles(files: Iterable<File>): Promise<ChatAttachment[]> {
+  const images = [...files].filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type)).slice(0, 4)
+  return Promise.all(
+    images.map(
+      (f) =>
+        new Promise<ChatAttachment>((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve({ name: f.name || 'pasted.png', dataUrl: String(reader.result) })
+          reader.readAsDataURL(f)
+        })
+    )
+  )
+}
+
 export function Chat({ draft }: { draft: ChatDraft | null }) {
   const { doc, dispatch, pending, tz } = useStore()
   const ui = useUi()
   const plan = usePlanner()
   const [text, setText] = useState('')
+  const [images, setImages] = useState<ChatAttachment[]>([])
   const [providers, setProviders] = useState<ProviderStatus[] | null>(null)
+  const [customModel, setCustomModel] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const handled = useRef(0)
   const busy = doc.chat.some((m) => m.pending)
   const provider = providers?.find((p) => p.id === doc.settings.chatProvider)
+  const model = doc.settings.chatModels[doc.settings.chatProvider] ?? ''
+  const setModel = (m: string) => dispatch({ type: 'settings/update', patch: { chatModels: { ...doc.settings.chatModels, [doc.settings.chatProvider]: m } } })
+  const known = provider?.models.some((m) => m.id === model) ?? true
 
   useEffect(() => {
     void api.chatProviders().then((list) => {
@@ -128,10 +148,12 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
 
   const send = (value: string) => {
     const message = value.trim()
-    if (!message || busy) return
-    api.chatSend(message)
+    if ((!message && !images.length) || busy) return
+    api.chatSend(message, images)
     setText('')
+    setImages([])
   }
+  const attach = (list: ChatAttachment[]) => setImages((cur) => [...cur, ...list].slice(0, 4))
 
   useEffect(() => {
     if (!draft || draft.nonce === handled.current) return
@@ -151,37 +173,59 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
   const none = providers !== null && !providers.some((p) => p.installed)
 
   return (
-    <div className="chat">
+    <div
+      className="chat"
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return
+        e.preventDefault()
+        void readFiles(e.dataTransfer.files).then(attach)
+      }}
+    >
       <div className="chat-bar">
-        <select value={doc.settings.chatProvider} onChange={(e) => dispatch({ type: 'settings/update', patch: { chatProvider: e.target.value } })} aria-label={t('Assistant to use')}>
-          {(providers ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.experimental ? ` (${t('experimental')})` : ''}
-              {p.installed ? '' : ` (${t('not installed')})`}
-            </option>
-          ))}
-          {!providers && <option>{t('Looking for assistants…')}</option>}
-        </select>
+        <h2 className="dock-title" title={provider?.note ? t(provider.note) : undefined}>
+          <Sparkles size={16} /> {t('Assistant')}
+        </h2>
+        <span className="chat-bar-space" />
         {provider?.experimental && (
-          <span className="pill warn" title={provider.note}>
+          <span className="pill warn" title={t(provider.note)}>
             <FlaskConical size={11} /> {t('experimental')}
           </span>
         )}
-        <span className="chat-bar-space" />
         {doc.chat.length > 0 && (
           <IconButton label={t('Clear the conversation')} onClick={() => dispatch({ type: 'chat/clear' })}>
             <Trash2 size={14} />
           </IconButton>
         )}
       </div>
-      {provider && <p className="chat-note">{t(provider.note)}</p>}
+      <div className="chat-pickers">
+        <select value={doc.settings.chatProvider} onChange={(e) => dispatch({ type: 'settings/update', patch: { chatProvider: e.target.value } })} aria-label={t('Assistant to use')}>
+          {(providers ?? []).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.installed ? '' : ` (${t('not installed')})`}
+            </option>
+          ))}
+          {!providers && <option>{t('Looking…')}</option>}
+        </select>
+        {customModel || !known ? (
+          <CommitInput value={model} placeholder={t('Model name')} onCommit={(v) => (setModel(v.trim()), setCustomModel(false))} aria-label={t('Model name')} autoFocus={customModel} spellCheck={false} />
+        ) : (
+          <select value={model} onChange={(e) => (e.target.value === '__other' ? setCustomModel(true) : setModel(e.target.value))} aria-label={t('Model')} title={t('Model. Smaller models are cheaper and faster.')}>
+            {(provider?.models ?? [{ id: '', label: 'Default' }]).map((m) => (
+              <option key={m.id} value={m.id}>
+                {t(m.label)}
+              </option>
+            ))}
+            <option value="__other">{t('Other…')}</option>
+          </select>
+        )}
+      </div>
 
       <div className="chat-scroll" ref={scroller}>
         {doc.chat.length === 0 && (
           <div className="chat-empty">
-            <h3>{t('Plan with your own assistant')}</h3>
-            <p>{none ? t('Chroniq uses the AI subscription you already have. Install Claude Code or Codex and sign in, or connect Claude Desktop under Settings, Connect. Until then, the built-in planner works without any AI.') : t('It reads your calendar and rules, then proposes changes. Nothing is saved until you accept it.')}</p>
+            <p>{none ? t('Install Claude Code or Codex and sign in, or connect Claude Desktop under Settings. The built-in planner works without AI.') : t('It reads your calendar and proposes changes. You decide.')}</p>
             <div className="chat-suggest">
               {!none &&
                 SUGGESTIONS.map((s) => (
@@ -190,7 +234,7 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
                   </button>
                 ))}
               <button type="button" className="plain" onClick={() => plan()}>
-                <Wand2 size={13} /> {t('Plan the rest of this week without AI')}
+                <Wand2 size={13} /> {t('Plan this week without AI')}
               </button>
               <button type="button" className="plain" onClick={() => plan({ nextWeek: true })}>
                 <Wand2 size={13} /> {t('Plan next week without AI')}
@@ -203,6 +247,11 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
           return (
             <div key={m.id} className={cx('msg', m.role, m.error && 'error')}>
               {m.role === 'assistant' && m.tools && m.tools.length > 0 && <div className="msg-tools">{toolSummary(m.tools)}</div>}
+              {m.images && m.images.length > 0 && (
+                <div className="msg-images">
+                  <ImageIcon size={12} /> {m.images.join(', ')}
+                </div>
+              )}
               {m.text ? (
                 <div className="msg-text">
                   <Rich text={m.text} />
@@ -217,12 +266,17 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
                 )
               )}
               {proposal && (
-                <button type="button" className="msg-proposal" onClick={() => {
+                <button
+                  type="button"
+                  className="msg-proposal"
+                  onClick={() => {
                     const day = proposal.status === 'pending' ? proposalDay(proposal, doc, tz) : null
                     if (day) ui.goTo(day, 'week')
                     else ui.openSettings('assistant')
-                  }}>
-                  {proposal.status === 'pending' ? t('Proposal with {n} changes is waiting in the calendar', { n: proposal.changes.filter((c) => c.status === 'pending').length }) : t('Proposal {status}', { status: t(proposal.status) })}
+                  }}
+                >
+                  <Sparkles size={13} />
+                  {proposal.status === 'pending' ? t('{n} suggestions waiting in the calendar', { n: proposal.changes.filter((c) => c.status === 'pending' && c.op !== 'create_calendar').length }) : t('Proposal {status}', { status: t(proposal.status) })}
                 </button>
               )}
             </div>
@@ -230,7 +284,19 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
         })}
       </div>
 
-      {pending.length > 0 && <p className="chat-pending">{t('A proposal is waiting above the calendar. Accept it, adjust it, or ask here for a new version.')}</p>}
+      {pending.length > 0 && doc.chat.length > 0 && <p className="chat-pending">{t('Accept or adjust it in the calendar, or ask for a new version.')}</p>}
+      {images.length > 0 && (
+        <div className="chat-attachments">
+          {images.map((img, i) => (
+            <span key={i} className="chat-thumb" title={img.name}>
+              <img src={img.dataUrl} alt={img.name} />
+              <button type="button" aria-label={t('Remove {name}', { name: img.name })} onClick={() => setImages(images.filter((_, j) => j !== i))}>
+                <X size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <form
         className="chat-input"
         onSubmit={(e) => {
@@ -246,6 +312,11 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
           disabled={none}
           aria-label={t('Message to the assistant')}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return
+            e.preventDefault()
+            void readFiles(e.clipboardData.files).then(attach)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
@@ -253,12 +324,15 @@ export function Chat({ draft }: { draft: ChatDraft | null }) {
             }
           }}
         />
+        <button type="button" className="chat-attach" disabled={none || images.length >= 4} aria-label={t('Attach a picture')} title={t('Attach a picture (or paste or drop one)')} onClick={() => void api.pickImages().then(attach)}>
+          <Paperclip size={15} />
+        </button>
         {busy ? (
           <button type="button" className="chat-send stop" onClick={() => api.chatCancel()} aria-label={t('Stop')} title={t('Stop')}>
             <Square size={14} />
           </button>
         ) : (
-          <button type="submit" className="chat-send" disabled={!text.trim() || none} aria-label={t('Send')} title={t('Send (Enter)')}>
+          <button type="submit" className="chat-send" disabled={(!text.trim() && !images.length) || none} aria-label={t('Send')} title={t('Send (Enter)')}>
             <ArrowUp size={16} />
           </button>
         )}

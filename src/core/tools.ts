@@ -82,7 +82,7 @@ export const TOOLS: ToolDef[] = [
             type: 'object',
             properties: {
               op: { type: 'string', enum: ['create_event', 'update_event', 'delete_event', 'create_calendar'] },
-              calendar: { type: 'string', description: `create_event: name or id of a local calendar. Defaults to "${STUDY_PLAN}". A calendar that does not exist is created. update_event: move to this local calendar.` },
+              calendar: { type: 'string', description: `create_event: name or id of a local calendar. Defaults to "${STUDY_PLAN}". update_event: move the event to this local calendar. In both cases a calendar that does not exist yet is created when the user accepts.` },
               title: { type: 'string' },
               start: when('Start'),
               end: when('End'),

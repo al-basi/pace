@@ -1,5 +1,4 @@
-import '@fontsource-variable/fraunces'
-import '@fontsource-variable/fraunces/wght-italic.css'
+import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/instrument-sans'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'

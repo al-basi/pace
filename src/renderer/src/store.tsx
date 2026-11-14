@@ -4,7 +4,7 @@ import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
-import type { Calendar, Change, Doc, Feeds, Occurrence, Proposal, Subject } from '../../core/types'
+import type { Calendar, Change, Doc, Feeds, Occurrence, Proposal, SavedView, Subject } from '../../core/types'
 
 export interface AppInfo {
   version: string
@@ -22,6 +22,12 @@ export interface ProviderStatus {
   version?: string
   experimental?: boolean
   note: string
+  models: { id: string; label: string }[]
+}
+
+export interface ChatAttachment {
+  name: string
+  dataUrl: string
 }
 
 interface Api {
@@ -40,7 +46,8 @@ interface Api {
   exportIcs(id: string): Promise<FileResult>
   loadDemo(): Promise<{ ok: boolean }>
   chatProviders(): Promise<ProviderStatus[]>
-  chatSend(text: string): void
+  chatSend(text: string, images?: ChatAttachment[]): void
+  pickImages(): Promise<ChatAttachment[]>
   chatCancel(): void
   defaultInstruction(): Promise<string>
   connectInfo(): Promise<{ claudeDesktopJson: string; claudeDesktopPath: string; claudeCode: string; codexToml: string }>
@@ -93,8 +100,13 @@ interface Store {
   today: string
   /** Everything, hidden calendars included. Use for progress and planning. */
   all: Occurrence[]
-  /** What the views show: visible calendars plus pending proposals. */
+  /** What the views show: the active view's calendars and types, plus pending proposals. */
   visible: ViewOcc[]
+  /** The saved view in use, or null for "Everything". */
+  activeView: SavedView | null
+  /** While true, proposals are hidden so the calendar shows how things are now. */
+  compare: boolean
+  setCompare(on: boolean): void
   /** Local events a pending proposal wants to move or delete. */
   affected: Map<string, 'move' | 'delete'>
   pending: Proposal[]
@@ -119,6 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [labels, setLabels] = useState<{ undo: string | null; redo: string | null }>({ undo: null, redo: null })
   const [now, setNow] = useState(Date.now())
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [compare, setCompare] = useState(false)
   const timers = useRef(new Map<number, number>())
 
   const toast = (text: string, opts: { undo?: boolean; error?: boolean } = {}) => {
@@ -177,14 +190,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const calendars = new Map<string, Calendar>()
     const stats = new Map<string, SubjectStats>()
     const affected = new Map<string, 'move' | 'delete'>()
-    if (!doc) return { subjects, calendars, stats, affected, visible: [] as ViewOcc[], pending: [] as Proposal[] }
+    if (!doc) return { subjects, calendars, stats, affected, visible: [] as ViewOcc[], pending: [] as Proposal[], activeView: null as SavedView | null }
     for (const s of doc.subjects) subjects.set(s.id, s)
     for (const c of doc.calendars) calendars.set(c.id, c)
     const term = termStartOf(doc)
     for (const s of doc.subjects) stats.set(s.id, subjectStats(s, all, now, term))
-    const visible: ViewOcc[] = all.filter((o) => calendars.get(o.calendarId)?.visible)
+    const activeView = doc.views.find((v) => v.id === doc.ui.viewId) ?? null
+    const viewCalendars = activeView?.calendarIds ? new Set(activeView.calendarIds) : null
+    const viewTypes = activeView?.categories ? new Set(activeView.categories) : null
+    const visible: ViewOcc[] = all.filter((o) => {
+      if (viewCalendars ? !viewCalendars.has(o.calendarId) : !calendars.get(o.calendarId)?.visible) return false
+      if (viewTypes && !viewTypes.has(o.category)) return false
+      // Types a subject keeps out of the calendar, e.g. exercise classes you never go to.
+      if (o.subjectId && subjects.get(o.subjectId)?.hide?.includes(o.category)) return false
+      return true
+    })
     const pending = doc.proposals.filter((p) => p.status === 'pending')
-    for (const p of pending) {
+    for (const p of compare ? [] : pending) {
       for (const ch of p.changes as Change[]) {
         if (ch.status !== 'pending') continue
         if (ch.op === 'delete_event') affected.set(ch.eventId, 'delete')
@@ -213,8 +235,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
       }
     }
-    return { subjects, calendars, stats, affected, visible, pending }
-  }, [doc, all, now])
+    return { subjects, calendars, stats, affected, visible, pending, activeView }
+  }, [doc, all, now, compare])
+
+  // Nothing left to compare once the proposals are gone.
+  useEffect(() => {
+    if (compare && !derived.pending.length) setCompare(false)
+  }, [compare, derived.pending.length])
 
   if (!doc || !info) return null
 
@@ -229,6 +256,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     today,
     all,
     ...derived,
+    compare,
+    setCompare,
     dispatch: api.dispatch,
     toasts,
     toast,

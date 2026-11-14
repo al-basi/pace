@@ -1,10 +1,10 @@
-import { GripVertical, Plus, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { LayoutGrid } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { WIDGET_CATALOG, widget } from '../../../core/defaults'
-import type { WidgetType } from '../../../core/types'
+import type { WidgetInstance, WidgetType } from '../../../core/types'
 import { t } from '../i18n'
 import { useStore } from '../store'
-import { Menu, Modal, cx } from '../ui'
+import { Menu, Modal, cx, type MenuItem } from '../ui'
 import { Chat, type ChatDraft } from './Chat'
 import { WIDGETS, widgetName } from './widgets'
 
@@ -12,96 +12,71 @@ import { WIDGETS, widgetName } from './widgets'
 export function Dock({ draft }: { draft: ChatDraft | null }) {
   return (
     <aside className="dock" aria-label={t('Assistant')}>
-      <div className="dock-card">
-        <h2 className="dock-title">
-          <Sparkles size={16} /> {t('Assistant')}
-        </h2>
+      <div className="card dock-card">
         <Chat draft={draft} />
       </div>
     </aside>
   )
 }
 
-export function WidgetList() {
-  const { doc, dispatch } = useStore()
-  const [configuring, setConfiguring] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [overId, setOverId] = useState<string | null>(null)
+/** One widget in its card. `tools` and `children` let the dashboard add its editing controls. */
+export function WidgetCard({ w, menu, tools, className, style, children, ...rest }: { w: WidgetInstance; menu?: MenuItem[]; tools?: ReactNode; className?: string; style?: React.CSSProperties; children?: ReactNode } & React.HTMLAttributes<HTMLElement>) {
+  const [configuring, setConfiguring] = useState(false)
+  const def = WIDGETS[w.type]
+  if (!def) return null
+  const items: MenuItem[] = [...(def.configurable ? [{ label: configuring ? t('Done') : t('Configure'), onSelect: () => setConfiguring(!configuring) }] : []), ...(menu ?? [])]
+  return (
+    <section className={cx('card widget', `widget-${w.type}`, className)} style={style} {...rest}>
+      <header>
+        <h3>{t(widgetName(w.type))}</h3>
+        {tools}
+        {items.length > 0 && <Menu label={t('Widget options')} items={items} />}
+      </header>
+      <div className="widget-body">{def.render({ w, configuring })}</div>
+      {children}
+    </section>
+  )
+}
 
+/** The few widgets that sit beside the calendar. The full set lives on the dashboard. */
+export function SideWidgets() {
+  const { doc, dispatch } = useStore()
+  const side = doc.widgets.filter((w) => w.side)
+  const toDashboard = () => dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
   return (
     <div className="dock-scroll">
-      {doc.widgets.map((w, i) => {
-        const def = WIDGETS[w.type]
-        if (!def) return null
-        return (
-          <section
-            key={w.id}
-            className={cx('widget', dragId === w.id && 'dragging', overId === w.id && dragId !== w.id && 'drop')}
-            onDragOver={(e) => {
-              if (!dragId) return
-              e.preventDefault()
-              setOverId(w.id)
-            }}
-            onDrop={() => {
-              if (dragId && dragId !== w.id) dispatch({ type: 'widget/move', id: dragId, to: i })
-              setDragId(null)
-              setOverId(null)
+      {side.map((w) => (
+        <WidgetCard key={w.id} w={w} menu={[{ label: t('Only show on the dashboard'), onSelect: () => dispatch({ type: 'widget/layout', id: w.id, patch: { side: false } }) }]} />
+      ))}
+      <button type="button" className="dock-add" onClick={toDashboard}>
+        <LayoutGrid size={15} /> {side.length ? t('All widgets') : t('Pick widgets on the dashboard')}
+      </button>
+    </div>
+  )
+}
+
+export function WidgetCatalog({ onClose, onAdded }: { onClose(): void; onAdded?(w: WidgetInstance): void }) {
+  const { doc, dispatch } = useStore()
+  return (
+    <Modal title={t('Add a widget')} onClose={onClose}>
+      <div className="catalog">
+        {WIDGET_CATALOG.map((c) => (
+          <button
+            key={c.type}
+            type="button"
+            onClick={() => {
+              const w = widget(c.type as WidgetType)
+              dispatch({ type: 'widget/add', widget: w })
+              onAdded?.(w)
+              onClose()
             }}
           >
-            <header
-              draggable
-              onDragStart={(e) => {
-                setDragId(w.id)
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/chroniq-widget', w.id)
-              }}
-              onDragEnd={() => {
-                setDragId(null)
-                setOverId(null)
-              }}
-            >
-              <GripVertical size={13} className="grip" aria-hidden="true" />
-              <h3>{t(widgetName(w.type))}</h3>
-              <Menu
-                label={t('Widget options')}
-                items={[
-                  ...(def.configurable ? [{ label: configuring === w.id ? t('Done configuring') : t('Configure'), onSelect: () => setConfiguring(configuring === w.id ? null : w.id) }] : []),
-                  { label: t('Move up'), onSelect: () => dispatch({ type: 'widget/move', id: w.id, to: i - 1 }), disabled: i === 0 },
-                  { label: t('Move down'), onSelect: () => dispatch({ type: 'widget/move', id: w.id, to: i + 1 }), disabled: i === doc.widgets.length - 1 },
-                  { label: t('Remove'), onSelect: () => dispatch({ type: 'widget/remove', id: w.id }), danger: true }
-                ]}
-              />
-            </header>
-            <div className="widget-body">{def.render({ w, configuring: configuring === w.id })}</div>
-          </section>
-        )
-      })}
-      <button type="button" className="dock-add" onClick={() => setAdding(true)}>
-        <Plus size={15} /> {t('Add a widget')}
-      </button>
-      {adding && (
-        <Modal title={t('Add a widget')} onClose={() => setAdding(false)}>
-          <div className="catalog">
-            {WIDGET_CATALOG.map((c) => (
-              <button
-                key={c.type}
-                type="button"
-                onClick={() => {
-                  const w = widget(c.type as WidgetType)
-                  dispatch({ type: 'widget/add', widget: w })
-                  if (WIDGETS[c.type]?.configurable) setConfiguring(w.id)
-                  setAdding(false)
-                }}
-              >
-                <strong>{t(c.name)}</strong>
-                <span>{t(c.description)}</span>
-                {doc.widgets.some((w) => w.type === c.type) && <em>{t('added')}</em>}
-              </button>
-            ))}
-          </div>
-        </Modal>
-      )}
-    </div>
+            <strong>{t(c.name)}</strong>
+            <span>{t(c.description)}</span>
+            {doc.widgets.some((w) => w.type === c.type) && <em>{t('added')}</em>}
+          </button>
+        ))}
+      </div>
+    </Modal>
   )
 }
