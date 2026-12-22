@@ -1,6 +1,7 @@
 // Shared data model. Everything here is plain JSON so it can be persisted,
 // sent over IPC and exported as a backup without conversion.
 
+import type { Glyph } from './class-icon'
 import type { ProblemAction } from './chatgpt'
 
 export type ID = string
@@ -75,12 +76,15 @@ export interface SubjectRule {
   countUnlabeled: boolean
 }
 
+export type ClassIcon = { kind: 'glyph'; name: Glyph } | { kind: 'emoji'; value: string } | { kind: 'picture'; dataUrl: string } | { kind: 'letters' }
+
 export interface Subject {
   id: ID
   code: string
   name: string
   color: string
-  emoji?: string
+  /** Missing = a symbol suggested by the name. */
+  icon?: ClassIcon
   examAt?: number
   totalLectures?: number
   deadlines: Deadline[]
@@ -161,7 +165,7 @@ export interface Settings {
   breakMinutes: number
 }
 
-export type Screen = 'dashboard' | 'calendar' | 'classes'
+export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas'
 
 export interface UiState {
   screen: Screen
@@ -171,6 +175,8 @@ export interface UiState {
   date: string // YYYY-MM-DD
   dockOpen: boolean
   sidebarOpen: boolean
+  /** The conversation in the chat. null = a new one, which starts with the next message. */
+  conversationId: ID | null
 }
 
 export type WidgetType =
@@ -267,6 +273,13 @@ export interface ChatMessage {
   action?: ProblemAction
 }
 
+export interface Conversation {
+  id: ID
+  title: string
+  startedAt: number
+  messages: ChatMessage[]
+}
+
 export interface FocusEntry {
   at: number
   minutes: number
@@ -286,7 +299,7 @@ export interface Doc {
   /** Custom planning instruction; null = use the built-in default. */
   instruction: string | null
   proposals: Proposal[]
-  chat: ChatMessage[]
+  conversations: Conversation[]
   focusLog: FocusEntry[]
   ui: UiState
 }

@@ -2,6 +2,7 @@
 // proposal is pending. In the views the suggestions light up and everything
 // else steps back; "Current" flips to the calendar as it is now, to compare.
 
+import { currentConversation } from '../../core/conversations'
 import { CalendarPlus, Check as CheckIcon, ChevronDown, MessageSquare, MoveRight, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
@@ -66,7 +67,7 @@ export function ProposalBar() {
         const resolve = (accept: string[], reject: string[]) => dispatch({ type: 'proposal/resolve', proposalId: p.id, accept, reject, at: Date.now() })
         const day = proposalDay(p, doc, tz)
         // The conversation already explains it and has the buttons.
-        const inChat = doc.ui.dockOpen && doc.chat.some((m) => m.proposalId === p.id)
+        const inChat = doc.ui.dockOpen && currentConversation(doc)?.messages.some((m) => m.proposalId === p.id)
         return (
           <section key={p.id} className="proposal" aria-label={t('Proposal')}>
             <header>

@@ -1,6 +1,7 @@
 // A subject's own page: exam, progress, and every lecture, exercise, lab and
 // deadline in one place. Opens over the calendar like a peek page.
 
+import { ClassMark } from './ClassMark'
 import { CalendarClock, EyeOff, MapPin, Settings2, Wand2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { examPace } from '../../core/stats'
@@ -75,7 +76,7 @@ export function SubjectPage({ id, onClose }: { id: string; onClose(): void }) {
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <article className="sp" role="dialog" aria-modal="true" aria-label={s.code} style={colorVar(s.color)}>
         <header className="sp-head">
-          <CommitInput className="sp-emoji" value={s.emoji ?? ''} placeholder={s.code.slice(0, 1)} onCommit={(v) => update({ emoji: [...v.trim()].slice(0, 2).join('') || undefined })} aria-label={t('Icon')} />
+          <ClassMark s={s} size={52} />
           <div className="sp-names">
             <CommitInput className="sp-code" value={s.code} onCommit={(v) => v.trim() && update({ code: v.trim(), ...(s.rule.match.length === 1 && s.rule.match[0] === s.code ? { rule: { ...s.rule, match: [v.trim()] } } : {}) })} aria-label={t('Code')} />
             <CommitInput className="sp-name" value={s.name} placeholder={t('Full name')} onCommit={(v) => update({ name: v.trim() })} aria-label={t('Full name')} />

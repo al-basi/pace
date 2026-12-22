@@ -1,7 +1,8 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
-import type { Calendar, ChatMessage, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Conversation, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
+import { addMessage } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { resolveProposal } from './proposals'
 
@@ -39,9 +40,14 @@ export type Action =
   | { type: 'proposal/editChange'; proposalId: string; changeId: string; start: number; end: number }
   | { type: 'proposal/resolve'; proposalId: string; accept: string[]; reject: string[]; at: number }
   | { type: 'proposal/clearHistory' }
-  | { type: 'chat/add'; message: ChatMessage }
+  /** Starts the conversation if the id is new, and shows it. */
+  | { type: 'chat/add'; conversationId: string; message: ChatMessage }
   | { type: 'chat/patch'; id: string; patch: Partial<ChatMessage> }
-  | { type: 'chat/clear' }
+  /** null = a clean page. */
+  | { type: 'chat/open'; conversationId: string | null }
+  | { type: 'chat/rename'; conversationId: string; title: string }
+  | { type: 'chat/remove'; conversationId: string }
+  | { type: 'chat/restore'; conversation: Conversation }
   | { type: 'focus/log'; entry: FocusEntry }
   | { type: 'template/apply'; id: string }
 
@@ -59,10 +65,14 @@ export function undoLabel(a: Action): string | null {
     case 'view/remove': return 'View deleted'
     case 'done/set': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'overlay/set': return 'Event changed'
-    case 'subject/add': return 'Subject added'
-    case 'subject/update': return 'Subject changed'
-    case 'subject/remove': return 'Subject deleted'
-    case 'subject/move': return 'Subjects reordered'
+    case 'subject/add': return 'Class added'
+    case 'subject/update': return 'Class changed'
+    case 'subject/remove': return 'Class deleted'
+    case 'subject/move': return 'Classes reordered'
+    case 'widget/add': return 'Widget added'
+    case 'widget/move': return 'Widget moved'
+    case 'widget/layout': return 'Widget resized'
+    case 'chat/remove': return 'Conversation deleted'
     case 'widget/remove': return 'Widget removed'
     case 'widget/reset': return 'Layout reset'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
@@ -225,11 +235,24 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'proposal/clearHistory':
       return { ...doc, proposals: doc.proposals.filter((p) => p.status === 'pending') }
     case 'chat/add':
-      return { ...doc, chat: [...doc.chat, a.message].slice(-200) }
+      return addMessage(doc, a.conversationId, a.message)
     case 'chat/patch':
-      return { ...doc, chat: doc.chat.map((m) => (m.id === a.id ? { ...m, ...a.patch } : m)) }
-    case 'chat/clear':
-      return { ...doc, chat: [] }
+      return {
+        ...doc,
+        conversations: doc.conversations.map((c) => (c.messages.some((m) => m.id === a.id) ? { ...c, messages: c.messages.map((m) => (m.id === a.id ? { ...m, ...a.patch } : m)) } : c))
+      }
+    case 'chat/open':
+      return a.conversationId === doc.ui.conversationId ? doc : { ...doc, ui: { ...doc.ui, conversationId: a.conversationId } }
+    case 'chat/rename':
+      return { ...doc, conversations: doc.conversations.map((c) => (c.id === a.conversationId ? { ...c, title: a.title.trim() || c.title } : c)) }
+    case 'chat/remove':
+      return {
+        ...doc,
+        conversations: doc.conversations.filter((c) => c.id !== a.conversationId),
+        ui: doc.ui.conversationId === a.conversationId ? { ...doc.ui, conversationId: null } : doc.ui
+      }
+    case 'chat/restore':
+      return doc.conversations.some((c) => c.id === a.conversation.id) ? doc : { ...doc, conversations: [...doc.conversations, a.conversation] }
     case 'focus/log':
       return { ...doc, focusLog: [...doc.focusLog, a.entry].slice(-5000) }
     case 'template/apply':

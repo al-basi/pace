@@ -1,0 +1,149 @@
+/* ---- Classes ---- */
+.classes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: var(--gap);
+  overflow: auto;
+  scrollbar-width: none;
+  border-radius: var(--r);
+}
+
+.class {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  border-radius: var(--r);
+}
+
+.class-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.class-head h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.class-head span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.class-next {
+  color: var(--muted);
+  margin: 4px 0 16px;
+}
+
+.class-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.class-line .btn {
+  color: var(--ink);
+}
+
+.class h3 {
+  font-weight: 600;
+  margin: 22px 0 6px;
+}
+
+.class-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.class-list li > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.class-list span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.class-list span.soon {
+  color: var(--spark-text);
+}
+
+.class-none {
+  color: var(--muted);
+}
+
+.class-add {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin: 8px 0 0 -3px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.class-add:hover {
+  color: var(--ink);
+}
+
+.class footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 20px;
+  color: var(--muted);
+}
+
+.class footer b {
+  color: var(--ink);
+}
+
+.class footer button:hover {
+  color: var(--ink);
+}
+
+.classes-empty {
+  margin: auto;
+  max-width: 420px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  border-radius: var(--r);
+}
+
+.classes-empty h2 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.classes-empty p {
+  color: var(--muted);
+}
+
+.classes-empty div {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+

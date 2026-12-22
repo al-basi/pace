@@ -1,6 +1,7 @@
 // The assistant, beside whatever is on screen. It runs on the user's own ChatGPT
 // plan (or a CLI they have), and what it suggests waits for a decision.
 
+import { currentConversation, isAnswering } from '../../../core/conversations'
 import { ArrowUp, Image as ImageIcon, Paperclip, Square, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { selectModel } from '../../../core/chatgpt'
@@ -127,7 +128,9 @@ export function Chat({ draft, onClose }: { draft: ChatDraft | null; onClose(): v
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const handled = useRef(0)
-  const busy = doc.chat.some((m) => m.pending)
+  const conversation = currentConversation(doc)
+  const messages = conversation?.messages ?? []
+  const busy = isAnswering(doc)
   const cli = clis.find((p) => p.id === settings.chatProvider)
   const onPlan = settings.chatProvider === 'chatgpt'
   const session = chatGpt?.session
@@ -162,7 +165,7 @@ export function Chat({ draft, onClose }: { draft: ChatDraft | null; onClose(): v
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
-  }, [doc.chat, doc.proposals])
+  }, [messages, doc.proposals])
 
   return (
     <aside
@@ -177,8 +180,8 @@ export function Chat({ draft, onClose }: { draft: ChatDraft | null; onClose(): v
     >
       <header>
         <h2>{t('Assistant')}</h2>
-        {doc.chat.length > 0 && (
-          <IconButton label={t('Clear the conversation')} onClick={() => dispatch({ type: 'chat/clear' })}>
+        {conversation && (
+          <IconButton label={t('Delete this conversation')} onClick={() => dispatch({ type: 'chat/remove', conversationId: conversation.id })}>
             <Trash2 size={15} />
           </IconButton>
         )}
@@ -189,7 +192,7 @@ export function Chat({ draft, onClose }: { draft: ChatDraft | null; onClose(): v
 
       <div className="chat-scroll" ref={scroller}>
         {onPlan && session?.state === 'ready' && session.showWelcome && <Welcome />}
-        {doc.chat.map((m) => {
+        {messages.map((m) => {
           const proposal = m.proposalId ? doc.proposals.find((p) => p.id === m.proposalId) : undefined
           return (
             <div key={m.id} className={cx('msg', m.role, m.error && 'error')}>
@@ -238,7 +241,7 @@ export function Chat({ draft, onClose }: { draft: ChatDraft | null; onClose(): v
             </button>
           </div>
         ) : null}
-        {doc.chat.length === 0 && (
+        {messages.length === 0 && (
           <div className="chat-ideas">
             {ready && IDEAS.map((s) => (
               <button key={s} type="button" onClick={() => send(t(s))}>

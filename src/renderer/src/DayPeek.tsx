@@ -1,6 +1,7 @@
 // One day in a side panel: tick things off, open an event, add something
 // quickly. The rest of the screen steps back while it is open.
 
+import { ClassMark } from './ClassMark'
 import { ArrowUpRight, MapPin, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { parseQuickAdd } from '../../core/quickadd'
@@ -68,7 +69,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
                 {o.ghost ? <span className="ai-tag">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
                 <button type="button" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
                   <span className="peek-title">
-                    {subject?.emoji && <span className="ev-emoji">{subject.emoji}</span>}
+                    {subject && <ClassMark s={subject} plain />}
                     {o.title}
                   </span>
                   <span className="peek-meta">

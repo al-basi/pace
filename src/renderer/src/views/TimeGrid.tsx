@@ -1,5 +1,6 @@
 // Week and day view: a time grid with drag to create, move and resize.
 
+import { ClassMark } from '../ClassMark'
 import { Check as CheckIcon, MapPin, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MIN, addDays, atTime, dayKey, dayStart, fmtTime, isoWeek, minutesOfDay, parseDayKey, weekdayOf, WEEKDAYS } from '../../../core/time'
@@ -344,7 +345,7 @@ function EventBlock({ seg, offset, px, dragging, leaving, onDrag }: { seg: Segme
     >
       <div className="ev-main">
         <span className="ev-title">
-          {subject?.emoji && <span className="ev-emoji">{subject.emoji}</span>}
+          {subject && <ClassMark s={subject} plain />}
           {o.title}
         </span>
         {!compact && <span className="ev-time">{time}</span>}

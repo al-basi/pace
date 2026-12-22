@@ -1,6 +1,7 @@
 // Subjects: everything about a subject is edited here, including the rule that
 // decides which events are its lectures. The rule shows its effect live.
 
+import { ClassMark } from '../ClassMark'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultRule, matchesSubject } from '../../../core/subjects'
@@ -41,7 +42,7 @@ export function SubjectsTab({ initial }: { initial?: string }) {
         {doc.subjects.map((s, i) => (
           <div key={s.id} className={cx('split-item', s.id === selected && 'on', s.archived && 'archived')} style={colorVar(s.color)}>
             <button type="button" onClick={() => setSelected(s.id)}>
-              <span className="side-emoji">{s.emoji ?? s.code.slice(0, 1)}</span>
+              <ClassMark s={s} />
               <span>
                 <strong>{s.code}</strong>
                 <em>{s.archived ? t('archived') : s.name || t('No name yet')}</em>
@@ -104,8 +105,8 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
             onFocus={(e) => s.code === 'NEW101' && e.currentTarget.select()}
           />
         </Field>
-        <Field label={t('Icon')} hint={t('An emoji, optional')}>
-          <CommitInput value={s.emoji ?? ''} onCommit={(v) => update({ emoji: [...v.trim()].slice(0, 2).join('') || undefined })} className="emoji-input" placeholder="📐" />
+        <Field label={t('Icon')}>
+          <ClassMark s={s} />
         </Field>
       </div>
       <Field label={t('Full name')}>

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
 import { makeBackup, readBackup } from '../core/backup'
 import type { ChatGptCommand } from '../core/chatgpt'
+import { currentConversation } from '../core/conversations'
 import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
@@ -49,8 +50,8 @@ const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 type SliceKey = 'calendars' | 'events' | 'subjects' | 'overlays' | 'widgets' | 'proposals' | 'rules'
 interface UndoEntry {
   label: string
-  before: Partial<Doc>
-  after: Partial<Doc>
+  undo(d: Doc): Doc
+  redo(d: Doc): Doc
 }
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
@@ -84,7 +85,14 @@ function dispatch(action: Action, internal = false): void {
   if (label) {
     // Accepting a proposal also restores the proposal itself, so undo brings the suggestion back.
     const keys: SliceKey[] = action.type === 'proposal/resolve' ? [...BASE_SLICES, 'proposals'] : action.type === 'template/apply' ? [...BASE_SLICES, 'rules'] : BASE_SLICES
-    undoStack.push({ label, before: pick(before, keys), after: pick(next, keys) })
+    const [was, is] = [pick(before, keys), pick(next, keys)]
+    const removed = action.type === 'chat/remove' && before.conversations.find((c) => c.id === action.conversationId)
+    undoStack.push(
+      // Messages may have been added elsewhere since, so a deleted conversation is put back on its own.
+      removed
+        ? { label, undo: (d) => reduce(d, { type: 'chat/restore', conversation: removed }), redo: (d) => reduce(d, action) }
+        : { label, undo: (d) => ({ ...d, ...was }), redo: (d) => ({ ...d, ...is }) }
+    )
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
   }
@@ -96,7 +104,7 @@ function dispatch(action: Action, internal = false): void {
 function undo(): void {
   const entry = undoStack.pop()
   if (!entry) return
-  doc = { ...doc, ...entry.before }
+  doc = entry.undo(doc)
   redoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Undone: ${entry.label.toLowerCase()}` })
@@ -105,7 +113,7 @@ function undo(): void {
 function redo(): void {
   const entry = redoStack.pop()
   if (!entry) return
-  doc = { ...doc, ...entry.after }
+  doc = entry.redo(doc)
   undoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Redone: ${entry.label.toLowerCase()}` })
@@ -174,7 +182,7 @@ let activeChat: ActiveChat | null = null
 function handleTool(tool: string, args: unknown, source: string): unknown {
   const fromChat = source.startsWith('chat:') && activeChat
   if (fromChat) {
-    const msg = doc.chat.find((m) => m.id === activeChat!.messageId)
+    const msg = doc.conversations.flatMap((c) => c.messages).find((m) => m.id === activeChat!.messageId)
     dispatch({ type: 'chat/patch', id: activeChat!.messageId, patch: { tools: [...(msg?.tools ?? []), tool] } })
   }
   return runTool(tool, args, {
@@ -232,7 +240,7 @@ function chatPrompt(text: string): string {
   const tz = doc.settings.timezone
   const now = Date.now()
   const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
-  const history = doc.chat
+  const history = (currentConversation(doc)?.messages ?? [])
     .filter((m) => !m.pending && !m.error && m.text.trim())
     .slice(-12)
     .map((m) => `${m.role === 'user' ? 'Student' : 'Assistant'}: ${m.text.trim()}`)
@@ -271,9 +279,10 @@ async function sendChat(text: string, incoming?: IncomingImage[]): Promise<void>
   if (activeChat || (!text.trim() && !images.length)) return
   const provider = PROVIDERS.find((p) => p.id === doc.settings.chatProvider) ?? chatGptProvider(chatGpt, chatGptApi)
   const prompt = chatPrompt(text.trim() || 'See the attached picture.')
-  dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', text: text.trim(), at: Date.now(), ...(images.length ? { images: images.map((i) => i.name) } : {}) } })
+  const conversationId = currentConversation(doc)?.id ?? newId()
+  dispatch({ type: 'chat/add', conversationId, message: { id: newId(), role: 'user', text: text.trim(), at: Date.now(), ...(images.length ? { images: images.map((i) => i.name) } : {}) } })
   const id = newId()
-  dispatch({ type: 'chat/add', message: { id, role: 'assistant', text: '', at: Date.now(), provider: provider.id, pending: true } })
+  dispatch({ type: 'chat/add', conversationId, message: { id, role: 'assistant', text: '', at: Date.now(), provider: provider.id, pending: true } })
 
   let streamed = ''
   let timer: NodeJS.Timeout | null = null
@@ -593,7 +602,7 @@ app.whenReady().then(async () => {
     win!.webContents.once('did-finish-load', async () => {
       if (process.env.CHRONIQ_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.CHRONIQ_TEST_PROVIDER } })
       await sendChat(process.env.CHRONIQ_TEST_CHAT!)
-      const last = doc.chat[doc.chat.length - 1]
+      const last = currentConversation(doc)?.messages.at(-1)
       const proposal = doc.proposals.find((p) => p.id === last?.proposalId)
       console.log('CHAT_RESULT ' + JSON.stringify({ provider: last?.provider, error: !!last?.error, tools: last?.tools, text: last?.text, proposedChanges: proposal?.changes.length ?? 0, localEvents: doc.events.length }))
       app.quit()

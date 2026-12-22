@@ -2,6 +2,7 @@
 // config object the user edits in place. To add a widget: add its type to
 // WidgetType, a catalog entry in core/defaults.ts, and a component here.
 
+import { ClassMark } from '../ClassMark'
 import { Flame, Pause, Play, Square, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { WIDGET_CATALOG } from '../../../core/defaults'
@@ -205,7 +206,7 @@ function ExamStatus() {
             </span>
             <span className="w-exam-main">
               <strong>
-                {s.emoji} {s.code}
+                <ClassMark s={s} plain /> {s.code}
               </strong>
               <span>
                 {pace.remaining === 0

@@ -1,0 +1,78 @@
+// The hands and eyes of the self-test: mouse, keyboard and what is on screen.
+
+import type { BrowserWindow } from 'electron'
+import { isAnswering } from '../../core/conversations'
+import type { Action } from '../../core/reducer'
+import type { Doc, Feeds } from '../../core/types'
+import type { fakeOpenAi } from '../chatgpt/fake'
+
+export interface Hooks {
+  dispatch(action: Action): void
+  getDoc(): Doc
+  getFeeds(): Feeds
+  /** The stand-in for OpenAI. Nothing here reaches the real one. */
+  openAi: ReturnType<typeof fakeOpenAi>
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export async function createDriver(win: BrowserWindow, hooks: Hooks) {
+  const { getDoc } = hooks
+  win.setContentSize(1480, 920)
+  await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
+  await wait(2000)
+  const js = <T>(code: string): Promise<T> => win.webContents.executeJavaScript(code)
+  const mouse = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', x: number, y: number) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 })
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+    mouse('mouseMove', x0, y0)
+    mouse('mouseDown', x0, y0)
+    for (let i = 1; i <= 6; i++) {
+      mouse('mouseMove', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6)
+      await wait(30)
+    }
+    mouse('mouseUp', x1, y1)
+    await wait(400)
+  }
+  const click = async (x: number, y: number) => {
+    mouse('mouseMove', x, y)
+    mouse('mouseDown', x, y)
+    mouse('mouseUp', x, y)
+    await wait(400)
+  }
+  const key = async (keyCode: string, modifiers: ('control' | 'shift')[] = []) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+    await wait(400)
+  }
+  const rectOf = (selector: string) => js<{ left: number; top: number; right: number; bottom: number; width: number; height: number } | null>(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } : null })()`)
+
+  let ok = true
+  const check = (name: string, pass: boolean, detail = '') => {
+    if (!pass) ok = false
+    console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`)
+  }
+  const has = (selector: string, text = '') => js<boolean>(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`)
+  const until = async (what: () => Promise<boolean>) => {
+    for (let i = 0; i < 40; i++) {
+      if (await what()) return true
+      await wait(100)
+    }
+    return false
+  }
+  const press = async (selector: string, text = '') => {
+    await js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))?.click()`)
+    await wait(300)
+  }
+  const send = async (text: string) => {
+    await js(`document.querySelector('.composer textarea').focus()`)
+    for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+    await wait(200)
+    await key('Enter')
+    await until(async () => !isAnswering(getDoc()))
+    await wait(300)
+  }
+
+  return { ...hooks, win, wait, js, mouse, drag, click, key, rectOf, has, until, press, send, check, passed: () => ok }
+}
+
+export type Driver = Awaited<ReturnType<typeof createDriver>>

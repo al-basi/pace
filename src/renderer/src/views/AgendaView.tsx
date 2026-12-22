@@ -1,3 +1,4 @@
+import { ClassMark } from '../ClassMark'
 import { MapPin } from 'lucide-react'
 import { useMemo } from 'react'
 import { addDays, dayKey, dayStart, diffDays, fmtDayLong, fmtTime } from '../../../core/time'
@@ -63,7 +64,7 @@ export function AgendaView() {
                     <span className="agenda-time">{o.allDay ? t('All day') : `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`}</span>
                     <span className="agenda-bar" />
                     <span className="agenda-title">
-                      {subject?.emoji && <span className="ev-emoji">{subject.emoji}</span>}
+                      {subject && <ClassMark s={subject} plain />}
                       {o.title}
                     </span>
                     {o.location && (

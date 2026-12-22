@@ -89,9 +89,9 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     rules: { ...DEFAULT_RULES },
     instruction: null,
     proposals: [],
-    chat: [],
+    conversations: [],
     focusLog: [],
-    ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false }
+    ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false, conversationId: null }
   }
 }
 

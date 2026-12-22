@@ -3,8 +3,10 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Chroniq document at all.
 
-import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
+import type { Calendar, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
+import { readClassIcon } from './class-icon'
+import { splitHistory, titleFrom } from './conversations'
 import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_SIZES, defaultDoc } from './defaults'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
@@ -82,7 +84,7 @@ function subject(v: unknown): Subject | null {
     code,
     name: str(v.name),
     color: isHexColor(v.color) ? v.color : '#3D6BFF',
-    emoji: optStr(v.emoji),
+    icon: readClassIcon(v.icon, v.emoji),
     examAt: optNum(v.examAt),
     totalLectures: optNum(v.totalLectures),
     deadlines: list(v.deadlines, (d): Deadline | null => (isObj(d) && optStr(d.id) && optNum(d.dueAt) !== undefined ? compact({ id: str(d.id), title: str(d.title, 'Deadline'), dueAt: num(d.dueAt, 0), done: d.done === true || undefined }) : null)),
@@ -185,6 +187,12 @@ function chatMessage(v: unknown): ChatMessage | null {
   })
 }
 
+function conversation(v: unknown): Conversation | null {
+  if (!isObj(v) || !optStr(v.id)) return null
+  const messages = list(v.messages, chatMessage)
+  return messages.length ? { id: str(v.id), title: str(v.title).trim() || titleFrom(messages[0]), startedAt: num(v.startedAt, messages[0].at), messages } : null
+}
+
 const WIDGET_TYPES = new Set<string>(WIDGET_CATALOG.map((w) => w.type))
 
 function widgetInstance(w: unknown): WidgetInstance | null {
@@ -253,6 +261,9 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
   }
   const dayStartHour = Math.round(range(s.dayStartHour, 0, 23, DEFAULT_SETTINGS.dayStartHour))
   const dayEndHour = Math.round(range(s.dayEndHour, 1, 24, DEFAULT_SETTINGS.dayEndHour))
+  const timezone = typeof s.timezone === 'string' && isValidTimeZone(s.timezone) ? s.timezone : DEFAULT_SETTINGS.timezone
+  // Earlier versions had one chat without end.
+  const conversations = Array.isArray(input.conversations) ? list(input.conversations, conversation) : splitHistory(list(input.chat, chatMessage), timezone)
 
   return {
     version: 1,
@@ -270,7 +281,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       dayStartHour: dayStartHour < dayEndHour ? dayStartHour : DEFAULT_SETTINGS.dayStartHour,
       dayEndHour: dayStartHour < dayEndHour ? dayEndHour : DEFAULT_SETTINGS.dayEndHour,
       defaultEventMinutes: range(s.defaultEventMinutes, 5, 720, DEFAULT_SETTINGS.defaultEventMinutes),
-      timezone: typeof s.timezone === 'string' && isValidTimeZone(s.timezone) ? s.timezone : DEFAULT_SETTINGS.timezone,
+      timezone,
       refreshMinutes: range(s.refreshMinutes, 5, 24 * 60, DEFAULT_SETTINGS.refreshMinutes),
       hour12: s.hour12 === true,
       showWeekNumbers: s.showWeekNumbers !== false,
@@ -296,15 +307,16 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     },
     instruction: typeof input.instruction === 'string' && input.instruction.trim() ? input.instruction : null,
     proposals: list(input.proposals, proposal),
-    chat: list(input.chat, chatMessage),
+    conversations,
     focusLog: list(input.focusLog, (f): FocusEntry | null => (isObj(f) && optNum(f.at) !== undefined && optNum(f.minutes) !== undefined ? compact({ at: num(f.at, 0), minutes: num(f.minutes, 0), subjectId: optStr(f.subjectId) }) : null)),
     ui: {
-      screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes'] as const, 'dashboard'),
+      screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes', 'canvas'] as const, 'dashboard'),
       viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
       view: oneOf(ui.view, ['month', 'week', 'day', 'agenda'] as const, 'week'),
       date: isDayKey(ui.date) ? ui.date : today,
       dockOpen: ui.dockOpen === true && !preSummit,
-      sidebarOpen: ui.sidebarOpen === true && !preSummit
+      sidebarOpen: ui.sidebarOpen === true && !preSummit,
+      conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null
     }
   }
 }

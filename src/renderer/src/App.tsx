@@ -1,3 +1,4 @@
+import { Canvas } from './canvas/Canvas'
 import { CalendarPlus, FlaskConical, Rss } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
@@ -20,7 +21,7 @@ import { Settings } from './settings/Settings'
 import { Sidebar } from './Sidebar'
 import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
-import { Modal, Toasts, cx } from './ui'
+import { Modal, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
 import defaultPicture from './assets/default-picture.jpg'
 import { AgendaView } from './views/AgendaView'
@@ -43,7 +44,7 @@ const SHORTCUTS: [string, string][] = [
   ['T', 'Go to today'],
   ['← →', 'Previous and next'],
   ['D W M A', 'Day, week, month, list'],
-  ['1 2 3', 'Home, calendar, classes'],
+  ['1 2 3 4', 'Home, calendar, classes, Canvas'],
   ['C', 'Open the assistant'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
@@ -53,14 +54,6 @@ const SHORTCUTS: [string, string][] = [
   ['Esc', 'Close what is open'],
   ['?', 'Show this list']
 ]
-
-/** Black or white, whichever reads better on the colour. */
-function inkOn(hex: string): string {
-  const n = parseInt(hex.slice(1), 16)
-  const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
-  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-  return lum > 0.3 ? '#15161B' : '#FFFFFF'
-}
 
 export function App() {
   const store = useStore()
@@ -195,6 +188,8 @@ export function App() {
           return dispatch({ type: 'ui/update', patch: { screen: 'calendar' } })
         case '3':
           return dispatch({ type: 'ui/update', patch: { screen: 'classes' } })
+        case '4':
+          return dispatch({ type: 'ui/update', patch: { screen: 'canvas' } })
         case 't':
         case 'T':
           return ui.goTo(today)
@@ -249,6 +244,7 @@ export function App() {
           <main className={cx('screen', `screen-${screen}`)} key={screen}>
             {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
             {screen === 'classes' && <Classes />}
+            {screen === 'canvas' && <Canvas />}
             {screen === 'calendar' && (
               <>
                 {doc.ui.sidebarOpen && <Sidebar />}

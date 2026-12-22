@@ -87,7 +87,6 @@ function SubjectSelect({ value, onChange, auto, open }: { value: string; onChang
         .filter((s) => !s.archived)
         .map((s) => (
           <option key={s.id} value={s.id}>
-            {s.emoji ? `${s.emoji} ` : ''}
             {s.code} {s.name}
           </option>
         ))}

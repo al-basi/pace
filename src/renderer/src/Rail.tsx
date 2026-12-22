@@ -1,6 +1,6 @@
 // The narrow strip on the left: where you are, and the few things that apply everywhere.
 
-import { CalendarDays, GraduationCap, House, Redo2, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
+import { CalendarDays, GraduationCap, House, Redo2, School, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
 import type { Screen } from '../../core/types'
 import { useUi } from './app-context'
 import { t } from './i18n'
@@ -10,7 +10,8 @@ import { cx } from './ui'
 const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House }[] = [
   { id: 'dashboard', label: 'Home', key: '1', Icon: House },
   { id: 'calendar', label: 'Calendar', key: '2', Icon: CalendarDays },
-  { id: 'classes', label: 'Classes', key: '3', Icon: GraduationCap }
+  { id: 'classes', label: 'Classes', key: '3', Icon: GraduationCap },
+  { id: 'canvas', label: 'Canvas', key: '4', Icon: School }
 ]
 
 export function Rail({ lookOpen, onLook }: { lookOpen: boolean; onLook(): void }) {

@@ -1,3 +1,4 @@
+import { ClassMark } from './ClassMark'
 import { AlertCircle, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
 import { useState } from 'react'
 import { useUi } from './app-context'
@@ -113,7 +114,7 @@ export function Sidebar() {
               return (
                 <li key={s.id} className="side-subject" style={colorVar(s.color)}>
                   <button type="button" onClick={() => ui.openSubject(s.id)} title={t('{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.held ?? 0 })}>
-                    <span className="side-emoji">{s.emoji ?? s.code.slice(0, 1)}</span>
+                    <ClassMark s={s} />
                     <span className="side-subject-text">
                       <span className="side-name">{s.code}</span>
                       <span className="side-sub">{s.name}</span>

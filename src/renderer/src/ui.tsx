@@ -9,6 +9,14 @@ import { api, useStore } from './store'
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 export const colorVar = (color: string) => ({ '--c': color }) as CSSProperties
 
+/** Black or white, whichever reads better on the colour. */
+export function inkOn(hex: string): string {
+  const n = parseInt(hex.slice(1), 16)
+  const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+  return lum > 0.3 ? '#15161B' : '#FFFFFF'
+}
+
 /** Round check-off button. The tick draws itself when it becomes checked. */
 export function Check({ checked, onChange, label, small }: { checked: boolean; onChange(next: boolean): void; label?: string; small?: boolean }) {
   return (

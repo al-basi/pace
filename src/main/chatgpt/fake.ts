@@ -19,9 +19,12 @@ export type FakeSignIn = 'grant' | 'withoutPlan' | 'deny' | 'otherAccount' | 'ba
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'x-request-id': 'req_test' } })
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
 
+// Making keys is slow, and every stand-in can share them.
+const makeKeys = () => ({ ...generateKeyPairSync('rsa', { modulusLength: 2048 }), stranger: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey })
+let keys: ReturnType<typeof makeKeys> | undefined
+
 export function fakeOpenAi(now: () => number = Date.now) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const stranger = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+  const { publicKey, privateKey, stranger } = (keys ??= makeKeys())
   const fake = {
     signIn: 'grant' as FakeSignIn,
     refresh: 'ok' as 'ok' | 'dead' | 'offline',
