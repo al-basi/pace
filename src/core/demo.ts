@@ -2,12 +2,12 @@
 // screenshots) can see the app with content. The subscribed calendars are
 // written as real .ics text and go through the same parser as any other feed.
 
-import type { Calendar, Doc, Feeds, LocalEvent, Subject, Todo } from './types'
+import type { Calendar, Doc, Feeds, LocalEvent, Note, Subject, Todo } from './types'
 import { defaultDoc } from './defaults'
 import { expandFeed, overlayKey } from './feed'
 import { parseIcs } from './ical'
 import { categorize, defaultRule } from './subjects'
-import { DAY, MIN, addDays, atTime, dayKey, startOfWeek, weekdayOf } from './time'
+import { DAY, HOUR, addDays, atTime, dayKey, startOfWeek, weekdayOf } from './time'
 import { newId } from './util'
 
 const compact = (key: string) => key.replace(/-/g, '')
@@ -144,8 +144,23 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
     { id: newId(), calendarId: life.id, title: "Emma's birthday", start: 0, end: 0, allDay: true, date: addDays(monday, 5), endDate: addDays(monday, 6) }
   ]
   doc.focusLog = [-1, -2, -2, -4, -5, -7, -9, -10, -11, -13, -14, -16].map((d, i) => ({ at: at(d, '19:00'), minutes: 25 + (i % 3) * 25 }))
-  const todo = (title: string, daysAgo: number, doneAgo?: number): Todo => ({ id: newId(), title, createdAt: now - daysAgo * DAY, ...(doneAgo === undefined ? {} : { doneAt: now - doneAgo * MIN }) })
-  doc.todos = [todo('Book the study room for Thursday', 2), todo('Return library books', 4), todo('Buy a birthday present for Emma', 1), todo('Pay the semester fee', 6, 0)]
+  const todo = (title: string, daysAgo: number, more: Partial<Todo> = {}): Todo => ({ id: newId(), title, createdAt: now - daysAgo * DAY, ...more })
+  doc.todos = [
+    todo('Book the study room', 2, { dueOn: today }),
+    todo('Return library books', 4),
+    todo('Buy a birthday present for Emma', 1, { dueOn: addDays(today, 2) }),
+    todo('Ask the study assistant about task 3b', 1, { subjectId: m3.id }),
+    todo('Pay the semester fee', 6, { doneAt: now })
+  ]
+  const note = (text: string, hoursAgo: number, more: Partial<Note> = {}): Note => ({ id: newId(), text, createdAt: now - hoursAgo * HOUR, ...more })
+  doc.notes = [
+    note('Exam\nAll printed and handwritten aids are allowed. Bring the formula sheet.', 60, { subjectId: m3.id, pinned: true }),
+    note('Laplace turns a differential equation into algebra. Solve for Y(s), then go back with the table.', 26, { subjectId: m3.id }),
+    note('Dijkstra needs edges without negative weights. Otherwise use Bellman-Ford.', 50, { subjectId: algdat.id }),
+    note('Lab report\nUncertainty goes in every table\nGraphs need units\nHanne has the raw data', 8, { subjectId: fysikk.id }),
+    note('Cabin trip\nHanne drives. Bring a sleeping bag and coffee.', 30),
+    note('Good explanation of the Fourier transform: https://www.youtube.com/watch?v=spUNpyF58BY', 75, { subjectId: m3.id })
+  ]
   // A saved view: just the timetable's lectures and exams plus the study plan.
   doc.views = [{ id: newId(), name: 'Study view', calendarIds: [ntnu.id, plan.id], categories: ['lecture', 'study', 'exam'] }]
   doc.ui.date = today

@@ -13,6 +13,8 @@ import { Home } from './home/Home'
 import { focusTimer } from './home/focus-timer'
 import { t } from './i18n'
 import { LookPanel } from './LookPanel'
+import { Notes } from './notes/Notes'
+import { Search } from './notes/Search'
 import { ProposalBar, proposalDay, sourceName } from './ProposalBar'
 import { QuickAdd } from './QuickAdd'
 import { Rail } from './Rail'
@@ -31,6 +33,7 @@ import { TimeGrid } from './views/TimeGrid'
 type Overlay =
   | { kind: 'settings'; tab?: SettingsTab; subjectId?: string }
   | { kind: 'quick' }
+  | { kind: 'search' }
   | { kind: 'calendar' }
   | { kind: 'welcome' }
   | { kind: 'keys' }
@@ -44,7 +47,8 @@ const SHORTCUTS: [string, string][] = [
   ['T', 'Go to today'],
   ['← →', 'Previous and next'],
   ['D W M A', 'Day, week, month, list'],
-  ['1 2 3 4', 'Home, calendar, classes, Canvas'],
+  ['1 2 3 4 5', 'Home, calendar, classes, Canvas, notes'],
+  ['Ctrl+K', 'Search, or save a note'],
   ['Ctrl+I', 'Open or close the assistant'],
   ['Ctrl+Shift+N', 'New conversation'],
   ['Ctrl+B', 'Open or close the side bar'],
@@ -65,6 +69,10 @@ export function App() {
   const [panel, setPanel] = useState<{ key: string; anchor?: DOMRect } | null>(null)
   const [request, setRequest] = useState<ChatRequest | null>(null)
   const { view, date, screen } = doc.ui
+  const [noteFocus, setNoteFocus] = useState<string | null>(null)
+  useEffect(() => {
+    if (screen !== 'notes') setNoteFocus(null)
+  }, [screen])
 
   const [editing, setEditing] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
@@ -120,6 +128,11 @@ export function App() {
       openEvent: (key, anchor) => setPanel({ key, anchor }),
       openSettings: (tab, subjectId) => setOverlay({ kind: 'settings', tab, subjectId }),
       openQuickAdd: () => setOverlay({ kind: 'quick' }),
+      openSearch: () => setOverlay({ kind: 'search' }),
+      openNotes: (id) => {
+        setNoteFocus(id)
+        dispatch({ type: 'ui/update', patch: { screen: 'notes' } })
+      },
       openAddCalendar: () => setOverlay({ kind: 'calendar' }),
       openSubject: (id) => setOverlay({ kind: 'subject', id }),
       openDay: (day) => setOverlay({ kind: 'day', day }),
@@ -207,7 +220,9 @@ export function App() {
       if (mod && e.key === ',') return setOverlay({ kind: 'settings' })
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        return setOverlay({ kind: 'quick' })
+        if (overlay && !['subject', 'day', 'keys', 'search'].includes(overlay.kind)) return
+        makeRoom()
+        return setOverlay(overlay?.kind === 'search' ? null : { kind: 'search' })
       }
       if (mod && !e.altKey && !e.repeat) {
         const pressed = e.key.toLowerCase()
@@ -242,6 +257,10 @@ export function App() {
           return dispatch({ type: 'ui/update', patch: { screen: 'classes' } })
         case '4':
           return dispatch({ type: 'ui/update', patch: { screen: 'canvas' } })
+        case '5':
+          // The number must not land in the field the screen opens with.
+          e.preventDefault()
+          return dispatch({ type: 'ui/update', patch: { screen: 'notes' } })
         case 't':
         case 'T':
           return ui.goTo(today)
@@ -302,6 +321,7 @@ export function App() {
                 {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
                 {screen === 'classes' && <Classes />}
                 {screen === 'canvas' && <Canvas />}
+                {screen === 'notes' && <Notes focus={noteFocus} />}
                 {screen === 'calendar' && (
                   <div className={cx('cal glass', proposing && 'proposing')}>
                     <ProposalBar />
@@ -325,6 +345,7 @@ export function App() {
       {panel && <EventPanel key={panel.key} occKey={panel.key} anchor={panel.anchor} onClose={closePanel} />}
       {overlay?.kind === 'settings' && <Settings tab={overlay.tab} subjectId={overlay.subjectId} onClose={closeOverlay} />}
       {overlay?.kind === 'quick' && <QuickAdd onClose={closeOverlay} />}
+      {overlay?.kind === 'search' && <Search onClose={closeOverlay} />}
       {overlay?.kind === 'calendar' && <AddCalendar onClose={closeOverlay} />}
       {overlay?.kind === 'view' && <ViewEditor id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'keys' && (

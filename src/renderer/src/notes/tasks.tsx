@@ -1,0 +1,191 @@
+// One line of a to-do list. Clicking its text opens it for editing: words, class, day, and time set aside.
+
+import { CalendarPlus, FileUp, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { openTime } from '../../../core/freetime'
+import type { Task } from '../../../core/notes'
+import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtTime, weekdayOf } from '../../../core/time'
+import type { Subject, Todo } from '../../../core/types'
+import { defaultCalendarId, newEvent, useUi } from '../app-context'
+import { ClassMark } from '../ClassMark'
+import { DateField } from '../fields'
+import { t } from '../i18n'
+import { useStore } from '../store'
+import { Check, IconButton, colorVar, cx } from '../ui'
+
+const QUARTER = 15 * MIN
+
+export function dayText(day: string, today: string): string {
+  const days = diffDays(today, day)
+  if (days === 0) return t('Today')
+  if (days === 1) return t('Tomorrow')
+  if (days === -1) return t('Yesterday')
+  return days > 1 && days < 7 ? t(WEEKDAYS[weekdayOf(day)]) : fmtDayShort(day)
+}
+
+/** The class a note or to-do belongs to, or none. */
+export function ClassSelect({ value, onChange }: { value?: string; onChange(id: string | undefined): void }) {
+  const { doc } = useStore()
+  const subjects = doc.subjects.filter((s) => !s.archived || s.id === value)
+  if (!subjects.length) return null
+  return (
+    <select value={value ?? ''} aria-label={t('Class')} onChange={(e) => onChange(e.target.value || undefined)}>
+      <option value="">{t('No class')}</option>
+      {subjects.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name || s.code}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+export const ClassTag = ({ s }: { s: Subject }) => (
+  <span className="class-tag" style={colorVar(s.color)} title={s.name || s.code}>
+    <ClassMark s={s} size={16} plain />
+    {s.code}
+  </span>
+)
+
+/** Sets the first free gap aside for a to-do. */
+function useFindTime() {
+  const { doc, visible, tz, dispatch, toast } = useStore()
+  return (todo: Todo) => {
+    const calendarId = defaultCalendarId(doc)
+    if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
+    const now = Date.now()
+    const length = doc.settings.defaultEventMinutes
+    const from = Math.ceil(now / QUARTER) * QUARTER
+    const gap = openTime({ busy: visible.filter((o) => !o.allDay), from: now, to: now + 14 * DAY, rules: doc.rules, tz, minMinutes: length, now: from })[0]
+    if (!gap) return toast(t('No free time in the next two weeks.'), { error: true })
+    dispatch({ type: 'todo/plan', id: todo.id, event: newEvent(calendarId, { title: todo.title, start: gap.start, end: gap.start + length * MIN, ...(todo.subjectId ? { subjectId: todo.subjectId } : {}) }) })
+  }
+}
+
+interface RowProps {
+  task: Task
+  /** The list already says which class it is. */
+  hideClass?: boolean
+  /** The list already says which day it is. */
+  hideDay?: boolean
+  open?: boolean
+}
+
+export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} {...rest} /> : <HandInRow task={task} {...rest} />)
+
+function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, hideDay }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
+  const { today, dispatch } = useStore()
+  const ui = useUi()
+  return (
+    <li>
+      <Check small checked={false} onChange={() => dispatch({ type: 'deadline/update', subjectId: s.id, id: d.id, patch: { done: true } })} label={t('Mark {title} as handed in', { title: d.title })} />
+      <button type="button" className="row-main" onClick={() => ui.openSubject(s.id)}>
+        <b>
+          <FileUp size={14} aria-label={t('Hand-in')} />
+          {d.title}
+        </b>
+      </button>
+      {!hideClass && <ClassTag s={s} />}
+      {!hideDay && <span className={cx('todo-when', day < today && 'late')}>{dayText(day, today)}</span>}
+    </li>
+  )
+}
+
+function TodoRow({ todo, subject, day, hideClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string } & Omit<RowProps, 'task'>) {
+  const { doc, tz, today, dispatch } = useStore()
+  const ui = useUi()
+  const findTime = useFindTime()
+  const [editing, setEditing] = useState(!!open)
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!open) return
+    setEditing(true)
+    row.current?.scrollIntoView({ block: 'nearest' })
+  }, [open])
+  const event = doc.events.find((e) => e.id === todo.eventId)
+  const planned = event && !event.allDay ? event : null
+  const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
+  const check = <Check small checked={!!todo.doneAt} onChange={(done) => dispatch({ type: 'todo/done', id: todo.id, done, at: Date.now() })} />
+  const remove = (
+    <IconButton label={t('Remove {name}', { name: todo.title })} className="on-hover" onClick={() => dispatch({ type: 'todo/remove', id: todo.id })}>
+      <X size={14} />
+    </IconButton>
+  )
+
+  if (editing)
+    return (
+      <li ref={row} className="editing" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && setEditing(false)}>
+        {check}
+        <div className="task-edit">
+          <TitleField title={todo.title} onCommit={(title) => update({ title })} onClose={() => setEditing(false)} />
+          <div>
+            <ClassSelect value={todo.subjectId} onChange={(subjectId) => update({ subjectId })} />
+            <DateField value={todo.dueOn ?? ''} clearable onCommit={(v) => update({ dueOn: v || undefined })} aria-label={t('Due')} />
+            {!planned && (
+              <button type="button" className="btn small" onClick={() => (findTime(todo), setEditing(false))}>
+                {t('Find time')}
+              </button>
+            )}
+          </div>
+        </div>
+        {remove}
+      </li>
+    )
+  return (
+    <li ref={row} className={cx(!!todo.doneAt && 'done')}>
+      {check}
+      <button type="button" className="row-main" title={t('Edit')} onClick={() => setEditing(true)}>
+        <b>{todo.title}</b>
+      </button>
+      {!hideClass && subject && <ClassTag s={subject} />}
+      {planned && !(todo.dueOn && planned.end < Date.now()) ? (
+        <button type="button" className="todo-when" title={t('Time set aside')} onClick={(e) => ui.openEvent(`l:${planned.id}`, e.currentTarget.getBoundingClientRect())}>
+          {plannedText(planned.start, today, tz, doc.settings.hour12)}
+        </button>
+      ) : (
+        <>
+          {!hideDay && day && !todo.doneAt && <span className={cx('todo-when', day < today && 'late')}>{dayText(day, today)}</span>}
+          {!todo.doneAt && !planned && (
+            <IconButton label={t('Find time for {title}', { title: todo.title })} className="on-hover" onClick={() => findTime(todo)}>
+              <CalendarPlus size={15} />
+            </IconButton>
+          )}
+        </>
+      )}
+      {remove}
+    </li>
+  )
+}
+
+function plannedText(at: number, today: string, tz: string, hour12: boolean): string {
+  const day = dayKey(at, tz)
+  const time = fmtTime(at, tz, hour12)
+  const days = diffDays(today, day)
+  return days === 0 ? time : days === 1 ? t('Tomorrow {time}', { time }) : fmtDayShort(day)
+}
+
+/** Saves on Enter and on leaving. Esc puts the old words back. */
+function TitleField({ title, onCommit, onClose }: { title: string; onCommit(v: string): void; onClose(): void }) {
+  const [text, setText] = useState(title)
+  const save = () => {
+    if (text.trim() && text.trim() !== title) onCommit(text.trim())
+  }
+  return (
+    <input
+      autoFocus
+      className="row-edit"
+      value={text}
+      aria-label={t('To-do')}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (save(), onClose())
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          setText(title)
+          onClose()
+        }
+      }}
+    />
+  )
+}

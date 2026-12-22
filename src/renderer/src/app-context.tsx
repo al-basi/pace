@@ -15,6 +15,9 @@ export interface Ui {
   openQuickAdd(): void
   /** The subject's page: exam, lectures, exercises, labs, deadlines. */
   openSubject(id: string): void
+  openSearch(): void
+  /** The notes screen, with this note or to-do open. */
+  openNotes(id: string): void
   /** Side panel with one day's events. */
   openDay(day: string): void
   /** Editor for a saved view; 'new' starts a new one. */

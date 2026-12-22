@@ -1201,16 +1201,6 @@
   outline-offset: -2px;
 }
 
-textarea.w-note {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  resize: none;
-  scrollbar-width: none;
-}
-
 /* Calendar widgets: a timeline that fits whatever size the widget has */
 .w-cal {
   flex: 1;

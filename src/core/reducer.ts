@@ -1,7 +1,7 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
-import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Note, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { localEventTimes } from './occurrences'
@@ -37,11 +37,16 @@ export type Action =
   | { type: 'widget/reset' }
   | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
   | { type: 'todo/add'; todo: Todo }
-  | { type: 'todo/rename'; id: string; title: string }
+  | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn'>> }
   | { type: 'todo/done'; id: string; done: boolean; at: number }
   | { type: 'todo/remove'; id: string }
   /** Sets time aside: adds the event and ties the two together. */
   | { type: 'todo/plan'; id: string; event: LocalEvent }
+  | { type: 'note/add'; note: Note }
+  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned'>> }
+  | { type: 'note/remove'; id: string }
+  /** The note becomes a to-do, and its place among the notes is gone. */
+  | { type: 'note/toTodo'; id: string; todo: Todo }
   | { type: 'view/add'; view: SavedView }
   | { type: 'view/update'; id: string; patch: Partial<SavedView> }
   | { type: 'view/remove'; id: string }
@@ -102,10 +107,14 @@ export function undoLabel(a: Action): string | null {
     case 'widget/remove': return 'Widget removed'
     case 'widget/reset': return 'Layout reset'
     case 'todo/add': return 'To-do added'
-    case 'todo/rename': return 'To-do changed'
+    case 'todo/update': return 'To-do changed'
     case 'todo/done': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'todo/remove': return 'To-do removed'
     case 'todo/plan': return 'To-do planned'
+    case 'note/add': return 'Note saved'
+    case 'note/update': return 'Note changed'
+    case 'note/remove': return 'Note deleted'
+    case 'note/toTodo': return 'Note made into a to-do'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
     case 'template/apply': return 'Template applied'
     case 'rules/update': return 'Planning rules changed'
@@ -234,6 +243,8 @@ export function reduce(doc: Doc, a: Action): Doc {
         ...doc,
         subjects: doc.subjects.filter((s) => s.id !== a.id),
         events: doc.events.map((e) => (e.subjectId === a.id ? { ...e, subjectId: undefined } : e)),
+        todos: doc.todos.map((t) => (t.subjectId === a.id ? { ...t, subjectId: undefined } : t)),
+        notes: doc.notes.map((n) => (n.subjectId === a.id ? { ...n, subjectId: undefined } : n)),
         overlays
       }
     }
@@ -265,8 +276,11 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)) }
     case 'todo/add':
       return { ...doc, todos: [...doc.todos.filter((t) => !t.doneAt || t.doneAt > a.todo.createdAt - KEEP_DONE), a.todo] }
-    case 'todo/rename':
-      return a.title.trim() ? { ...doc, todos: doc.todos.map((t) => (t.id === a.id ? { ...t, title: a.title.trim() } : t)) } : doc
+    case 'todo/update': {
+      const title = a.patch.title?.trim()
+      if (title === '' || !doc.todos.some((t) => t.id === a.id)) return doc
+      return { ...doc, todos: doc.todos.map((t) => (t.id === a.id ? { ...t, ...a.patch, ...(title ? { title } : {}) } : t)) }
+    }
     case 'todo/done': {
       const todo = doc.todos.find((t) => t.id === a.id)
       if (!todo) return doc
@@ -280,6 +294,14 @@ export function reduce(doc: Doc, a: Action): Doc {
       const added = reduce(doc, { type: 'event/add', event: a.event })
       return added === doc ? doc : { ...added, todos: added.todos.map((t) => (t.id === a.id ? { ...t, eventId: a.event.id } : t)) }
     }
+    case 'note/add':
+      return a.note.text.trim() ? { ...doc, notes: [...doc.notes, a.note] } : doc
+    case 'note/update':
+      return doc.notes.some((n) => n.id === a.id) ? { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n)) } : doc
+    case 'note/remove':
+      return { ...doc, notes: doc.notes.filter((n) => n.id !== a.id) }
+    case 'note/toTodo':
+      return doc.notes.some((n) => n.id === a.id) ? { ...reduce(doc, { type: 'todo/add', todo: a.todo }), notes: doc.notes.filter((n) => n.id !== a.id) } : doc
     case 'view/add':
       return { ...doc, views: [...doc.views, a.view] }
     case 'view/update':

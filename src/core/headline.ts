@@ -1,7 +1,8 @@
 // The one sentence at the top of each screen: a fact in bold, then what follows from it.
 
-import type { Occurrence, Subject } from './types'
-import { WEEKDAYS, dayKey, diffDays, fmtDayShort, weekdayOf } from './time'
+import { taskGroups } from './notes'
+import type { Doc, Occurrence, Subject } from './types'
+import { WEEKDAYS, dayKey, dayStart, diffDays, fmtDayShort, weekdayOf } from './time'
 
 export interface NextDeadline {
   subject: Subject
@@ -66,4 +67,17 @@ export function homeHeadline(occurrences: Occurrence[], subjects: Subject[], now
 export function classesHeadline(subjects: Subject[], now: number, tz: string): { fact: string; next: string } {
   const due = openDeadlines(subjects, now)
   return { fact: `${countWord(due.length)} to hand in.`, next: overdue(subjects, now) ?? (due[0] ? `${due[0].title} is first, ${whenDay(due[0].dueAt, now, tz)}.` : '') }
+}
+
+/** Overdue first, then today, then whatever comes next. */
+export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string): { fact: string; next: string } {
+  const today = dayKey(now, tz)
+  const groups = taskGroups(doc, today, tz).filter((g) => g.id !== 'done')
+  const count = (id: string) => groups.find((g) => g.id === id)?.tasks.length ?? 0
+  const fact = `${countWord(groups.reduce((n, g) => n + g.tasks.length, 0))} to do.`
+  if (count('late')) return { fact, next: `${countWord(count('late'))} overdue.` }
+  if (count('today')) return { fact, next: `${countWord(count('today'))} for today.` }
+  const next = groups[0]?.tasks[0]
+  if (!next?.day) return { fact, next: doc.notes.length ? `${countWord(doc.notes.length)} ${doc.notes.length === 1 ? 'note' : 'notes'} kept.` : '' }
+  return { fact, next: `${next.kind === 'todo' ? next.todo.title : next.deadline.title} is first, ${whenDay(dayStart(next.day, tz), now, tz)}.` }
 }

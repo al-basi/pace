@@ -1,6 +1,6 @@
 // The narrow strip on the left: where you are, and the few things that apply everywhere.
 
-import { CalendarDays, GraduationCap, House, PanelLeft, Redo2, School, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
+import { CalendarDays, GraduationCap, House, NotebookPen, PanelLeft, Redo2, School, Search, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
 import type { Screen } from '../../core/types'
 import { useUi } from './app-context'
 import { useUnread } from './canvas/use-canvas'
@@ -13,7 +13,8 @@ const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House }[] 
   { id: 'dashboard', label: 'Home', key: '1', Icon: House },
   { id: 'calendar', label: 'Calendar', key: '2', Icon: CalendarDays },
   { id: 'classes', label: 'Classes', key: '3', Icon: GraduationCap },
-  { id: 'canvas', label: 'Canvas', key: '4', Icon: School }
+  { id: 'canvas', label: 'Canvas', key: '4', Icon: School },
+  { id: 'notes', label: 'Notes', key: '5', Icon: NotebookPen }
 ]
 
 export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; onLook(): void; onToggleSide(): void }) {
@@ -34,6 +35,9 @@ export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; on
         </button>
       ))}
       <span className="rail-space" />
+      <button type="button" className="search-btn" aria-label={t('Search')} title={t('Search (Ctrl+K)')} onClick={() => ui.openSearch()}>
+        <Search size={18} />
+      </button>
       <button type="button" className={cx('side-btn', doc.ui.sidebarOpen && 'open')} aria-label={t('Side bar')} title={t('Side bar (Ctrl+B)')} aria-pressed={doc.ui.sidebarOpen} onClick={onToggleSide}>
         <PanelLeft size={18} />
       </button>

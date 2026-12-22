@@ -3,7 +3,7 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Pace document at all.
 
-import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
+import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
@@ -226,7 +226,25 @@ function widgetInstance(w: unknown): WidgetInstance | null {
 
 function todo(v: unknown): Todo | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.title).trim()) return null
-  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId) })
+  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined })
+}
+
+function note(v: unknown): Note | null {
+  if (!isObj(v) || !optStr(v.id) || !str(v.text).trim()) return null
+  return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined })
+}
+
+/** Earlier a note was the text inside a widget. It becomes a note like the others, once: its id comes from the widget. */
+function takeWidgetNotes(widgets: WidgetInstance[], notes: Note[]): { widgets: WidgetInstance[]; notes: Note[] } {
+  const found = widgets.flatMap((w) => (w.type === 'note' && str(w.config.text).trim() ? [{ id: `widget-${w.id}`, text: str(w.config.text), createdAt: 0, pinned: true }] : []))
+  return {
+    widgets: widgets.map((w) => {
+      if (w.type !== 'note' || !('text' in w.config)) return w
+      const { text: _, ...config } = w.config
+      return { ...w, config }
+    }),
+    notes: [...notes, ...found.filter((f) => !notes.some((n) => n.id === f.id))]
+  }
 }
 
 function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {
@@ -269,7 +287,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
   const s = isObj(input.settings) ? input.settings : {}
   // Saved before the Summit look: its colours, theme and layout belonged to a different design.
   const preSummit = !isObj(s.look)
-  const widgets = Array.isArray(input.widgets) ? list(input.widgets, widgetInstance) : base.widgets
+  const { widgets, notes } = takeWidgetNotes(Array.isArray(input.widgets) ? list(input.widgets, widgetInstance) : base.widgets, list(input.notes, note))
   const r = isObj(input.rules) ? input.rules : {}
   const ui = isObj(input.ui) ? input.ui : {}
   const hhmm = (v: unknown, fallback: string) => (typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? v : fallback)
@@ -296,6 +314,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     overlays,
     widgets: preSummit && widgets.map((w) => w.type).join() === OLD_DEFAULT_WIDGETS ? base.widgets : widgets,
     todos: list(input.todos, todo),
+    notes,
     views: list(input.views, (v) => savedView(v, calendarIds)),
     settings: compact({
       theme: preSummit ? DEFAULT_SETTINGS.theme : oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),
@@ -340,7 +359,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     canvas: canvasChoices(input.canvas),
     canvasRead: strList(input.canvasRead),
     ui: {
-      screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes', 'canvas'] as const, 'dashboard'),
+      screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes', 'canvas', 'notes'] as const, 'dashboard'),
       viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
       view: oneOf(ui.view, ['month', 'week', 'day', 'agenda'] as const, 'week'),
       date: isDayKey(ui.date) ? ui.date : today,

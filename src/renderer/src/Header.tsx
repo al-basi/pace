@@ -3,7 +3,7 @@
 
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react'
 import { canvasHeadline } from '../../core/canvas'
-import { classesHeadline, homeHeadline } from '../../core/headline'
+import { classesHeadline, homeHeadline, notesHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { shiftDate, useUi } from './app-context'
@@ -28,7 +28,7 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
   const ui = useUi()
   const canvas = useCanvas()
   const { screen, view, date, dockOpen } = doc.ui
-  const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
+  const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
 
   return (
     <header className="top">

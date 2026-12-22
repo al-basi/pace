@@ -9,6 +9,7 @@ import './styles/calendar.css'
 import './styles/classes.css'
 import './styles/chat.css'
 import './styles/canvas.css'
+import './styles/notes.css'
 import './styles/overlays.css'
 import './styles/responsive.css'
 

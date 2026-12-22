@@ -999,7 +999,8 @@ input.panel-title:hover {
   animation: panel-in var(--med) var(--ease);
 }
 
-.quick > input {
+.quick > input,
+.find-field input {
   width: 100%;
   border: 0 !important;
   box-shadow: none !important;

@@ -56,7 +56,7 @@ export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
   heatmap: [3, 3],
   streak: [3, 2],
   focus: [3, 3],
-  note: [3, 2],
+  note: [3, 3],
   calDay: [3, 4],
   calWeek: [6, 3],
   calMonth: [3, 3],
@@ -116,6 +116,7 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     overlays: {},
     widgets: defaultWidgets(),
     todos: [],
+    notes: [],
     views: [],
     settings: { ...DEFAULT_SETTINGS, timezone },
     rules: { ...DEFAULT_RULES },
@@ -167,7 +168,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'minimal',
     name: 'Just a calendar',
-    description: 'A quiet setup with today, deadlines and a notepad.',
+    description: 'A quiet setup with today, deadlines and your notes.',
     calendars: [{ name: 'Personal', color: '#3D6BFF' }],
     widgets: ['calMonth', 'agenda', 'deadlines', 'note']
   }
@@ -193,7 +194,7 @@ export const WIDGET_CATALOG: { type: WidgetType; group: WidgetGroup; name: strin
   { type: 'todo', group: 'day', name: 'To do', description: 'Write it down, tick it off, find time for it' },
   { type: 'freeTime', group: 'day', name: 'Free time', description: 'The gaps today and the days after' },
   { type: 'links', group: 'day', name: 'Links', description: 'Pages you open every day', many: true },
-  { type: 'note', group: 'day', name: 'Note', description: 'Anything you need to remember', many: true },
+  { type: 'note', group: 'day', name: 'Notes', description: 'The latest ones, from everything or one class', many: true },
   { type: 'calWeek', group: 'calendar', name: 'This week', description: 'The whole week, small' },
   { type: 'calDay', group: 'calendar', name: 'Day', description: 'Today, hour by hour' },
   { type: 'calMonth', group: 'calendar', name: 'Month', description: 'A dot on busy days' },

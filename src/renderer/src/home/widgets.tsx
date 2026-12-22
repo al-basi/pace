@@ -21,11 +21,12 @@ import { DateField } from '../fields'
 import { plural, t } from '../i18n'
 import { MiniMonth } from '../MiniMonth'
 import { useStore, type ViewOcc } from '../store'
-import { Check, CommitInput, CommitTextarea, Segmented, colorVar, cx } from '../ui'
+import { Check, CommitInput, Segmented, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
 import { FreeTime } from './FreeTime'
 import { Links } from './Links'
 import { Empty, Meta, str, useConfig, type WidgetProps } from './parts'
+import { NotesWidget } from './NotesWidget'
 import { TodoList, TodoMeta } from './Todo'
 
 export const widgetName = (type: string) => WIDGET_CATALOG.find((w) => w.type === type)?.name ?? type
@@ -665,13 +666,6 @@ function FocusMeta() {
   )
 }
 
-// ---- Notepad ----------------------------------------------------------------------------------------------------------
-
-function Note({ w }: WidgetProps) {
-  const setConfig = useConfig(w)
-  return <CommitTextarea className="w-note" value={str(w.config, 'text')} placeholder={t('Write anything')} rows={4} onCommit={(v) => setConfig({ text: v })} aria-label={t('Note')} />
-}
-
 // ---- Calendar widgets -------------------------------------------------------------------------------------------------
 
 /** Events of one day laid out on a compact timeline. Positions are percentages, so it fits any widget size. */
@@ -775,7 +769,7 @@ export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): R
   heatmap: { render: () => <Heatmap /> },
   streak: { render: () => <Streak /> },
   focus: { render: () => <Focus />, Meta: FocusMeta },
-  note: { render: (p) => <Note {...p} /> },
+  note: { render: (p) => <NotesWidget {...p} />, configurable: true },
   todo: { render: () => <TodoList />, Meta: TodoMeta },
   freeTime: { render: () => <FreeTime /> },
   links: { render: (p) => <Links {...p} />, configurable: true }

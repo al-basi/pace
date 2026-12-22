@@ -95,6 +95,18 @@ export interface Todo {
   doneAt?: number
   /** The event that sets time aside for it. The event may since have been deleted. */
   eventId?: ID
+  subjectId?: ID
+  /** The day it has to be done, YYYY-MM-DD. */
+  dueOn?: string
+}
+
+/** Something to remember. */
+export interface Note {
+  id: ID
+  text: string
+  createdAt: number
+  subjectId?: ID
+  pinned?: boolean
 }
 
 export interface SubjectRule {
@@ -206,7 +218,7 @@ export interface Settings {
   keepRunning: boolean
 }
 
-export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas'
+export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas' | 'notes'
 
 export interface UiState {
   screen: Screen
@@ -338,6 +350,7 @@ export interface Doc {
   overlays: Record<string, Overlay>
   widgets: WidgetInstance[]
   todos: Todo[]
+  notes: Note[]
   views: SavedView[]
   settings: Settings
   rules: PlanningRules

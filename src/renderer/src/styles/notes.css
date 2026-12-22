@@ -1,0 +1,395 @@
+/* ---- Notes and to-dos ---- */
+.notes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.notes > section {
+  border-radius: var(--r);
+  min-width: 0;
+}
+
+.notes-top {
+  grid-column: 1 / -1;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notes-tasks,
+.notes-board {
+  padding: 20px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.notes h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 8px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.notes-empty {
+  color: var(--muted);
+}
+
+/* The line to write in */
+.capture {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.capture textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  max-height: 200px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  field-sizing: content;
+  font-size: 16px;
+}
+
+.capture-read {
+  display: flex;
+  gap: 12px;
+}
+
+.capture-read > span {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.capture-read .icon-btn {
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+}
+
+.notes-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: -10px;
+}
+
+.notes-filter button {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  font-size: var(--text-sm);
+  color: var(--muted);
+  transition: background var(--fast), color var(--fast);
+}
+
+.notes-filter button:hover,
+.notes-filter button.on {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.class-tag {
+  --c-seen: oklch(from var(--c) max(l, 0.72) c h);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+[data-theme='light'] .class-tag {
+  --c-seen: oklch(from var(--c) min(l, 0.5) c h);
+}
+
+.class-tag .class-mark {
+  color: var(--c-seen);
+}
+
+/* To-dos */
+.task-group + .task-group {
+  margin-top: 24px;
+}
+
+.note-group {
+  padding-bottom: 12px;
+}
+
+.task-group.late h2,
+.todo-when.late {
+  color: var(--danger);
+}
+
+.task-group li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  border-top: 1px solid var(--line);
+}
+
+.task-group .row-main b,
+.task-edit .row-edit {
+  font-weight: 450;
+}
+
+.task-group .row-main b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.task-group .row-main,
+.task-group li {
+  padding-block: 4px;
+}
+
+.row-main b > svg {
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--muted);
+}
+
+.task-group .done b {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.task-group li.editing,
+.todo .rows li.editing {
+  align-items: flex-start;
+  padding-block: 8px;
+}
+
+li.editing > .check {
+  margin-top: 6px;
+}
+
+.task-edit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-edit > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.task-edit select,
+.task-edit .date-field,
+.note select {
+  flex: 1 1 100px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: var(--text-sm);
+}
+
+/* Notes: the groups flow into as many columns as fit. */
+.note-columns {
+  columns: 260px;
+  column-gap: 20px;
+}
+
+.note-group h2 {
+  break-after: avoid;
+}
+
+.task-group .icon-btn.on-hover {
+  margin-left: -10px;
+}
+
+.task-group li:is(:hover, :focus-within) > .icon-btn.on-hover {
+  margin-left: 0;
+}
+
+.note {
+  position: relative;
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  animation: view-in var(--med) var(--ease);
+}
+
+.note-text {
+  cursor: text;
+  user-select: text;
+  line-height: 1.45;
+}
+
+.note-text p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  overflow: hidden;
+}
+
+.note-text b {
+  display: block;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+
+.note-text .link {
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+
+.note.editing {
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.note textarea {
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  field-sizing: content;
+  line-height: 1.45;
+}
+
+.note select {
+  flex: none;
+}
+
+.note-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  padding: 2px;
+  border-radius: var(--r-full);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+
+.note:hover .note-tools,
+.note:focus-within .note-tools {
+  opacity: 1;
+}
+
+.note-tools .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* In a widget */
+.w-notes .rows li {
+  align-items: baseline;
+}
+
+.w-notes li > button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+}
+
+.w-notes li b {
+  display: block;
+}
+
+.w-notes li button > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+/* ---- Search ---- */
+.find-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 20px;
+}
+
+.find .find-field input {
+  padding-left: 0 !important;
+}
+
+.find-field > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.find .quick-options {
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.find .quick-option {
+  align-items: center;
+  min-height: 40px;
+}
+
+.find .quick-option > strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.find .quick-option > span:last-child {
+  flex: 1 1 0;
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.find .quick-option.parted {
+  margin-top: 8px;
+}
+
+@container stage (max-width: 760px) {
+  .notes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    overflow-y: auto;
+    scrollbar-width: none;
+    border-radius: var(--r);
+  }
+}
