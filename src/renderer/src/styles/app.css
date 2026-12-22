@@ -233,10 +233,15 @@ input[type='radio'] {
   background: var(--glass);
 }
 
-.btn.glass:hover:not(:disabled),
+.btn.glass:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 22%, var(--glass));
+}
+
+/* Pressed: a ring instead of more light, which would cost the text its contrast. */
 .btn.glass.on,
 .btn.glass[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--ink) 22%, var(--glass));
+  background: color-mix(in srgb, var(--glass), var(--raised) 40%);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
 .btn.primary {
@@ -508,6 +513,8 @@ input[type='radio'] {
   gap: 6px;
   padding: 10px 0;
   border-radius: var(--r);
+  position: relative;
+  z-index: 1;
   -webkit-app-region: no-drag;
 }
 
@@ -546,17 +553,85 @@ input[type='radio'] {
   color: var(--accent-ink);
 }
 
+.rail button.side-btn.open {
+  color: var(--ink);
+  background: var(--sunken);
+}
+
 .rail-space {
   flex: 1;
 }
 
-.stage {
-  container: stage / inline-size;
+/* Everything right of the rail. The header spans it all, so nothing in it moves
+   when a panel opens below. */
+.deck {
+  container: deck / inline-size;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.panels {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+/* What is left for the screen between the side bar and the chat. */
+.stage {
+  container: stage / inline-size;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+/* ---- A panel that slides in and out while the stage makes room (Slide in ui.tsx) ---- */
+.slide {
+  flex: none;
+  width: 0;
+  display: flex;
+  overflow: clip;
+  transition: width var(--med) var(--ease);
+}
+
+/* The panels only move. Fading glass, or anything around it, switches its blur off. */
+.slide-side {
+  justify-content: flex-end;
+  /* Up to the rail, so the panel comes out from under it. */
+  overflow-clip-margin: var(--gap);
+  position: relative;
+  z-index: 4;
+  transition-property: width, margin-right;
+}
+
+.slide-side.open {
+  width: calc(var(--side-w) + var(--gap));
+}
+
+.slide-side > .side {
+  margin-right: var(--gap);
+}
+
+.slide-chat {
+  /* Up to the edge of the window. */
+  overflow-clip-margin: 16px;
+}
+
+.slide-chat.open {
+  width: calc(var(--chat-w) + var(--gap));
+}
+
+.slide-chat > .chat {
+  margin-left: var(--gap);
+}
+
+@starting-style {
+  .slide.open {
+    width: 0;
+  }
 }
 
 .top {
@@ -638,21 +713,36 @@ input[type='radio'] {
   height: 30px;
 }
 
+.ask {
+  position: relative;
+}
+
+/* On the edge, so the buttons beside it stay where they are. */
 .ask.has-dot::after {
   content: '';
-  width: 8px;
-  height: 8px;
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--spark);
-  box-shadow: 0 0 0 2px var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .screen {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   gap: var(--gap);
-  animation: view-in var(--med) var(--ease);
+  animation: screen-in var(--med) var(--ease);
+}
+
+@keyframes screen-in {
+  from {
+    transform: translateY(10px);
+  }
 }
 
 .view {
@@ -683,7 +773,7 @@ input[type='radio'] {
   margin-bottom: 4px;
 }
 
-/* ---- Beside the calendar ---- */
+/* ---- Side bar ---- */
 .side {
   width: var(--side-w);
   flex: none;

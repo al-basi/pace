@@ -2,7 +2,6 @@
 // proposal is pending. In the views the suggestions light up and everything
 // else steps back; "Current" flips to the calendar as it is now, to compare.
 
-import { currentConversation } from '../../core/conversations'
 import { CalendarPlus, Check as CheckIcon, ChevronDown, MessageSquare, MoveRight, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
@@ -67,7 +66,8 @@ export function ProposalBar() {
         const resolve = (accept: string[], reject: string[]) => dispatch({ type: 'proposal/resolve', proposalId: p.id, accept, reject, at: Date.now() })
         const day = proposalDay(p, doc, tz)
         // The conversation already explains it and has the buttons.
-        const inChat = doc.ui.dockOpen && currentConversation(doc)?.messages.some((m) => m.proposalId === p.id)
+        const home = doc.conversations.find((c) => c.messages.some((m) => m.proposalId === p.id))
+        const inChat = doc.ui.dockOpen && !!home && home.id === doc.ui.conversationId
         return (
           <section key={p.id} className="proposal" aria-label={t('Proposal')}>
             <header>
@@ -87,14 +87,14 @@ export function ProposalBar() {
                 </button>
               </div>
               {!inChat && (
-                <>    
+                <>
                   <button type="button" className="btn spark" onClick={() => resolve(todo.map((c) => c.id), [])}>
                     <CheckIcon size={14} /> {t('Accept all')}
                   </button>
                   <button type="button" className="btn" onClick={() => resolve([], todo.map((c) => c.id))}>
                     {t('Reject')}
                   </button>
-                  <IconButton label={t('Ask for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
+                  <IconButton label={t('Ask for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '), false, home?.id)}>
                     <MessageSquare size={15} />
                   </IconButton>
                 </>

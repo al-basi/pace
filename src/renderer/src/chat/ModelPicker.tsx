@@ -27,6 +27,8 @@ export function ModelPicker({ view, clis }: { view: ChatGptView | null; clis: Pr
       if (e.key !== 'Escape') return
       e.stopPropagation()
       setOpen(false)
+      // What had the focus may be gone with the menu, and the next Escape belongs to the chat.
+      ref.current?.querySelector('button')?.focus()
     }
     document.addEventListener('mousedown', away)
     document.addEventListener('keydown', esc, true)

@@ -1,10 +1,10 @@
 // The top of every screen: one sentence that says where you stand, and the
 // controls that belong to the screen. It is also the window's drag area.
 
-import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Plus, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react'
 import { classesHeadline, homeHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
-import type { Scene, ViewKind } from '../../core/types'
+import type { ViewKind } from '../../core/types'
 import { shiftDate, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore } from './store'
@@ -21,23 +21,10 @@ function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fa
   return { fact: `${months}.`, next: view === 'agenda' ? t('What is coming up.') : `${t('Week {n}', { n: isoWeek(addDays(start, 3)) })}.` }
 }
 
-export const SCENES: { value: Scene; label: string }[] = [
-  { value: 'dawn', label: 'Dawn' },
-  { value: 'dusk', label: 'Dusk' },
-  { value: 'blue', label: 'Blue hour' },
-  { value: 'night', label: 'Night' }
-]
-
-export function SceneSwitch() {
-  const { doc, dispatch } = useStore()
-  const { look } = doc.settings
-  return <Segmented label={t('Scene')} value={look.scene} onChange={(scene) => dispatch({ type: 'settings/update', patch: { look: { ...look, scene } } })} options={SCENES.map((s) => ({ ...s, label: t(s.label) }))} />
-}
-
-export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boolean): void }) {
+export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void }) {
   const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
   const ui = useUi()
-  const { screen, view, date, dockOpen, sidebarOpen } = doc.ui
+  const { screen, view, date, dockOpen } = doc.ui
   const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
 
   return (
@@ -50,14 +37,9 @@ export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boole
       </div>
       <div className="top-actions">
         {screen === 'dashboard' && (
-          <>
-            <div className="scenes">
-              <SceneSwitch />
-            </div>
-            <button type="button" className="btn glass" aria-pressed={editing} onClick={() => onEdit(!editing)}>
-              {editing ? t('Done') : t('Arrange')}
-            </button>
-          </>
+          <button type="button" className="btn glass" aria-pressed={editing} onClick={() => onEdit(!editing)}>
+            {editing ? t('Done') : t('Arrange')}
+          </button>
         )}
         {screen === 'calendar' && (
           <>
@@ -95,9 +77,6 @@ export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boole
             >
               {activeView?.name ?? t('Everything')} <ChevronDown size={14} />
             </Menu>
-            <IconButton label={t('Calendars and classes')} className="glass round" active={sidebarOpen} onClick={() => dispatch({ type: 'ui/update', patch: { sidebarOpen: !sidebarOpen } })}>
-              <ListFilter size={16} />
-            </IconButton>
           </>
         )}
         {screen === 'classes' && (
@@ -110,11 +89,9 @@ export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boole
             <Plus size={17} />
           </IconButton>
         )}
-        {!dockOpen && (
-          <button type="button" className={cx('btn primary ask', pending.length > 0 && 'has-dot')} onClick={() => ui.askAssistant('')} title={t('Open the assistant (C)')}>
-            <Sparkles size={15} /> {t('Ask')}
-          </button>
-        )}
+        <button type="button" className={cx('btn ask', dockOpen ? 'glass' : 'primary', pending.length > 0 && 'has-dot')} aria-pressed={dockOpen} onClick={onToggleChat} title={dockOpen ? t('Close the assistant (C or Ctrl+J)') : t('Open the assistant (C or Ctrl+J)')}>
+          <Sparkles size={15} /> {t('Ask')}
+        </button>
       </div>
     </header>
   )

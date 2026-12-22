@@ -1,35 +1,25 @@
 /* ---- Narrow: a small window, or the assistant beside the calendar ---- */
-@container stage (max-width: 1060px) {
-  .scenes {
-    display: none;
-  }
-
-}
-@container stage (max-width: 780px) {
-  .top {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .top-text {
-    flex: 1 0 100%;
-  }
-
+@container deck (max-width: 960px) {
   .top h1 {
     font-size: 26px;
   }
 
-  .top-actions {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-top: 0;
+}
+@container deck (max-width: 880px) {
+  .top h1 {
+    font-size: 24px;
   }
 
   .top-actions .segmented button {
     padding-inline: 9px;
   }
 
+  .top-actions .btn {
+    padding-inline: 12px;
+  }
+
+}
+@container stage (max-width: 780px) {
   .proposal > header {
     flex-wrap: wrap;
   }
@@ -43,6 +33,23 @@
     align-items: flex-start;
     gap: 0;
     font-size: var(--text-sm);
+  }
+
+}
+/* Room for the class code beats having the tick at the top. */
+@container day (92px < width <= 118px) {
+  .ev:not(.compact) {
+    padding-right: 6px;
+  }
+
+  .ev:not(.compact) > .check {
+    top: auto;
+    bottom: 8px;
+  }
+
+  .ev:not(.compact) .ev-time,
+  .ev:not(.compact) .ev-loc {
+    padding-right: 18px;
   }
 
 }
@@ -65,15 +72,15 @@
   }
 
 }
-@media (max-width: 1180px) {
-  .screen-calendar {
-    position: relative;
+/* With the chat open there may be no room for the side bar as well. It then lies
+   over the stage: the negative margin gives its width back. */
+@container deck (max-width: 1160px) {
+  .slide-side.open:has(~ .slide-chat.open) {
+    margin-right: calc(-1 * (var(--side-w) + var(--gap)));
+    overflow-clip-margin: 60px;
   }
 
-  .side {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 8;
+  .slide-side:has(~ .slide-chat.open) > .side {
     background: var(--raised);
     box-shadow: var(--shadow-2);
   }

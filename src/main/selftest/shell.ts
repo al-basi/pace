@@ -1,5 +1,109 @@
 // What works on every screen: the rail, the side bar, shortcuts.
 
+import { DAY } from '../../core/time'
 import type { Driver } from './driver'
 
-export async function shell(_: Driver): Promise<void> {}
+export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait }: Driver): Promise<void> {
+  const ui = () => getDoc().ui
+  const focused = (selector: string) => js<boolean>(`!!document.activeElement?.closest(${JSON.stringify(selector)})`)
+  const gone = async (selector: string) => !(await has(selector))
+  const type = async (text: string) => {
+    for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+    await wait(200)
+  }
+  const box = () => js<string>(`document.querySelector('.composer textarea')?.value ?? ''`)
+  await key('Escape')
+  await js(`document.activeElement.blur()`)
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard', dockOpen: false, sidebarOpen: false } })
+  await wait(400)
+
+  // ---- The header ----
+  check('the header has no scene buttons, the look panel does', (await gone('.top [aria-label="Scene"]')) && (await (async () => {
+    await press('.look-btn')
+    const scenes = await js<number>(`document.querySelectorAll('.look-scenes button').length`)
+    await key('Escape')
+    return scenes === 5
+  })()))
+
+  // ---- The chat opens and closes ----
+  const ask = await rectOf('.ask')
+  await key('C')
+  check('C opens the chat with the cursor in the message box', ui().dockOpen && (await focused('.composer')))
+  check('the Ask button stays where it was and is pressed', (await rectOf('.ask'))!.left === ask!.left && (await has('.ask[aria-pressed="true"]')))
+  await type('cab')
+  check('letters go into the message, not to the shortcuts', ui().dockOpen && (await box()).endsWith('cab'))
+  await key('J', ['control'])
+  check('Ctrl+J closes it while typing, and it leaves the screen', !ui().dockOpen && (await gone('.chat')))
+  await key('J', ['control'])
+  check('Ctrl+J opens it again with the draft kept', ui().dockOpen && (await box()).endsWith('cab') && (await focused('.composer')))
+  // Both keys in the same moment, before the chat has had time to go.
+  await js(`for (const init of [{ key: 'j', ctrlKey: true }, { key: '2' }]) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true }))`)
+  await wait(400)
+  check('single keys work at once after closing', !ui().dockOpen && ui().screen === 'calendar')
+  await key('J', ['control'])
+  await key('Escape')
+  check('Escape in the chat closes it', !ui().dockOpen)
+  await key('C')
+  await js(`document.activeElement.blur()`)
+  await key('C')
+  check('C closes it too when nothing is being typed', !ui().dockOpen)
+  await press('.ask')
+  const opened = ui().dockOpen
+  await press('.ask')
+  check('the Ask button opens and closes', opened && !ui().dockOpen)
+
+  // ---- With something in front ----
+  await key('?')
+  await key('J', ['control'])
+  check('Ctrl+J puts the shortcut list away and opens the chat', (await gone('.keys')) && ui().dockOpen && (await focused('.composer')))
+  await key('Escape')
+  await key('N')
+  await key('J', ['control'])
+  check('Ctrl+J leaves a form alone', !ui().dockOpen && (await has('.modal, .quick')))
+  await key('Escape')
+
+  // ---- The side bar ----
+  await key('B', ['control'])
+  check('Ctrl+B opens the side bar', ui().sidebarOpen && (await has('.side .mini')) && (await has('.side-btn[aria-pressed="true"]')))
+  for (const screen of ['1', '3', '4']) {
+    await key(screen)
+    if (!(await has('.side .mini'))) check(`the side bar stays on screen ${screen}`, false)
+  }
+  await key('1')
+  await press('.mini-day:not(.other):not(.today)')
+  check('a day in the small month goes to the calendar, side bar still open', ui().screen === 'calendar' && ui().date.endsWith('-01') && ui().sidebarOpen)
+  await key('C')
+  await key('B', ['control'])
+  check('Ctrl+B closes it, also while typing', !ui().sidebarOpen && ui().dockOpen && (await gone('.side')))
+  await press('.side-btn')
+  check('the button in the rail opens it', ui().sidebarOpen)
+
+  // ---- Both open ----
+  const inOrder = async () => {
+    const [side, stage, chat] = [await rectOf('.side'), await rectOf('.stage'), await rectOf('.chat')]
+    return { side: side!, stage: stage!, chat: chat! }
+  }
+  let at = await inOrder()
+  check('side bar, screen and chat fit next to each other', at.side.right < at.stage.left && at.stage.right < at.chat.left && at.stage.width > 700, `${Math.round(at.stage.width)} px for the screen`)
+  win.setContentSize(1100, 720)
+  await wait(600)
+  at = await inOrder()
+  check('in a small window the side bar lies over the screen', at.side.right > at.stage.left && at.stage.right < at.chat.left && at.stage.width > 600, `${Math.round(at.stage.width)} px for the screen`)
+  await click(at.stage.right - 30, at.stage.top + 30)
+  check('and gives way when the screen is used', !ui().sidebarOpen && ui().dockOpen)
+  win.setContentSize(1480, 920)
+  await wait(400)
+
+  // ---- One toast per change, also when two changes have the same name ----
+  await key('Escape')
+  for (const id of ['twice-a', 'twice-b']) dispatch({ type: 'chat/add', conversationId: id, message: { id, role: 'user', text: id, at: Date.now() - DAY } })
+  dispatch({ type: 'chat/remove', conversationId: 'twice-a' })
+  await wait(200)
+  await press('.toast-x')
+  dispatch({ type: 'chat/remove', conversationId: 'twice-b' })
+  await wait(200)
+  check('the same change made twice offers undo both times', await has('.toast', 'Conversation deleted'))
+  await press('.toast-x')
+  dispatch({ type: 'ui/update', patch: { dockOpen: false, sidebarOpen: false } })
+  await wait(400)
+}
