@@ -1,3 +1,5 @@
+<img src="docs/design/logo/icon.svg" width="72" alt="">
+
 # Pace
 
 A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, arrange your own home screen, and let the assistant plan the week on your ChatGPT plan. It suggests, and you decide.
@@ -11,7 +13,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step. A new day starts a new conversation, and the old ones stay searchable.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, now, to do, free time, links, notes, a small day, week or month, hand-ins, lecture progress, catch-up list, exam status, countdown, focus timer, hours and study time, heatmap, streak. Press `E` to drag them in, move and resize them.
-- **Your look.** A mountain photo or your own pictures, four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
+- **Your look.** Eleven backgrounds, from a mountain photo to floating islands and an evening train, or your own pictures. Four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
 - **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
 
 | | |

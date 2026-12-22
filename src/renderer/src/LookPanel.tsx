@@ -26,7 +26,8 @@ export function LookPanel({ onClose }: { onClose(): void }) {
   const set = (patch: Partial<Look>) => dispatch({ type: 'settings/update', patch: { look: { ...look, ...patch } } })
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('button')?.focus()
+    const chosen = ref.current?.querySelector<HTMLElement>('.look-pictures [aria-pressed="true"]')
+    ;(chosen ?? ref.current?.querySelector<HTMLElement>('button'))?.focus()
     const away = (e: MouseEvent) => {
       const el = e.target as HTMLElement
       if (!ref.current?.contains(el) && !el.closest('.look-btn')) onClose()

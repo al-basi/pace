@@ -3,7 +3,17 @@
 // To add one: put both files there and a line here.
 
 export const PICTURES = [
-  { id: 'default', name: 'Mountain' }
+  { id: 'default', name: 'Mountain' },
+  { id: 'sky-islands', name: 'Sky islands' },
+  { id: 'castle-lights', name: 'Castle lights' },
+  { id: 'moon-lake', name: 'Moon lake' },
+  { id: 'moon-tree', name: 'Moon tree' },
+  { id: 'crystals', name: 'Crystals' },
+  { id: 'evening-train', name: 'Evening train' },
+  { id: 'great-tree', name: 'Great tree' },
+  { id: 'hill-house', name: 'Hill house' },
+  { id: 'seaside-stop', name: 'Seaside stop' },
+  { id: 'coast-road', name: 'Coast road' }
 ] as const
 
 /**
