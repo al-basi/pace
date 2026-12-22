@@ -75,6 +75,20 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   const plan = planStudySessions({ doc, occurrences, from: dayStart(nextMonday, tz), to: dayStart(addDays(nextMonday, 7), tz), now })
   const changes = plan.changes.flatMap((c) => (c.op === 'create_event' ? [{ op: c.op, title: c.title, start: new Date(c.start).toISOString(), end: new Date(c.end).toISOString() }] : []))
 
+  // Earlier conversations, so the chat has something to go back to.
+  const talk = (daysAgo: number, asked: string, answered: string) => {
+    const at = now - daysAgo * DAY
+    const conversationId = `shots-${daysAgo}`
+    dispatch({ type: 'chat/add', conversationId, message: { id: `${conversationId}-q`, role: 'user', text: asked, at } })
+    dispatch({ type: 'chat/add', conversationId, message: { id: `${conversationId}-a`, role: 'assistant', text: answered, at: at + 20_000 } })
+  }
+  talk(23, 'What should I read before the physics lab?', 'Chapter 7 covers it.')
+  talk(9, 'Plan for my exam in Matematikk 3', 'Start with Laplace transforms.')
+  talk(4, 'Move my run to Sunday', 'Done.')
+  talk(2, 'When do I have two free hours?', 'Friday from 14:15.')
+  talk(1, 'I was sick yesterday, move what I missed', 'Nothing left to move.')
+  dispatch({ type: 'chat/open', conversationId: null })
+
   // ---- The three screens, in each scene ----
   await shot('home')
   for (const scene of ['dusk', 'blue', 'night', 'plain'] as const) {
@@ -130,7 +144,31 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   await clickText('.connect button', 'Continue with ChatGPT')
   await wait(1200)
   await clickText('.connect button', 'Got it')
-  await wait(300)
+  await shot('chat-clean')
+  await click('.chat-title')
+  await shot('chat-list')
+  look({ scene: 'dawn' }, 'light')
+  await shot('chat-list-light')
+  await key('Escape')
+  await shot('chat-clean-light')
+  look({}, 'dark')
+  go({ sidebarOpen: true })
+  await shot('both-week')
+  for (const [screen, name] of [['dashboard', 'both-home'], ['classes', 'both-classes']] as const) {
+    go({ screen })
+    await shot(name)
+  }
+  win.setContentSize(1100, 720)
+  await shot('both-small-classes')
+  go({ screen: 'dashboard' })
+  await shot('both-small-home')
+  go({ screen: 'calendar' })
+  await shot('both-small-week')
+  go({ dockOpen: false })
+  await shot('side-small-week')
+  win.setContentSize(1480, 920)
+  go({ dockOpen: true, sidebarOpen: false })
+  await wait(500)
   await click('.model-btn')
   await shot('chat-models')
   await key('Escape')
@@ -140,6 +178,10 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   await key('Enter')
   await wait(3000)
   await shot('chat-proposal')
+  await click('.chat-title')
+  await key('Down')
+  await shot('chat-list-waiting')
+  await key('Escape')
   look({ scene: 'plain' }, 'light')
   await shot('chat-proposal-light')
   look({ scene: 'dawn' }, 'dark')

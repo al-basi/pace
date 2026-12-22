@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sanitizeDoc } from '../src/core/backup'
 import { classIcon, classLetters, firstGrapheme, readClassIcon, suggestGlyph } from '../src/core/class-icon'
-import { ageOf, currentConversation, findConversations, isOver, titleFrom } from '../src/core/conversations'
+import { ageOf, currentConversation, findConversations, isOver, snippet, titleFrom } from '../src/core/conversations'
 import { defaultDoc } from '../src/core/defaults'
 import { reduce } from '../src/core/reducer'
 import { DAY, HOUR } from '../src/core/time'
@@ -27,6 +27,13 @@ describe('conversations', () => {
     expect(doc.conversations[0].messages[1]).toMatchObject({ text: 'Done', pending: false })
   })
 
+  it('one that is being answered cannot be deleted', () => {
+    const doc = say(defaultDoc('2026-10-06'), 'a', msg('One', noon), { ...msg('', noon, 'assistant'), id: 'answer', pending: true })
+    expect(reduce(doc, { type: 'chat/remove', conversationId: 'a' })).toBe(doc)
+    const answered = reduce(doc, { type: 'chat/patch', id: 'answer', patch: { text: 'Done', pending: false } })
+    expect(reduce(answered, { type: 'chat/remove', conversationId: 'a' }).conversations).toEqual([])
+  })
+
   it('a deleted one can be put back after others have moved on', () => {
     const start = say(say(defaultDoc('2026-10-06'), 'a', msg('One', noon)), 'b', msg('Two', noon))
     const gone = reduce(reduce(start, { type: 'chat/open', conversationId: 'a' }), { type: 'chat/remove', conversationId: 'a' })
@@ -49,6 +56,12 @@ describe('conversations', () => {
     expect(findConversations(doc.conversations).map((c) => c.id)).toEqual(['new', 'old'])
     expect(findConversations(doc.conversations, 'fourier exam').map((c) => c.id)).toEqual(['old'])
     expect(doc.conversations.map((c) => ageOf(c, noon, tz))).toEqual(['Last 7 days', 'Today'])
+  })
+
+  it('show where a word was said, unless the title already does', () => {
+    const [c] = say(defaultDoc('2026-10-06'), 'a', msg('Exam plan', noon), msg('Take it slowly at first. Then **Fourier** series on Tuesday.', noon, 'assistant')).conversations
+    expect(snippet(c, 'exam')).toBe('')
+    expect(snippet(c, 'exam fourier')).toBe('…first. Then Fourier series on Tuesday.')
   })
 
   it('names a message with only a picture', () => {

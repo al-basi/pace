@@ -32,11 +32,12 @@ export interface ChatAttachment {
 }
 
 interface Api {
-  getState(): Promise<{ doc: Doc; feeds: Feeds; undo: string | null; redo: string | null; undoId: number; info: AppInfo }>
+  getState(): Promise<{ doc: Doc; feeds: Feeds; undo: string | null; redo: string | null; info: AppInfo }>
   dispatch(action: Action): void
   undo(): void
   redo(): void
-  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; undoId: number; toast?: string }) => void): void
+  /** `changed` names what the user just did, if it can be undone. */
+  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; changed?: string | null; toast?: string }) => void): void
   onFeeds(cb: (f: Feeds) => void): void
   onNotify(cb: (n: { kind: string; proposalId?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
@@ -157,7 +158,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [doc, setDoc] = useState<Doc | null>(null)
   const [feeds, setFeeds] = useState<Feeds>({})
   const [info, setInfo] = useState<AppInfo | null>(null)
-  const [labels, setLabels] = useState<{ undo: string | null; redo: string | null; newest: number }>({ undo: null, redo: null, newest: 0 })
+  const [labels, setLabels] = useState<{ undo: string | null; redo: string | null }>({ undo: null, redo: null })
   const [now, setNow] = useState(Date.now())
   const [toasts, setToasts] = useState<Toast[]>([])
   const [compare, setCompare] = useState(false)
@@ -180,21 +181,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setDoc(s.doc)
       setFeeds(s.feeds)
       setInfo(s.info)
-      setLabels({ undo: s.undo, redo: s.redo, newest: s.undoId })
+      setLabels({ undo: s.undo, redo: s.redo })
       if (s.info.warning) toast(s.info.warning, { error: true })
     })
     api.onState((s) => {
       setDoc(s.doc)
-      setLabels((prev) => {
-        // A new undo entry means the user just changed something: offer to undo it.
-        if (s.undo && !s.toast && s.undoId > prev.newest) toast(s.undo, { undo: true })
-        return { undo: s.undo, redo: s.redo, newest: Math.max(prev.newest, s.undoId) }
-      })
+      setLabels({ undo: s.undo, redo: s.redo })
+      if (s.changed) toast(s.changed, { undo: true })
       if (s.toast) toast(s.toast)
     })
     api.onFeeds(setFeeds)
-    const tick = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(tick)
+    const refresh = () => setNow(Date.now())
+    const tick = window.setInterval(refresh, 30_000)
+    // Timers slow down while the window is hidden; it may be another day when the user comes back.
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(tick)
+      window.removeEventListener('focus', refresh)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

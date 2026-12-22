@@ -70,6 +70,23 @@ export function useEscape(onEscape: () => void, active = true) {
   }, [active])
 }
 
+/** Keeps a panel on screen until its way out is over. The movement itself is `.slide` in app.css. */
+export function Slide({ open, className, children }: { open: boolean; className: string; children: ReactNode }) {
+  const [here, setHere] = useState(open)
+  useEffect(() => {
+    if (open) return setHere(true)
+    const timer = window.setTimeout(() => setHere(false), 260)
+    return () => window.clearTimeout(timer)
+  }, [open])
+  if (!open && !here) return null
+  // On its way out it takes no clicks and no focus. React 18 only passes `inert` on as a plain attribute.
+  return (
+    <div className={cx('slide', className, open && 'open')} {...(open ? {} : { inert: '' })}>
+      {children}
+    </div>
+  )
+}
+
 export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose(): void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEscape(onClose)
@@ -122,14 +139,14 @@ export function Field({ label, hint, children, row }: { label: string; hint?: st
   )
 }
 
-export function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange(next: boolean): void; label: string; hint?: string }) {
+export function Switch({ checked, onChange, label, hint, title }: { checked: boolean; onChange(next: boolean): void; label: string; hint?: string; title?: string }) {
   return (
-    <label className="switch-row">
+    <label className="switch-row" title={title}>
       <span className="field-label">
         {label}
         {hint && <span className="field-hint">{hint}</span>}
       </span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} className={cx('switch', checked && 'on')} onClick={() => onChange(!checked)}>
+      <button type="button" role="switch" aria-checked={checked} aria-label={title ?? label} className={cx('switch', checked && 'on')} onClick={() => onChange(!checked)}>
         <span />
       </button>
     </label>

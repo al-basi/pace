@@ -7,11 +7,7 @@
   gap: 10px;
   min-height: 0;
   padding: 14px;
-  margin-top: 26px;
   border-radius: var(--r);
-  position: relative;
-  z-index: 6;
-  animation: view-in var(--med) var(--ease);
 }
 
 .chat > header {
@@ -21,15 +17,54 @@
   min-height: 32px;
 }
 
+.chat:focus-visible {
+  outline: none;
+}
+
 .chat > header h2 {
   flex: 1;
+  min-width: 0;
+}
+
+.chat-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  margin-left: -6px;
+  border-radius: var(--r-sm);
   font-weight: 600;
   font-size: var(--text-lg);
-  padding-left: 2px;
+}
+
+.chat-title:hover {
+  background: var(--sunken);
+}
+
+.chat-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-title svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--med) var(--ease);
+}
+
+.chat-title[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .chat-scroll {
   flex: 1;
+  /* What scrolls up fades out below the title. */
+  margin-top: -10px;
+  padding-top: 12px;
+  mask-image: linear-gradient(transparent, #000 12px);
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
@@ -39,8 +74,155 @@
   user-select: text;
 }
 
-.chat-ideas {
+.chat-clean {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.chat-clean h3,
+.convos h3 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.chat-clean .link {
+  font-size: var(--text-sm);
+  margin-top: 6px;
+}
+
+/* ---- Conversations ---- */
+.convos {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.convo-search {
+  position: relative;
+  color: var(--muted);
+}
+
+.convo-search svg {
+  position: absolute;
+  left: 11px;
+  top: 10px;
+}
+
+.convo-search input {
+  width: 100%;
+  padding-left: 34px !important;
+  color: var(--ink);
+}
+
+.convo-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  /* Room for the rows to stand out to both sides, and for their focus ring. */
+  margin: 0 -8px;
+  padding: 2px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.convo {
+  display: flex;
+  align-items: center;
+  margin: 0 -8px;
+  padding-right: 4px;
+  border-radius: var(--r-sm);
+}
+
+.convo:hover,
+.convo:focus-within,
+.convo.on {
+  background: var(--sunken);
+}
+
+.convo-open {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.convo-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.convo-open > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.convo-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.convo-meta em {
+  color: var(--spark-text);
+  font-weight: 600;
+}
+
+.convo .icon-btn {
+  width: 28px;
+  height: 28px;
+  display: none;
+}
+
+.convo:hover .icon-btn,
+.convo:focus-within .icon-btn {
+  display: inline-grid;
+}
+
+.convo-rename {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0 4px 4px;
+}
+
+.convo-none {
+  color: var(--muted);
+}
+
+.chat-elsewhere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.chat-elsewhere > button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-elsewhere > button:first-child:hover {
+  color: var(--ink);
+}
+
+.chat-elsewhere .btn {
+  color: var(--ink);
+}
+
+.chat-ideas {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -238,32 +420,45 @@
   }
 
 }
-.chat-review {
+.chat-foot {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
-.chat .switch-row {
-  margin: 0;
-  justify-content: flex-start;
-  flex-direction: row-reverse;
-  gap: 9px;
-  color: var(--muted);
-}
-
-.chat .switch-row .field-label {
-  font-weight: 450;
-}
-
-.chat-plan {
-  display: flex;
   justify-content: space-between;
+  min-height: 18px;
   font-size: var(--text-xs);
   color: var(--muted);
   padding: 0 2px;
+}
+
+.chat-foot .switch-row {
+  margin: 0;
+  flex-direction: row-reverse;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.chat-foot .field-label {
+  font-weight: 450;
+}
+
+.chat-foot .switch {
+  width: 26px;
+  height: 15px;
+}
+
+.chat-foot .switch span {
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+}
+
+.chat-foot .switch.on span {
+  transform: translateX(11px);
+}
+
+.chat-foot .link {
+  margin-left: 8px;
 }
 
 .composer {

@@ -20,8 +20,8 @@ export interface Ui {
   /** Editor for a saved view; 'new' starts a new one. */
   editView(id: string): void
   openAddCalendar(): void
-  /** Put text in the assistant's input (and send it right away if asked). */
-  askAssistant(text: string, send?: boolean): void
+  /** Open the assistant with this text in its input (or send it right away). `conversationId`: null for a new one, left out for the current one. */
+  askAssistant(text: string, send?: boolean, conversationId?: string | null): void
   goTo(date: string, view?: ViewKind): void
 }
 

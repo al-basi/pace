@@ -53,17 +53,15 @@ const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 // ---- State, undo and broadcasting -------------------------------------------------
 
 interface UndoEntry {
-  /** Tells the window a new change from the same one shown again. */
-  id: number
   label: string
   before: Doc
   after: Doc
 }
-let undoId = 1
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
+
 function undoState() {
-  return { undo: undoStack[undoStack.length - 1]?.label ?? null, undoId: undoStack[undoStack.length - 1]?.id ?? 0, redo: redoStack[redoStack.length - 1]?.label ?? null }
+  return { undo: undoStack[undoStack.length - 1]?.label ?? null, redo: redoStack[redoStack.length - 1]?.label ?? null }
 }
 
 function broadcast(extra: Record<string, unknown> = {}): void {
@@ -82,13 +80,13 @@ function dispatch(action: Action, internal = false): void {
   doc = next
   const label = internal ? null : undoLabel(action)
   if (label) {
-    undoStack.push({ id: undoId++, label, before, after: next })
+    undoStack.push({ label, before, after: next })
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
   }
   if (action.type === 'settings/update') applySettings()
   store.save(doc)
-  broadcast()
+  broadcast({ changed: label })
 }
 
 /** Settings that live outside the window. */

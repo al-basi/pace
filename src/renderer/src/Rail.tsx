@@ -1,9 +1,10 @@
 // The narrow strip on the left: where you are, and the few things that apply everywhere.
 
-import { CalendarDays, GraduationCap, House, Redo2, School, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
+import { CalendarDays, GraduationCap, House, PanelLeft, Redo2, School, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
 import type { Screen } from '../../core/types'
 import { useUi } from './app-context'
 import { t } from './i18n'
+import { Logo } from './Logo'
 import { api, useStore } from './store'
 import { cx } from './ui'
 
@@ -14,15 +15,15 @@ const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House }[] 
   { id: 'canvas', label: 'Canvas', key: '4', Icon: School }
 ]
 
-export function Rail({ lookOpen, onLook }: { lookOpen: boolean; onLook(): void }) {
-  const { doc, undoLabel, redoLabel, dispatch } = useStore()
+export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; onLook(): void; onToggleSide(): void }) {
+  const { doc, now, tz, undoLabel, redoLabel, dispatch } = useStore()
   const ui = useUi()
   const undoText = undoLabel ? t('Undo: {what} (Ctrl+Z)', { what: t(undoLabel).toLowerCase() }) : t('Nothing to undo')
   const redoText = redoLabel ? t('Redo: {what} (Ctrl+Shift+Z)', { what: t(redoLabel).toLowerCase() }) : t('Nothing to redo')
   return (
     <nav className="rail glass" aria-label={t('Screens')}>
-      <span className="logo" aria-label="Chroniq">
-        q
+      <span className="logo">
+        <Logo now={now} tz={tz} />
       </span>
       {SCREENS.map(({ id, label, key, Icon }) => (
         <button key={id} type="button" className={cx(doc.ui.screen === id && 'on')} aria-current={doc.ui.screen === id ? 'page' : undefined} aria-label={t(label)} title={`${t(label)} (${key})`} onClick={() => dispatch({ type: 'ui/update', patch: { screen: id } })}>
@@ -30,6 +31,9 @@ export function Rail({ lookOpen, onLook }: { lookOpen: boolean; onLook(): void }
         </button>
       ))}
       <span className="rail-space" />
+      <button type="button" className={cx('side-btn', doc.ui.sidebarOpen && 'open')} aria-label={t('Side bar')} title={t('Side bar (Ctrl+B)')} aria-pressed={doc.ui.sidebarOpen} onClick={onToggleSide}>
+        <PanelLeft size={18} />
+      </button>
       <button type="button" aria-label={undoText} title={undoText} disabled={!undoLabel} onClick={() => api.undo()}>
         <Undo2 size={17} />
       </button>

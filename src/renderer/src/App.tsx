@@ -5,7 +5,7 @@ import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
 import { DayPeek } from './DayPeek'
-import { Chat, type ChatDraft } from './chat/Chat'
+import { Chat, type ChatRequest } from './chat/Chat'
 import { Classes } from './Classes'
 import { EventPanel } from './EventPanel'
 import { Header } from './Header'
@@ -21,7 +21,7 @@ import { Settings } from './settings/Settings'
 import { Sidebar } from './Sidebar'
 import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
-import { Modal, Toasts, cx, inkOn } from './ui'
+import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
 import defaultPicture from './assets/default-picture.jpg'
 import { AgendaView } from './views/AgendaView'
@@ -45,7 +45,10 @@ const SHORTCUTS: [string, string][] = [
   ['← →', 'Previous and next'],
   ['D W M A', 'Day, week, month, list'],
   ['1 2 3 4', 'Home, calendar, classes, Canvas'],
-  ['C', 'Open the assistant'],
+  ['C', 'Open or close the assistant'],
+  ['Ctrl+J', 'The same, also while typing'],
+  ['Ctrl+Shift+N', 'New conversation'],
+  ['Ctrl+B', 'Open or close the side bar'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
   ['Ctrl+,', 'Settings'],
@@ -60,7 +63,7 @@ export function App() {
   const { doc, dispatch, tz, today, info, toast, pending, compare } = store
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [panel, setPanel] = useState<{ key: string; anchor?: DOMRect } | null>(null)
-  const [draft, setDraft] = useState<ChatDraft | null>(null)
+  const [request, setRequest] = useState<ChatRequest | null>(null)
   const { view, date, screen } = doc.ui
 
   const [editing, setEditing] = useState(false)
@@ -96,6 +99,13 @@ export function App() {
     api.setTitleBar({ symbolColor: dark || look.scene !== 'plain' ? '#FFFFFF' : '#17181B' })
   }, [dark, doc.settings.accent, look, picture])
 
+  /** Before a panel moves the screen aside: event details would be left pointing at nothing. Leaving a field saves it. */
+  const makeRoom = () => {
+    if (!document.querySelector('.panel')) return
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    setPanel(null)
+  }
+
   const ui: Ui = useMemo(
     () => ({
       openEvent: (key, anchor) => setPanel({ key, anchor }),
@@ -105,15 +115,28 @@ export function App() {
       openSubject: (id) => setOverlay({ kind: 'subject', id }),
       openDay: (day) => setOverlay({ kind: 'day', day }),
       editView: (id) => setOverlay({ kind: 'view', id }),
-      askAssistant: (text, send = false) => {
+      askAssistant: (text, send = false, conversationId) => {
+        makeRoom()
         dispatch({ type: 'ui/update', patch: { dockOpen: true } })
-        setDraft({ text, send, nonce: Date.now() })
+        setRequest({ text, send, conversationId })
       },
       goTo: (day, nextView) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day, ...(nextView ? { view: nextView } : {}) } })
     }),
     [dispatch]
   )
   const closePanel = useCallback(() => setPanel(null), [])
+
+  const { dockOpen, sidebarOpen } = doc.ui
+  const closeChat = useCallback(() => {
+    // Back to the page at once, so the next single key is a shortcut and not a letter.
+    if (document.activeElement?.closest('.chat')) (document.activeElement as HTMLElement).blur()
+    dispatch({ type: 'ui/update', patch: { dockOpen: false } })
+  }, [dispatch])
+  const toggleChat = () => (dockOpen ? closeChat() : ui.askAssistant(''))
+  const toggleSide = () => {
+    makeRoom()
+    dispatch({ type: 'ui/update', patch: { sidebarOpen: !sidebarOpen } })
+  }
 
   // ---- One-time wiring ----
   const breakMinutes = useRef(doc.settings.breakMinutes)
@@ -175,6 +198,22 @@ export function App() {
         e.preventDefault()
         return setOverlay({ kind: 'quick' })
       }
+      if (mod && !e.altKey && !e.repeat) {
+        const pressed = e.key.toLowerCase()
+        const chatKey = pressed === 'j' || (pressed === 'n' && e.shiftKey)
+        // Something to read steps aside for the chat. A form keeps the keyboard: what is typed in it would be lost.
+        const reading = overlay && ['subject', 'day', 'keys'].includes(overlay.kind)
+        if (chatKey && (!overlay || reading)) {
+          e.preventDefault()
+          setOverlay(null)
+          if (pressed === 'n') return ui.askAssistant('', false, null)
+          return overlay ? ui.askAssistant('') : toggleChat()
+        }
+        if (pressed === 'b' && !overlay) {
+          e.preventDefault()
+          return toggleSide()
+        }
+      }
       if (e.key === 'Escape' && editing && !overlay && !panel) return setEditing(false)
       if (e.key === 'Escape' && overlay && (overlay.kind === 'subject' || overlay.kind === 'day') && !panel) return setOverlay(null)
       if (typing || mod || e.altKey || overlay || panel) return
@@ -210,15 +249,16 @@ export function App() {
         case 'a':
           return setView('agenda')
         case 'c':
+        case 'C':
           e.preventDefault()
-          return ui.askAssistant('')
+          return e.repeat ? undefined : toggleChat()
         case '?':
           return setOverlay({ kind: 'keys' })
       }
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [overlay, panel, editing, date, view, screen, today, ui, dispatch])
+  }, [overlay, panel, editing, date, view, screen, today, ui, dispatch, dockOpen, sidebarOpen])
 
   const days = useMemo(() => {
     if (view === 'day') return [date]
@@ -240,27 +280,33 @@ export function App() {
     <UiContext.Provider value={ui}>
       <div className={cx('backdrop', `scene-${look.scene}`)} aria-hidden="true" />
       <div className={cx('app', info.platform === 'darwin' && 'mac')}>
-        <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} />
-        <div className="stage">
-          <Header editing={editing} onEdit={setEditing} />
-          <main className={cx('screen', `screen-${screen}`)} key={screen}>
-            {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
-            {screen === 'classes' && <Classes />}
-            {screen === 'canvas' && <Canvas />}
-            {screen === 'calendar' && (
-              <>
-                {doc.ui.sidebarOpen && <Sidebar />}
-                <div className={cx('cal glass', proposing && 'proposing')}>
-                  <ProposalBar />
-                  <div className="view" key={view}>
-                    {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
+        <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} onToggleSide={toggleSide} />
+        <div className="deck">
+          <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} />
+          <div className="panels">
+            <Slide open={sidebarOpen} className="slide-side">
+              <Sidebar />
+            </Slide>
+            <div className="stage">
+              <main className={cx('screen', `screen-${screen}`)} key={screen}>
+                {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
+                {screen === 'classes' && <Classes />}
+                {screen === 'canvas' && <Canvas />}
+                {screen === 'calendar' && (
+                  <div className={cx('cal glass', proposing && 'proposing')}>
+                    <ProposalBar />
+                    <div className="view" key={view}>
+                      {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
+                    </div>
                   </div>
-                </div>
-              </>
-            )}
-          </main>
+                )}
+              </main>
+            </div>
+            <Slide open={dockOpen} className="slide-chat">
+              <Chat open={dockOpen} request={request} onTaken={() => setRequest(null)} onClose={closeChat} />
+            </Slide>
+          </div>
         </div>
-        {doc.ui.dockOpen && <Chat draft={draft} onClose={() => dispatch({ type: 'ui/update', patch: { dockOpen: false } })} />}
       </div>
       {lookOpen && <LookPanel onClose={closeLook} onOwnPicture={setOwnPicture} />}
 

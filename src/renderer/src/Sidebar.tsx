@@ -1,13 +1,13 @@
 import { ClassMark } from './ClassMark'
 import { AlertCircle, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useUi } from './app-context'
 import { t } from './i18n'
 import { MiniMonth } from './MiniMonth'
 import { api, useStore } from './store'
 import { IconButton, colorVar, cx } from './ui'
 
-/** Beside the calendar: a small month, what is shown, and the classes. */
+/** Beside every screen: a small month, what is shown, and the classes. */
 export function Sidebar() {
   const { doc, stats, activeView, dispatch } = useStore()
   const ui = useUi()
@@ -16,6 +16,20 @@ export function Sidebar() {
   const local = doc.calendars.filter((c) => c.kind === 'local')
   const subjects = doc.subjects.filter((s) => !s.archived)
   const picked = activeView?.calendarIds ?? null
+
+  // In a narrow window it lies over the screen (see responsive.css), and gives way
+  // once the user turns to what is under it.
+  const ref = useRef<HTMLElement>(null)
+  const stepAside = () => {
+    const slide = ref.current?.parentElement
+    if (slide && parseFloat(getComputedStyle(slide).marginRight) < 0) dispatch({ type: 'ui/update', patch: { sidebarOpen: false } })
+  }
+  useEffect(() => {
+    const on = (e: PointerEvent) => (e.target as HTMLElement).closest('.stage') && stepAside()
+    document.addEventListener('pointerdown', on)
+    return () => document.removeEventListener('pointerdown', on)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const refresh = async () => {
     setRefreshing(true)
@@ -45,8 +59,13 @@ export function Sidebar() {
   )
 
   return (
-    <aside className="side glass" aria-label={t('Calendars and classes')}>
-      <MiniMonth onPick={(day) => ui.goTo(day)} />
+    <aside className="side glass" aria-label={t('Side bar')} ref={ref}>
+      <MiniMonth
+        onPick={(day) => {
+          ui.goTo(day)
+          stepAside()
+        }}
+      />
 
       <section className="side-section">
         <header>

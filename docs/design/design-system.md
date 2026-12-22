@@ -36,12 +36,15 @@ Inter (variable), bundled with the app. Sizes run from `--text-xs` (12 px) to `-
 
 ## Narrow windows
 
-Layout follows the width of the area, not of the window, because the assistant takes room too. See the container queries at the end of `app.css`. Below 1060 px the scene switch goes (it is also in the look panel). Below 780 px the header breaks into two rows. Day columns under 92 px show the title only.
+The rail and the header never move. Below the header sit the side bar, the screen and the assistant, and the screen gets what is left. Its layout follows its own width (`stage`), the header follows the width of everything beside the rail (`deck`). See `responsive.css`.
+
+With the assistant open in a window narrower than about 1260 px, the side bar lies over the screen and closes when the screen is used. Day columns under 118 px move the tick below the title, and under 92 px show the title only.
 
 ## Rules
 
 - Text needs a contrast of 4.5:1, or 3:1 for the large headline. Check it on Dawn, the brightest scene, and on light glass.
 - Everything works from the keyboard, and `prefers-reduced-motion` switches motion off.
+- Glass moves, it does not fade. An `opacity` below 1 on something around a glass panel switches its blur off until the animation ends.
 - A modifier class must not share its name with a component. `.scrim.top` once picked up the header's rules and moved a dialog to the edge.
 
 ## Checking it

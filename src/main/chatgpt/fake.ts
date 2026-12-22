@@ -13,6 +13,8 @@ export type FakeReply =
   | { failedCode: string; say?: string }
   /** The connection drops without an ending. */
   | { cut: string; call?: { name: string; args: unknown }[] }
+  /** Says this, then keeps thinking until the app gives up. */
+  | { hang: string }
 
 export type FakeSignIn = 'grant' | 'withoutPlan' | 'deny' | 'otherAccount' | 'badNonce' | 'badAudience' | 'badSignature' | 'never'
 
@@ -96,7 +98,17 @@ export function fakeOpenAi(now: () => number = Date.now) {
     )
   }
 
-  const reply = (r: FakeReply): Response => {
+  const reply = (r: FakeReply, signal?: AbortSignal | null): Response => {
+    if ('hang' in r)
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'response.output_text.delta', delta: r.hang })}\n\n`))
+            signal?.addEventListener('abort', () => c.error(signal.reason))
+          }
+        }),
+        { headers: { 'content-type': 'text/event-stream' } }
+      )
     if ('status' in r) return json({ error: { code: r.code, param: r.param, message: 'refused by the fake' } }, r.status)
     const said = 'cut' in r ? r.cut : r.say
     const calls = 'call' in r ? (r.call ?? []) : []
@@ -141,7 +153,7 @@ export function fakeOpenAi(now: () => number = Date.now) {
     if (url === `${RESOURCE}/responses`) {
       init?.signal?.throwIfAborted()
       fake.requests.push({ body: JSON.parse(String(init?.body)) as ResponsesBody, bearer })
-      return reply(fake.replies.shift() ?? { say: 'Done.' })
+      return reply(fake.replies.shift() ?? { say: 'Done.' }, init?.signal)
     }
     throw new Error(`The fake does not know ${url}`)
   }

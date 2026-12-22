@@ -2,12 +2,18 @@
 
 import { useEffect, useRef } from 'react'
 import { DEFAULT_LOOK, DEFAULT_SETTINGS } from '../../core/defaults'
-import type { Look } from '../../core/types'
-import { SCENES } from './Header'
+import type { Look, Scene } from '../../core/types'
 import { t } from './i18n'
 import { api, useStore } from './store'
 import { ColorField, Segmented } from './ui'
 
+const SCENES: { value: Scene; label: string }[] = [
+  { value: 'dawn', label: 'Dawn' },
+  { value: 'dusk', label: 'Dusk' },
+  { value: 'blue', label: 'Blue hour' },
+  { value: 'night', label: 'Night' },
+  { value: 'plain', label: 'Plain' }
+]
 const ACCENTS = ['#FFD79A', '#FC734D', '#FF8FB1', '#B9A7FF', '#7CC7FF', '#0297DE', '#7FE3B0', '#FFFFFF']
 
 export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPicture(dataUrl: string): void }) {
@@ -49,7 +55,7 @@ export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPic
   return (
     <div className="look" role="dialog" aria-label={t('Look')} ref={ref}>
       <div className="look-scenes">
-        {[...SCENES, { value: 'plain' as const, label: 'Plain' }].map((s) => (
+        {SCENES.map((s) => (
           <button key={s.value} type="button" aria-pressed={look.scene === s.value} onClick={() => set({ scene: s.value })}>
             <span className={`look-thumb backdrop scene-${s.value}`} />
             {t(s.label)}

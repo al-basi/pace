@@ -2,7 +2,7 @@
 // which makes undo a matter of keeping the previous document around.
 
 import type { Calendar, ChatMessage, Conversation, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
-import { addMessage } from './conversations'
+import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
@@ -254,6 +254,8 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'chat/rename':
       return { ...doc, conversations: doc.conversations.map((c) => (c.id === a.conversationId ? { ...c, title: a.title.trim() || c.title } : c)) }
     case 'chat/remove':
+      // An answer on its way needs somewhere to land.
+      if (doc.conversations.some((c) => c.id === a.conversationId && isAnswering({ conversations: [c] }))) return doc
       return {
         ...doc,
         conversations: doc.conversations.filter((c) => c.id !== a.conversationId),
