@@ -2,47 +2,241 @@
 .classes {
   flex: 1;
   min-height: 0;
+  /* A few classes keep the width of a column, so the picture shows beside them. */
+  max-width: calc(var(--n) * (460px + var(--gap)));
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  /* The parts of a class. They line up across the row, and the hand-ins take the room that is left. */
+  grid-auto-rows: auto auto auto auto 1fr auto;
   gap: var(--gap);
+  position: relative;
   overflow: auto;
   scrollbar-width: none;
   border-radius: var(--r);
 }
 
 .class {
-  display: flex;
-  flex-direction: column;
+  /* The class colour, moved just far enough from the glass to be seen when it is almost black or white. */
+  --c-seen: oklch(from var(--c) max(l, 0.62) c h);
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
   min-width: 0;
-  padding: 18px;
+  padding-bottom: 16px;
   border-radius: var(--r);
+  overflow: hidden;
+}
+
+[data-theme='light'] .class {
+  --c-seen: oklch(from var(--c) min(l, 0.64) c h);
+}
+
+.class > :not(.class-top) {
+  margin-inline: 16px;
+}
+
+/* Room to spare: one row of classes in a tall window. */
+@media (min-height: 800px) {
+  @container stage (min-width: 1040px) {
+    .few .class {
+      row-gap: 20px;
+      padding-bottom: 18px;
+    }
+
+    .few .class-head {
+      gap: 14px;
+      padding-block: 18px;
+    }
+
+    /* The size is set on the element. */
+    .few .class-head .class-mark {
+      --mark: 60px !important;
+    }
+
+    .few .class-head b {
+      font-size: var(--text-xl);
+    }
+
+    .few .week-strip > span > span {
+      height: 96px;
+    }
+  }
+}
+
+.class.held {
+  z-index: 2;
+  box-shadow: var(--shadow-2);
+  cursor: grabbing;
+}
+
+.class-top {
+  position: relative;
+  display: flex;
+  background: color-mix(in srgb, var(--c) var(--event-mix), var(--surface));
+  color: color-mix(in srgb, var(--c) var(--event-ink-mix), var(--ink));
 }
 
 .class-head {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 30px 14px 16px;
 }
 
-.class-head h2 {
-  font-size: var(--text-xl);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.class-head > span:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.class-head b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  letter-spacing: -0.015em;
   line-height: 1.2;
 }
 
-.class-head span {
+.class-head span span {
+  font-size: var(--text-lg);
+}
+
+.class-head:focus-visible {
+  outline-offset: -4px;
+}
+
+.class-grip {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+
+.class:hover .class-grip,
+.class-grip:focus-visible,
+.class.held .class-grip {
+  opacity: 1;
+}
+
+.class-needs {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.class-needs span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.class-needs svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.needs-overdue {
+  color: var(--danger);
+}
+
+.needs-clear,
+.needs-empty {
+  color: var(--muted);
+  font-weight: 450;
+}
+
+.week-strip {
+  --c: var(--c-seen);
+  width: 100%;
+  display: flex;
+  gap: 3px;
+}
+
+.week-strip > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
   font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.class-next {
-  color: var(--muted);
-  margin: 4px 0 16px;
+.week-strip > span > span {
+  position: relative;
+  width: 100%;
+  height: 58px;
+  border-radius: min(var(--r), 5px);
+  background: var(--sunken);
+  overflow: hidden;
 }
 
-.class-line {
+.week-strip:hover > span > span {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.week-strip .today {
+  color: var(--spark-text);
+  font-weight: 700;
+}
+
+.week-strip i {
+  position: absolute;
+  inset-inline: 2px;
+  min-height: 4px;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.week-strip i.other {
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+
+.week-strip i.past {
+  opacity: 0.5;
+}
+
+.class-next {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.class-next b {
+  color: var(--ink);
+}
+
+.class-next:is(button):hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.class-progress > :first-child {
+  --c: var(--c-seen);
+}
+
+.class-progress > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -53,62 +247,91 @@
   color: var(--muted);
 }
 
-.class-line .btn {
+.class-progress .btn {
   color: var(--ink);
 }
 
-.class h3 {
+.class-handins h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-weight: 600;
-  margin: 22px 0 6px;
 }
 
-.class-list li {
+.class-handins li {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 
-.class-list li > div {
+.class-handins li > div {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.class-list span {
+.class-handins li b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.class-handins li span {
   font-size: var(--text-xs);
   color: var(--muted);
 }
 
-.class-list span.soon {
+.class-handins li .soon {
   color: var(--spark-text);
 }
 
-.class-none {
+.class-handins li .late {
+  color: var(--danger);
+}
+
+.class-handins > p {
   color: var(--muted);
 }
 
 .class-add {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  margin: 8px 0 0 -3px;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-full);
+  color: var(--muted);
+  transition: background var(--fast), color var(--fast), transform var(--med) var(--ease);
+}
+
+.class-add:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.class-add[aria-expanded='true'] {
+  transform: rotate(45deg);
+}
+
+.class-more {
+  padding: 4px 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-.class-add:hover {
+.class-more:hover,
+.class footer button:hover {
   color: var(--ink);
 }
 
 .class footer {
   display: flex;
   justify-content: space-between;
-  margin-top: auto;
-  padding-top: 20px;
   color: var(--muted);
 }
 
@@ -116,8 +339,262 @@
   color: var(--ink);
 }
 
-.class footer button:hover {
+/* ---- Hand-ins: the form and the editable list ---- */
+.handin-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.handin-add input:first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.handin-add input[type='datetime-local'] {
+  flex: 0 1 220px;
+  min-width: 150px;
+}
+
+.class-handins .handin-add {
+  padding: 6px 0 10px;
+}
+
+.class-handins .handin-add input:first-child {
+  flex-basis: 100%;
+}
+
+.class-handins .handin-add input[type='datetime-local'] {
+  flex: 1 1 150px;
+}
+
+.sp-body .handins {
+  padding-inline: 6px;
+}
+
+.handins li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.handins li:last-child {
+  padding-top: 10px;
+}
+
+.handins li > input {
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.handins li > input:hover {
+  border-color: var(--line-strong);
+}
+
+.handins li > input:first-of-type {
+  flex: 1;
+  font-weight: 500;
+}
+
+.handins li > span {
+  width: 28px;
+  color: var(--muted);
+}
+
+.handins .late > span,
+.handins .late > input[type='datetime-local'] {
+  color: var(--danger);
+}
+
+.handins .done > input {
+  color: var(--muted);
+}
+
+.handins .done > input:first-of-type {
+  text-decoration: line-through;
+}
+
+/* ---- The mark ---- */
+/* A hairline keeps a mark in the colour of its background visible. */
+.class-mark:not(.plain) {
+  position: relative;
+}
+
+.class-mark:not(.plain)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 22%, transparent);
+}
+
+.class-mark.plate-light {
+  background: #fff;
+}
+
+.class-mark.plate-dark {
+  background: #1a1a1c;
+}
+
+.class-mark:is(.plate-light, .plate-dark) img {
+  width: 76%;
+  height: 76%;
+}
+
+/* The picture hides the colour, so the edge carries it. */
+.class-mark.picture:not(.plain)::after {
+  box-shadow: inset 0 0 0 max(2px, var(--mark) * 0.06) var(--c);
+}
+
+.mark-btn {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+}
+
+.mark-edit {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--raised);
+}
+
+.mark-edit svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* ---- Choosing an icon ---- */
+.picker {
+  position: fixed;
+  inset: auto;
+  width: 344px;
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--raised);
   color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: visible;
+  animation: view-in var(--fast) var(--ease);
+}
+
+.picker:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.picker.over {
+  outline: 2px dashed var(--ink);
+  outline-offset: -6px;
+}
+
+.picker-kinds {
+  display: flex;
+  gap: 6px;
+}
+
+.picker-kinds button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 4px 7px;
+  border-radius: var(--r-md);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.picker-kinds button:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.picker-kinds [aria-pressed='true'] {
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+
+.picker-own {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1.5px dashed var(--line-strong);
+}
+
+.picker-search {
+  position: relative;
+}
+
+.picker-search svg {
+  position: absolute;
+  left: 11px;
+  top: 10px;
+  color: var(--muted);
+}
+
+.picker-search input {
+  width: 100%;
+  padding-left: 34px;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  align-content: start;
+  gap: 2px;
+  /* Half a row shows that there is more. */
+  height: 180px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.picker-grid button {
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-size: 20px;
+}
+
+.picker-grid button:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.picker-grid button:focus-visible {
+  outline-offset: -2px;
+}
+
+.picker-grid [aria-selected='true'] {
+  background: var(--c);
+  color: var(--mark-ink);
+}
+
+.picker-grid p {
+  grid-column: 1 / -1;
+  padding: 8px 4px;
+  color: var(--muted);
 }
 
 .classes-empty {

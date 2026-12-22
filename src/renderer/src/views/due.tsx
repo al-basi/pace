@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { dayKey, fmtTime } from '../../../core/time'
 import { useUi } from '../app-context'
+import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import { colorVar } from '../ui'
@@ -33,10 +34,12 @@ export function useDueByDay(): Map<string, Due[]> {
 }
 
 export function DueChip({ d }: { d: Due }) {
-  const { doc, tz } = useStore()
+  const { doc, tz, subjects } = useStore()
   const ui = useUi()
+  const s = subjects.get(d.subjectId)
   return (
     <button type="button" className="due" style={colorVar(d.color)} title={t('{code}: {title}, due {time}', { code: d.code, title: d.title, time: fmtTime(d.at, tz, doc.settings.hour12) })} onClick={() => ui.openSubject(d.subjectId)}>
+      {s && <ClassMark s={s} plain />}
       {d.title}
     </button>
   )

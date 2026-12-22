@@ -584,19 +584,13 @@ input.panel-title:hover {
   white-space: nowrap;
 }
 
-.sp-colour {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 28px 2px;
-}
-
 .sp-tabs {
   display: flex;
   gap: 2px;
   padding: 10px 24px 0;
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
+  overflow: auto hidden;
+  scrollbar-width: none;
   flex: none;
 }
 
@@ -674,8 +668,7 @@ input.panel-title:hover {
   background: var(--sunken);
 }
 
-.sp-row > button:not(.check),
-.sp-static {
+.sp-row > button:not(.check) {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -727,17 +720,6 @@ input.panel-title:hover {
 .sp-row.done .sp-date,
 .sp-row.done .sp-time {
   color: var(--muted);
-}
-
-.sp-add {
-  display: flex;
-  gap: 8px;
-  padding: 10px 6px 0;
-}
-
-.sp-add input:first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .field {
@@ -950,7 +932,7 @@ input.panel-title:hover {
 
 .toast button:not(.toast-x) {
   font-weight: 700;
-  color: var(--spark);
+  color: color-mix(in srgb, var(--spark) 34%, var(--paper));
   padding: 2px 8px;
   border-radius: var(--r-sm);
 }
@@ -1229,39 +1211,6 @@ input.panel-title:hover {
   gap: 8px;
   align-items: center;
   color: var(--ink-2);
-}
-
-.deadlines {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.deadlines li {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.deadlines li > span {
-  flex: 1;
-  font-weight: 500;
-}
-
-.deadlines li.done > span {
-  text-decoration: line-through;
-  color: var(--muted);
-}
-
-.deadlines em {
-  font-style: normal;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.deadline-add input:first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .split {

@@ -9,6 +9,7 @@ One picture fills the window. Everything you work with sits on glass panels abov
 - **One sentence on top.** Each screen opens with where you stand, for example "Three left today. Øving 10 is due on Friday." The text is worked out in `src/core/headline.ts`.
 - **One colour is yours.** `--spark` marks today, now, and everything the assistant suggests. Nothing else uses it.
 - **Class colour carries the information.** A block, a dot and a progress strip in the same colour belong to the same class.
+- **A class has a mark.** Its symbol, emoji, picture or letters on its colour (`ClassMark`). Tight places use `plain`, which is the symbol alone.
 - **Suggestions are dashed.** Something the assistant proposes has a dashed outline until you accept it.
 - **The calendar is a grid.** Straight lines, rounded events. The hours stretch to fill the window.
 
@@ -28,7 +29,9 @@ Light glass is never thinner than 72 percent, because dark text on a dark pictur
 
 ## Event colours
 
-Set `--c` on the element. The block background mixes `--c` into `--surface` by `--event-mix`, and the text mixes it into `--ink` by `--event-ink-mix`. Any colour a user picks stays readable in both themes.
+Set `--c` on the element. The block background mixes `--c` into `--surface` by `--event-mix`, and the text mixes it into `--ink` by `--event-ink-mix`. Any colour a user picks stays readable in both themes. The top of a class uses the same mix.
+
+Thin things on glass (progress, the week of a class) use `--c-seen`, the class colour with its lightness moved far enough from the glass to show when the colour is almost black or white.
 
 ## Type and space
 

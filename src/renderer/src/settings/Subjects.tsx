@@ -5,10 +5,12 @@ import { ClassMark } from '../ClassMark'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultRule, matchesSubject } from '../../../core/subjects'
-import { dayKey, fmtDayShort, parseLocalIso, toLocalIso } from '../../../core/time'
+import { parseLocalIso, toLocalIso } from '../../../core/time'
 import type { Subject, SubjectRule } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
+import { HandInList } from '../HandIns'
 import { plural, t } from '../i18n'
+import { ClassIconButton } from '../IconPicker'
 import { useStore } from '../store'
 import { ColorField, CommitInput, Field, IconButton, Switch, colorVar, cx } from '../ui'
 
@@ -61,7 +63,7 @@ export function SubjectsTab({ initial }: { initial?: string }) {
           <Plus size={14} /> {t('Add class')}
         </button>
       </div>
-      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Classes tie lectures, exams and deadlines together. Add one, or subscribe to your timetable and Chroniq will suggest them from the course codes.')}</p>}</div>
+      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Classes tie lectures, exams and hand-ins together. Add one, or subscribe to your timetable and Chroniq will suggest them from the course codes.')}</p>}</div>
     </div>
   )
 }
@@ -71,7 +73,6 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
   const update = (patch: Partial<Subject>) => dispatch({ type: 'subject/update', id: s.id, patch })
   const rule = (patch: Partial<SubjectRule>) => update({ rule: { ...s.rule, ...patch } })
   const st = stats.get(s.id)
-  const [newDeadline, setNewDeadline] = useState({ title: '', due: '' })
 
   // What the rule catches right now, by type.
   const matched = useMemo(() => {
@@ -105,9 +106,10 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
             onFocus={(e) => s.code === 'NEW101' && e.currentTarget.select()}
           />
         </Field>
-        <Field label={t('Icon')}>
-          <ClassMark s={s} />
-        </Field>
+        <div className="field">
+          <span className="field-label">{t('Icon')}</span>
+          <ClassIconButton s={s} size={44} />
+        </div>
       </div>
       <Field label={t('Full name')}>
         <CommitInput value={s.name} onCommit={(v) => update({ name: v.trim() })} placeholder={t('Matematikk 3')} />
@@ -171,34 +173,8 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
         {nearMisses > 0 && <span className="hint">{t('{n} more mention it in calendars that are not ticked.', { n: nearMisses })}</span>}
       </div>
 
-      <h4>{t('Deadlines')}</h4>
-      <ul className="deadlines">
-        {s.deadlines.map((d) => (
-          <li key={d.id} className={cx(d.done && 'done')}>
-            <input type="checkbox" checked={!!d.done} onChange={(e) => update({ deadlines: s.deadlines.map((x) => (x.id === d.id ? { ...x, done: e.target.checked || undefined } : x)) })} aria-label={t('Done')} />
-            <span>{d.title}</span>
-            <em>{fmtDayShort(dayKey(d.dueAt, tz))}</em>
-            <IconButton label={t('Remove deadline')} onClick={() => update({ deadlines: s.deadlines.filter((x) => x.id !== d.id) })}>
-              <Trash2 size={13} />
-            </IconButton>
-          </li>
-        ))}
-        <li className="deadline-add">
-          <input value={newDeadline.title} placeholder={t('Øving 10, lab report…')} onChange={(e) => setNewDeadline({ ...newDeadline, title: e.target.value })} aria-label={t('Deadline title')} />
-          <input type="datetime-local" value={newDeadline.due} onChange={(e) => setNewDeadline({ ...newDeadline, due: e.target.value })} aria-label={t('Due')} />
-          <button
-            type="button"
-            className="btn"
-            disabled={!newDeadline.title.trim() || !newDeadline.due}
-            onClick={() => {
-              update({ deadlines: [...s.deadlines, { id: newId(), title: newDeadline.title.trim(), dueAt: parseLocalIso(newDeadline.due, tz) }].sort((a, b) => a.dueAt - b.dueAt) })
-              setNewDeadline({ title: '', due: '' })
-            }}
-          >
-            {t('Add')}
-          </button>
-        </li>
-      </ul>
+      <h4>{t('Hand-ins')}</h4>
+      <HandInList s={s} />
 
       <div className="form-actions">
         <button type="button" className="btn" onClick={() => update({ archived: s.archived ? undefined : true })}>
