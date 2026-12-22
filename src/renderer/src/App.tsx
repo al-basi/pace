@@ -23,7 +23,7 @@ import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
 import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
-import { pictureUrl } from './pictures'
+import { pictureUrl, shadeFor } from './pictures'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
 import { TimeGrid } from './views/TimeGrid'
@@ -98,6 +98,15 @@ export function App() {
     set('--picture', `url("${picture}")`)
     api.setTitleBar({ symbolColor: dark || look.scene !== 'plain' ? '#FFFFFF' : '#17181B' })
   }, [dark, doc.settings.accent, look, picture])
+  useEffect(() => {
+    let current = true
+    void shadeFor(look.picture !== 'own' ? look.picture : ownPicture ? { own: ownPicture } : 'default')
+      .catch(() => 0.35)
+      .then((shade) => current && document.documentElement.style.setProperty('--headline-shade', shade.toFixed(2)))
+    return () => {
+      current = false
+    }
+  }, [look.picture, ownPicture])
 
   /** Before a panel moves the screen aside: event details would be left pointing at nothing. Leaving a field saves it. */
   const makeRoom = () => {

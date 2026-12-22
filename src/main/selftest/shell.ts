@@ -41,6 +41,14 @@ export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has
   }
   check('every picture can be chosen, loads, and is shown as it is', seen.size === PICTURES.length && names.length === PICTURES.length + 1 && new Set(names).size === names.length, names.join(', '))
   check('and has a small copy to choose it by', await js<boolean>(`Promise.all([...document.querySelectorAll('.look-pictures button')].slice(0, ${PICTURES.length}).map((b) => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth <= 320); i.onerror = () => r(false); i.src = getComputedStyle(b).backgroundImage.slice(5, -2) }))).then((all) => all.every(Boolean))`))
+  const shade = () => js<number>(`+getComputedStyle(document.querySelector('#root > .backdrop'), '::before').opacity`)
+  const shades: Record<string, number> = {}
+  for (const id of ['golf-trip', 'private-jet'] as const) {
+    dispatch({ type: 'settings/update', patch: { look: { ...getDoc().settings.look, picture: id } } })
+    await wait(250)
+    shades[id] = await shade()
+  }
+  check('a bright picture is darkened behind the headline, a dark one is left alone', shades['golf-trip'] > 0.3 && shades['golf-trip'] < 0.6 && shades['private-jet'] === 0, JSON.stringify(shades))
   await key('Escape')
   check('Esc closes the look panel', await gone('.look'))
   dispatch({ type: 'settings/update', patch: { look: start } })

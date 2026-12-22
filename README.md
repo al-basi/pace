@@ -105,7 +105,6 @@ src/bridge/    The MCP server (stdio) that forwards to the running app
 src/preload/   The narrow API the window is allowed to use
 src/renderer/  React UI. styles/tokens.css holds every design token
 resources/     planning-instruction.md, the default system prompt
-tools/paint/   paints the oil backgrounds
 docs/          design system, AI integration notes, Canvas, screenshots
 ```
 

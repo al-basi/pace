@@ -127,6 +127,20 @@ kbd {
   inset: 0;
 }
 
+/* Bright pictures are darkened behind the headline, by as much as it needs. */
+#root > .backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 220px;
+  background: linear-gradient(#000 0 34%, rgb(0 0 0 / 55%) 58%, rgb(0 0 0 / 15%) 82%, transparent);
+  opacity: var(--headline-shade, 0);
+}
+
+#root > .backdrop.scene-plain::before {
+  content: none;
+}
+
 .backdrop::after {
   content: '';
   position: absolute;
