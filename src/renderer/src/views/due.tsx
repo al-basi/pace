@@ -11,6 +11,7 @@ import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import { Check, colorVar, cx } from '../ui'
+import type { DayDragger } from './drag'
 import { itemKeys } from './item-keys'
 
 export interface Due {
@@ -82,14 +83,14 @@ export function DueTick({ d, small }: { d: Due; small?: boolean }) {
   return <Check small={small} checked={d.done} label={d.kind === 'todo' ? undefined : d.done ? t('Mark {title} as not handed in', { title: d.title }) : t('Mark {title} as handed in', { title: d.title })} onChange={() => tickDue(dispatch, d)} />
 }
 
-export function DueChip({ d, place }: { d: Due; place?: React.CSSProperties }) {
+export function DueChip({ d, place, drag }: { d: Due; place: React.CSSProperties; drag: DayDragger }) {
   const { doc, tz, dispatch } = useStore()
   const ui = useUi()
   const time = fmtTime(d.at, tz, doc.settings.hour12)
   const label = d.kind === 'exam' ? t('{title}, {time}', { title: d.title, time }) : d.kind === 'todo' ? t('To-do: {title}', { title: d.title }) : t('{code}: {title}, due {time}', { code: d.subject!.code, title: d.title, time })
   const open = () => openDue(ui, d)
   return (
-    <div data-key={d.key} role="button" tabIndex={0} aria-label={d.done ? `${label}, ${t('done')}` : label} title={label} className={cx('due', dueClass(d))} style={{ ...dueColor(d), ...place }} onClick={open} onKeyDown={itemKeys(open, d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
+    <div data-key={d.key} role="button" tabIndex={0} aria-label={d.done ? `${label}, ${t('done')}` : label} title={label} className={cx('due', dueClass(d), drag.dragging === d.key && 'dragging')} style={{ ...dueColor(d), ...place }} onPointerDown={(e) => drag.startDue(e, d)} onClick={(e) => e.detail === 0 && e.target === e.currentTarget && open()} onKeyDown={itemKeys(open, d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
       <DueTick d={d} small />
       <span className="due-title">
         {d.subject && <ClassMark s={d.subject} plain />}

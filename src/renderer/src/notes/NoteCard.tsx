@@ -2,7 +2,7 @@
 
 import { CalendarClock, Check as Tick, ListChecks, ListTodo, Pencil, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { backDays, linkParts, nextLine, noteLines, noteParts, tickLine, toggleBoxes, type BackOn } from '../../../core/notes'
+import { backDays, linkParts, nextLine, noteLines, noteParts, toggleBoxes, type BackOn } from '../../../core/notes'
 import { dayKey, fmtDayShort } from '../../../core/time'
 import type { Note } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -46,7 +46,7 @@ function NoteText({ note, onTopic }: { note: Note; onTopic?(topic: string): void
             <div key={i}>{l.text ? <Words text={l.text} onTopic={onTopic} /> : '\u00a0'}</div>
           ) : (
             <div key={i} className={cx('tick', l.ticked && 'done')}>
-              <Check small checked={l.ticked} label={l.text} onChange={(on) => dispatch({ type: 'note/update', id: note.id, patch: { text: tickLine(note.text, from + i, on) } })} />
+              <Check small checked={l.ticked} label={l.text} onChange={(on) => dispatch({ type: 'note/tick', id: note.id, line: from + i, ticked: on })} />
               <span>
                 <Words text={l.text} onTopic={onTopic} />
               </span>

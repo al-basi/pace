@@ -6,6 +6,7 @@ import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, Lo
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { setDone, setOverlay, setTodoDone } from './done'
+import { tickLine } from './notes'
 import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
 import { DAY } from './time'
@@ -46,6 +47,7 @@ export type Action =
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
   | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>> }
+  | { type: 'note/tick'; id: string; line: number; ticked: boolean }
   | { type: 'note/remove'; id: string }
   /** The note becomes a to-do, and its place among the notes is gone. */
   | { type: 'note/toTodo'; id: string; todo: Todo }
@@ -118,6 +120,7 @@ export function undoLabel(a: Action): string | null {
     case 'todo/plan': return 'To-do planned'
     case 'note/add': return 'Note saved'
     case 'note/update': return 'Note changed'
+    case 'note/tick': return a.ticked ? 'Marked as done' : 'Marked as not done'
     case 'note/remove': return 'Note deleted'
     case 'note/toTodo': return 'Note made into a to-do'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
@@ -260,6 +263,8 @@ export function reduce(doc: Doc, a: Action): Doc {
       return a.note.text.trim() ? { ...doc, notes: [...doc.notes, a.note] } : doc
     case 'note/update':
       return doc.notes.some((n) => n.id === a.id) ? { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n)) } : doc
+    case 'note/tick':
+      return { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, text: tickLine(n.text, a.line, a.ticked) } : n)) }
     case 'note/remove':
       return { ...doc, notes: doc.notes.filter((n) => n.id !== a.id) }
     case 'note/toTodo':

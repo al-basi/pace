@@ -3,7 +3,7 @@
 import { addDays, dayKey } from '../../core/time'
 import type { Driver } from './driver'
 
-export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, check }: Driver): Promise<void> {
+export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf }: Driver): Promise<void> {
   const type = async (text: string) => {
     for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
     await wait(200)
@@ -51,8 +51,12 @@ export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, 
   await type('two')
   await key('Escape')
   check('a list goes on by itself', list()?.text === 'Selftest list #selftopic\n[ ] one\n[ ] two', list()?.text)
+  await js(`document.querySelectorAll('.toast-x').forEach((x) => x.click())`)
+  await wait(400)
+  const messages = await js<number>(`document.querySelectorAll('.toast').length`)
   await clickOn('.note', 'Selftest list', '.tick:last-child .check')
   check('ticking changes that line and does not open the note', !!list()?.text.endsWith('[ ] one\n[x] two') && !(await has('.note.editing')), list()?.text)
+  check('and says nothing about it', messages === 0 && !(await has('.toast')), await js<string>(`[...document.querySelectorAll('.toast')].map((x) => x.innerText).join(' | ')`))
   await clickOn('.note', 'Selftest list', '.topic')
   check('a topic shows only what is about it', (await js<string>(`[...document.querySelectorAll('.note')].map((n) => n.textContent.slice(0, 13)).join()`)) === 'Selftest list' && (await has('.notes-filter button.on', '#selftopic')))
   await js(`document.querySelector('.capture textarea').focus()`)
@@ -114,7 +118,20 @@ export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, 
   check('and is ticked off there', !!errand()?.doneAt && (await has(`${chip}.done`)))
   await js('window.pace.undo()')
   await wait(300)
-  await js(`document.querySelector('${chip}').click()`)
+  dispatch({ type: 'ui/update', patch: { view: 'week' } })
+  await wait(500)
+  const due = errand()!.dueOn!
+  const other = await js<string>(`[...document.querySelectorAll('.tg-dayhead')].map((d) => d.dataset.day).find((d) => d !== '${due}')`)
+  const [at, head] = [(await rectOf(chip))!, (await rectOf(`.tg-dayhead[data-day="${other}"]`))!]
+  const events = getDoc().events.length
+  await drag(at.left + 40, at.top + 8, head.left + 40, at.top + 8)
+  await wait(300)
+  check('dragging it to another day moves it there, and nothing else happens', errand()?.dueOn === other && getDoc().events.length === events && getDoc().ui.screen === 'calendar', `${due} to ${errand()?.dueOn}`)
+  await js('window.pace.undo()')
+  await wait(300)
+  check('which can be undone', errand()?.dueOn === due)
+  const back = (await rectOf(chip))!
+  await click(back.left + 40, back.top + 8)
   await wait(500)
   check('clicking it opens it among the to-dos', getDoc().ui.screen === 'notes' && !errand()?.doneAt && (await js<boolean>(`document.querySelector('.task-edit input')?.value === 'charge the calculator'`)))
   await key('Escape')

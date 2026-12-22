@@ -36,7 +36,7 @@ export function dayItems(events: ViewOcc[], dues: Due[], drag: DayDragger, { sta
     return [{ occ, start, ...daysOf({ allDay: occ.allDay, start, end }, tz) }]
   })
   items.sort((a, b) => rank(a) - rank(b) || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0) || diffDays(b.first, b.last) - diffDays(a.first, a.last) || a.start - b.start)
-  return [...dues.map((due) => ({ first: due.day, last: due.day, due })), ...items]
+  return [...dues.map((due) => ({ first: drag.dayOf(due), last: drag.dayOf(due), due })), ...items]
 }
 
 export function DayLanes({ items, days, rows, drag }: { items: DayItem[]; days: string[]; rows: number; drag: DayDragger }) {
@@ -48,7 +48,7 @@ export function DayLanes({ items, days, rows, drag }: { items: DayItem[]; days: 
     <>
       {shown.map((l) => {
         const place = { gridColumn: `${l.from + 1} / ${l.to + 2}`, gridRow: l.lane + 1 }
-        return l.item.due ? <DueChip key={l.item.due.key} d={l.item.due} place={place} /> : <EventChip key={l.item.occ!.key} occ={l.item.occ!} lane={l} place={place} drag={drag} />
+        return l.item.due ? <DueChip key={l.item.due.key} d={l.item.due} place={place} drag={drag} /> : <EventChip key={l.item.occ!.key} occ={l.item.occ!} lane={l} place={place} drag={drag} />
       })}
       {hidden.map(
         (n, i) =>
