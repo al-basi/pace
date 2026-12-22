@@ -544,8 +544,12 @@ input[type='radio'] {
   display: block;
 }
 
-/* A pale dot would vanish on light glass, so there it takes a deeper shade of the same colour. */
-:root:not([data-theme='dark']) .logo circle {
+.logo .lane {
+  fill: var(--spark);
+}
+
+/* A pale lane would vanish on light glass, so there it takes a deeper shade of the same colour. */
+:root:not([data-theme='dark']) .logo .lane {
   fill: color-mix(in oklab, var(--spark), #8a4a00 62%);
 }
 

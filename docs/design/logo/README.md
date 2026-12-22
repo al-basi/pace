@@ -1,15 +1,15 @@
 # Logo
 
-The ring is a lap and a day on a clock face. The dot is you, on your way round, in the app's accent colour. In the app the ring turns so the dot stands at the real hour.
+A P made of two lanes of a running track. The inner lane, in the app's accent colour, is yours: you hold your own pace, lap after lap.
 
 | File | Use |
 |---|---|
-| `symbol.svg` | The mark, one colour, 32 px and up |
-| `symbol-small.svg` | Heavier, with straight cuts, for under 32 px |
+| `symbol.svg` | The mark, one colour, 24 px and up |
+| `symbol-small.svg` | Drawn on the 16 px grid, for smaller sizes |
 | `lockup.svg` | Mark and name |
-| `icon.svg`, `icon-small.svg` | App icon. `build/icon.ico` uses the small one up to 48 px |
-| `concepts.png` | The three concepts it was chosen from; the other two are the `alternative-*` files. Drawn when the app was called Chroniq |
+| `icon.svg`, `icon-small.svg` | App icon. `build/icon.ico` uses the small one up to 32 px |
+| `alternative-*.svg` | The two others it was chosen from: a footprint that is a P, and the tortoise that wins the race |
 
-Colours: ring white on `#131315`, dot `#FFD79A`. The name is set in Inter 620, as outlines.
+Colours: outer lane white on `#141414`, inner lane `#FFD79A`. Everything is outlines, no text.
 
-Not checked: whether the mark is free as a trademark.
+Not checked: whether the mark is free as a trademark. PayPal's logo is two overlapping Ps, so that is the one to compare with first.

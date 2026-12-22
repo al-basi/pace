@@ -1,18 +1,8 @@
-// The logo: a lap that is also the day on a clock, and a dot that is you, now.
-// In the app it keeps time: the ring opens at the hour it is. Masters are in docs/design/logo.
+// The logo: a P made of two lanes of a running track. The inner one is yours. Masters are in docs/design/logo.
 
-import { minutesOfDay } from '../../core/time'
-
-const HALF_DAY = 12 * 60
-/** The masters are drawn at half past one. */
-const DRAWN_AT = 90
-
-export function Logo({ now, tz }: { now: number; tz: string }) {
-  const turn = (((minutesOfDay(now, tz) % HALF_DAY) - DRAWN_AT) / HALF_DAY) * 360
-  return (
-    <svg viewBox="0 0 256 256" role="img" aria-label="Pace" style={{ transform: `rotate(${turn}deg)` }}>
-      <path fill="currentColor" d="M132.12 16.08A112 112 0 1 0 239.92 123.88A12 12 0 0 0 226.06 112.47L202.12 116.26A12 12 0 0 0 192 128.09A64 64 0 1 1 127.91 64A12 12 0 0 0 139.74 53.88L143.53 29.94A12 12 0 0 0 132.12 16.08Z" />
-      <circle cx="190.23" cy="65.77" r="27" fill="var(--spark)" />
-    </svg>
-  )
-}
+export const Logo = () => (
+  <svg viewBox="0 0 256 256" role="img" aria-label="Pace">
+    <path fill="currentColor" d="M38 244V102A90 90 0 0 1 218 102A90 90 0 0 1 140 191.2V158.75A58 58 0 0 0 186 102A58 58 0 0 0 70 102V244Z" />
+    <path className="lane" d="M84 212V102A44 44 0 0 1 172 102A44 44 0 0 1 140 144.33V102A12 12 0 0 0 116 102V212Z" />
+  </svg>
+)

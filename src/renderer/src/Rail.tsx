@@ -19,7 +19,7 @@ const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House | ty
 ]
 
 export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; onLook(): void; onToggleSide(): void }) {
-  const { doc, now, tz, undoLabel, redoLabel, dispatch } = useStore()
+  const { doc, undoLabel, redoLabel, dispatch } = useStore()
   const ui = useUi()
   const unread = useUnread()
   const undoText = undoLabel ? t('Undo: {what} (Ctrl+Z)', { what: t(undoLabel).toLowerCase() }) : t('Nothing to undo')
@@ -27,7 +27,7 @@ export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; on
   return (
     <nav className="rail glass" aria-label={t('Screens')}>
       <span className="logo">
-        <Logo now={now} tz={tz} />
+        <Logo />
       </span>
       {SCREENS.map(({ id, label, key, Icon }) => (
         <button key={id} type="button" className={cx(doc.ui.screen === id && 'on')} aria-current={doc.ui.screen === id ? 'page' : undefined} aria-label={id === 'canvas' && unread ? t('Canvas, {n} unread', { n: unread }) : t(label)} title={`${t(label)} (${key})`} onClick={() => dispatch({ type: 'ui/update', patch: { screen: id } })}>
