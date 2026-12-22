@@ -22,7 +22,13 @@ export function hasWord(text: string, word: string): boolean {
   const w = word.trim().toLowerCase()
   if (!w) return false
   let i = t.indexOf(w)
+  // "CS 101" is not in "CS 1010".
+  const cut = (at: number) => /\d$/.test(w) && /\d/.test(t[at + w.length] ?? '')
   while (i >= 0) {
+    if (cut(i)) {
+      i = t.indexOf(w, i + 1)
+      continue
+    }
     if (w.length > 5) return true
     if (!isLetter(t[i - 1]) && (w.length === 5 || !isLetter(t[i + w.length]))) return true
     i = t.indexOf(w, i + 1)
@@ -74,7 +80,9 @@ export interface SubjectSuggestion {
   lectures: number
 }
 
-const CODE_RE = /(?<![\p{L}\p{N}])([A-ZÆØÅ]{2,6}\d{3,4})(?![\p{L}\p{N}])/gu
+// "COMP2200", "COMP30024", "BIO101A", and "CS 101" when the word is not one that often has a number.
+const NOT_A_CODE = 'SEC|SECT|SECTION|SEM|TERM|ROOM|ROM|LAB|GRP|GROUP|WEEK|UKE|KAP|NR|KL|ISO|PIN|TLF|TEL'
+const CODE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(\\p{Lu}{2,8}\\d{3,5}\\p{Lu}?|(?!(?:${NOT_A_CODE})[ -])\\p{Lu}{2,5}[ -](?!20[12]\\d)\\d{3,4}\\p{Lu}?)(?![\\p{L}\\p{N}])`, 'gu')
 
 export function findCourseCodes(text: string): string[] {
   return [...text.matchAll(CODE_RE)].map((m) => m[1])

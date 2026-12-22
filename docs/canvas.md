@@ -28,6 +28,8 @@ Press `4`, type the address of your Canvas, and follow the steps.
   2. A hand-in due within 60 days shows the course.
   3. Canvas says that the course is concluded.
   4. The semester in the name, the code or the term, or else the dates of the course.
+     `src/core/semesters.ts` reads semesters, quarters, numbered terms and school years in the usual languages, and turns the seasons around for users south of the equator.
+     A term it cannot place, like "202608" or "Michaelmas", is current when one of its courses is in use.
   5. Signs of life: a newer course with the same code, when it was opened, lectures in the calendar, posts and hand-ins.
 - A course that is not shown brings nothing new into a class, but what the class already has from it stays.
 - Canvas decides title, due date and points. You decide the tick. When Canvas gets the hand-in it is ticked, and a request to try again opens it.

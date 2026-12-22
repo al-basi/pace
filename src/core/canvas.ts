@@ -8,6 +8,7 @@ import { courseStates, isShown } from './canvas-courses'
 import type { CanvasChoices, CanvasSource, Deadline, Doc, FeedData, ID, Subject } from './types'
 import { plain, readHtml, webLink, type Block } from './canvas-html'
 import { countWord, whenDay } from './headline'
+import { withoutSemesters } from './semesters'
 import { defaultRule, findCourseCodes, hasWord } from './subjects'
 import { DAY, atTime, dayKey, dayKeyOf, diffDays, zonedToUtc } from './time'
 import { newId, pickColor } from './util'
@@ -306,18 +307,27 @@ export function classOf(course: CanvasCourse, doc: Pick<Doc, 'subjects' | 'canva
   if (known) return known
   // The longest code wins, so "MA1101" is not taken by a class called "MA".
   const by = (text: string) => doc.subjects.filter((s) => !s.archived && hasWord(text, s.code)).sort((a, b) => b.code.length - a.code.length)[0]
-  return by(course.code) ?? by(course.name) ?? null
+  return by(course.code) ?? by(course.name) ?? doc.subjects.find((s) => !s.archived && isCodeOf(s.code, course)) ?? null
 }
 
-const codeIn = (course: CanvasCourse) => findCourseCodes(`${course.code} ${course.name}`)[0] ?? course.code
+const trimmed = (s: string) => s.replace(/^[\s\-–:,_|]+|[\s\-–:,_|]+$/g, '')
+
+/** "CS 101" in "CS 101-FA26-002". The whole code, without the semester, when it is of no known kind. */
+export const courseCode = (course: CanvasCourse): string => findCourseCodes(withoutSemesters(`${course.code} | ${course.name}`))[0] ?? (trimmed(withoutSemesters(course.code)) || course.code)
+
+/** Whether a class with this code is the course. "CS101" and "CS 101" are the same. */
+export const isCodeOf = (code: string, course: CanvasCourse): boolean => {
+  const squash = (s: string) => s.replace(/[\s_-]/g, '').toLowerCase()
+  return !!code.trim() && (hasWord(`${course.code} ${course.name}`, code) || squash(courseCode(course)) === squash(code))
+}
 
 /** "COMP2200 Algoritmer (2026 HØST)" without the code and the semester. Empty when nothing else is there. */
 export const plainName = (course: CanvasCourse): string =>
-  course.name === course.code ? '' : plain(course.name.replace(codeIn(course), ' ').replace(/\([^)]*\)/g, ' ')).replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, '')
+  course.name === course.code ? '' : trimmed(plain(course.name.replace(courseCode(course), ' ').replace(/\([^)]*\)/g, ' ')))
 
 /** A class made from a course, named the way the user names classes. */
 export function classFromCourse(course: CanvasCourse, subjects: Subject[]): Subject {
-  const code = codeIn(course)
+  const code = courseCode(course)
   return { id: newId(), code, name: plainName(course), color: pickColor(subjects.map((s) => s.color)), deadlines: [], rule: defaultRule(code) }
 }
 
@@ -439,7 +449,7 @@ export function groupHandIns(snapshot: CanvasSnapshot, doc: Doc, now: number): {
 
 export const isUnread = (a: CanvasAnnouncement, doc: Pick<Doc, 'canvasRead'>): boolean => !a.read && !doc.canvasRead.includes(a.id)
 
-export function unreadAnnouncements(snapshot: CanvasSnapshot | null, doc: Pick<Doc, 'subjects' | 'canvas' | 'canvasRead'>): CanvasAnnouncement[] {
+export function unreadAnnouncements(snapshot: CanvasSnapshot | null, doc: Pick<Doc, 'subjects' | 'canvas' | 'canvasRead' | 'settings'>): CanvasAnnouncement[] {
   if (!snapshot) return []
   const shown = isShown(snapshot, doc)
   return snapshot.announcements.filter((a) => shown(a) && isUnread(a, doc))
@@ -468,7 +478,7 @@ export interface CanvasNews {
 }
 
 /** What the user has not been told about: the difference between two refreshes. */
-export function newsSince(before: CanvasSnapshot, now: CanvasSnapshot, doc: Pick<Doc, 'subjects' | 'canvas'>): CanvasNews {
+export function newsSince(before: CanvasSnapshot, now: CanvasSnapshot, doc: Pick<Doc, 'subjects' | 'canvas' | 'settings'>): CanvasNews {
   const follows = isShown(now, doc)
   const known = new Set(before.announcements.map((a) => a.id))
   const graded = new Set(before.grades.map((g) => g.id))

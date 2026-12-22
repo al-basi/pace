@@ -9,7 +9,7 @@ type Class = { id?: string; code: string; archived?: boolean; teaching?: boolean
 /** The ids of the courses that are shown. A class that teaches has lectures for two more months. */
 const run = ({ classes = [], courses, now = DEC, ...p }: Partial<Omit<PickInput, 'classes'>> & { courses: CanvasCourse[]; classes?: Class[] }) => {
   const taught = courses.map((x) => (classes.some((k) => k.teaching && `${x.code} ${x.name}`.includes(k.code)) ? { ...x, lastLecture: now + 60 * D } : x))
-  const r = pickCourses({ choices: {}, handIns: [], lastPost: {}, now, ...p, classes, courses: taught })
+  const r = pickCourses({ choices: {}, handIns: [], lastPost: {}, timezone: 'Europe/Oslo', now, ...p, classes, courses: taught })
   return Object.keys(r).filter((id) => r[id].show).sort()
 }
 const c = (id: string, code: string, name = code, x: Partial<CanvasCourse> = {}): CanvasCourse => ({ id, code, name, ...x })
@@ -69,7 +69,7 @@ describe('which courses are current', () => {
   it('an archived class is a sign that the course is over', () => {
     expect(run({ courses: [c('a', 'COMP2200', 'A'), c('b', 'TDT4100', 'B')], classes: [{ id: '1', code: 'COMP2200', teaching: true }, { id: '2', code: 'TDT4100', archived: true, teaching: false }] })).toEqual(['a'])
   })
-  it('every course gets an answer, and the reason is short', () => { const r = pickCourses({ classes: [], choices: {}, handIns: [], lastPost: {}, now: DEC, courses: [c('a', 'COMP2200-26H'), c('b', 'TDT4100-24V')] }); expect(Object.keys(r).sort()).toEqual(['a', 'b']); for (const p of Object.values(r)) expect(p.why.split(' ').length).toBeLessThanOrEqual(4) })
+  it('every course gets an answer, and the reason is short', () => { const r = pickCourses({ classes: [], choices: {}, handIns: [], lastPost: {}, timezone: 'Europe/Oslo', now: DEC, courses: [c('a', 'COMP2200-26H'), c('b', 'TDT4100-24V')] }); expect(Object.keys(r).sort()).toEqual(['a', 'b']); for (const p of Object.values(r)) expect(p.why.split(' ').length).toBeLessThanOrEqual(4) })
 })
 
 describe('courses that are easy to get wrong', () => {
@@ -117,7 +117,7 @@ describe('courses that are easy to get wrong', () => {
     expect(run({ courses: [old('a', true), old('b', false), c('o', 'TMA4100-24H', 'M1', { favorite: true })] })).toEqual([])
   })
   it('says why, and what it would do without the user', () => {
-    const r = pickCourses({ classes: [], choices: { a: 'hide' }, handIns: [], lastPost: {}, now: DEC, courses: [c('a', 'COMP2200-26H'), c('o', 'TMA4100-25H'), c('n', 'TDT4180-27V')] })
+    const r = pickCourses({ classes: [], choices: { a: 'hide' }, handIns: [], lastPost: {}, timezone: 'Europe/Oslo', now: DEC, courses: [c('a', 'COMP2200-26H'), c('o', 'TMA4100-25H'), c('n', 'TDT4180-27V')] })
     expect(r).toEqual({ a: { show: false, why: 'You hid this', auto: true }, o: { show: false, why: 'Autumn 2025', auto: false }, n: { show: false, why: 'Starts in January', auto: false } })
   })
 })
