@@ -1,10 +1,12 @@
 // The widgets. Each one is a small component that reads from the store and a
 // config object the user edits in place. To add a widget: add its type to
-// WidgetType, a catalog entry in core/defaults.ts, and a component here.
+// WidgetType, its entries in core/defaults.ts, and a component here.
+// Sizes come from the grid, so a widget fits itself to its box in home.css.
 
 import { ClassMark } from '../ClassMark'
 import { Flame, Pause, Play, Square, Wand2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
 import { freeSlots } from '../../../core/freetime'
 import { planStudySessions } from '../../../core/planner'
@@ -13,28 +15,20 @@ import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceSta
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
 import type { SubjectStats } from '../../../core/subjects'
 import type { WidgetInstance } from '../../../core/types'
-import { newId } from '../../../core/util'
+import { clamp, newId } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
+import { DateField } from '../fields'
 import { plural, t } from '../i18n'
 import { MiniMonth } from '../MiniMonth'
 import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, CommitTextarea, Segmented, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
+import { FreeTime } from './FreeTime'
+import { Links } from './Links'
+import { Empty, Meta, str, useConfig, type WidgetProps } from './parts'
+import { TodoList, TodoMeta } from './Todo'
 
 export const widgetName = (type: string) => WIDGET_CATALOG.find((w) => w.type === type)?.name ?? type
-
-type Props = { w: WidgetInstance; configuring: boolean }
-type Config = Record<string, unknown>
-const str = (c: Config, k: string, fallback = '') => (typeof c[k] === 'string' ? (c[k] as string) : fallback)
-
-function useConfig(w: WidgetInstance) {
-  const { dispatch } = useStore()
-  return (patch: Config) => dispatch({ type: 'widget/update', id: w.id, config: patch })
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="w-empty">{children}</p>
-}
 
 /** Runs the built-in planner and files the result as a proposal. */
 export function usePlanner() {
@@ -52,15 +46,12 @@ export function usePlanner() {
   }
 }
 
-/** The small count in a widget's top right corner. */
-const Meta = ({ children }: { children: ReactNode }) => <span className="widget-meta">{children}</span>
-
 // ---- Today ----------------------------------------------------------------------
 
-function useToday() {
+function useDay(offset = 0) {
   const { visible, tz, today } = useStore()
-  const from = dayStart(today, tz)
-  const to = dayStart(addDays(today, 1), tz)
+  const from = dayStart(addDays(today, offset), tz)
+  const to = dayStart(addDays(today, offset + 1), tz)
   return visible.filter((o) => !o.ghost && o.end > from && o.start < to)
 }
 
@@ -70,36 +61,47 @@ function AgendaMeta() {
   return left ? <Meta>{t('{n} left', { n: left })}</Meta> : null
 }
 
+/** What is left comes first. What has been waits below it to be ticked off, then comes tomorrow. */
 function Agenda() {
-  const { now, tz, doc, subjects, dispatch } = useStore()
-  const ui = useUi()
-  const list = useToday()
-  const box = useRef<HTMLUListElement>(null)
-  const first = list.find((o) => !o.allDay && o.end > now)?.key
-  // Keep what is left in view when the morning no longer fits.
-  useEffect(() => {
-    const row = box.current?.querySelector<HTMLElement>('[data-first]')
-    if (row && box.current) box.current.scrollTop = row.offsetTop - box.current.offsetTop - 44
-  }, [first])
-  if (!list.length) return <Empty>{t('Nothing today.')}</Empty>
+  const { now } = useStore()
+  const list = useDay()
+  const tomorrow = useDay(1)
+  const past = (o: ViewOcc) => !o.allDay && o.end <= now
+  const left = list.filter((o) => !past(o))
+  if (!list.length && !tomorrow.length) return <Empty>{t('Nothing today or tomorrow.')}</Empty>
   return (
-    <ul className="rows" ref={box}>
-      {list.map((o) => {
-        const code = o.subjectId ? subjects.get(o.subjectId)?.code : undefined
-        const sub = [code && !o.title.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
-        return (
-          <li key={o.key} data-first={o.key === first || undefined} className={cx(o.done && 'done', !o.allDay && o.end <= now && 'past')} style={colorVar(o.color)}>
-            <time>{o.allDay ? t('day') : fmtTime(o.start, tz, doc.settings.hour12)}</time>
-            <i className="dot" />
-            <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-              <b>{o.title}</b>
-              <span>{sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}</span>
-            </button>
-            <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
-          </li>
-        )
-      })}
+    <ul className="rows">
+      {left.map((o) => (
+        <AgendaRow key={o.key} o={o} />
+      ))}
+      {!left.length && <li className="rows-note">{t('Nothing left today.')}</li>}
+      {[
+        { label: t('Earlier today'), rows: list.filter(past) },
+        { label: t('Tomorrow'), rows: tomorrow }
+      ].map(({ label, rows }) => rows.length > 0 && [<li key={label} className="rows-head">{label}</li>, ...rows.map((o) => <AgendaRow key={label + o.key} o={o} past={past(o)} />)])}
     </ul>
+  )
+}
+
+function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
+  const { tz, doc, subjects, dispatch } = useStore()
+  const ui = useUi()
+  const code = o.subjectId ? subjects.get(o.subjectId)?.code : undefined
+  const sub = [code && !o.title.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
+  const time = o.allDay ? t('day') : fmtTime(o.start, tz, doc.settings.hour12)
+  return (
+    <li className={cx(o.done && 'done', past && 'past')} style={colorVar(o.color)}>
+      <time>{time}</time>
+      <i className="dot" />
+      <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+        <b>{o.title}</b>
+        <span>
+          <i className="if-narrow">{time} </i>
+          {sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}
+        </span>
+      </button>
+      <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
+    </li>
   )
 }
 
@@ -108,29 +110,29 @@ function Agenda() {
 function Now() {
   const { now, tz, doc, today } = useStore()
   const ui = useUi()
-  const list = useToday().filter((o) => !o.allDay)
+  const list = useDay().filter((o) => !o.allDay)
   const current = list.find((o) => o.start <= now && o.end > now)
   const next = list.find((o) => o.start > now)
   const minutes = (ms: number) => fmtDuration(Math.max(1, Math.round(ms / MIN)))
   return (
     <button type="button" className="now" style={colorVar((current ?? next)?.color ?? 'var(--spark)')} onClick={() => ui.goTo(today, 'day')}>
-      <span className="now-big">
-        <strong>{current ? minutes(current.end - now) : next ? minutes(next.start - now) : t('Free')}</strong>
-        {current ? t('left of {title}', { title: current.title }) : next ? t('until {title}', { title: next.title }) : ''}
+      <span className="big">
+        <strong>{current ? minutes(current.end - now) : next ? minutes(next.start - now) : t('Free')}</strong>{' '}
+        {current ? t('left of {title}', { title: current.title }) : next ? t('until {title}', { title: next.title }) : t('for the rest of the day')}
       </span>
       {current && (
         <span className="meter">
           <span className="meter-done" style={{ width: `${((now - current.start) / (current.end - current.start)) * 100}%` }} />
         </span>
       )}
-      <span className="now-next">{current ? (next ? t('Then {title}, {time}', { title: next.title, time: fmtTime(next.start, tz, doc.settings.hour12) }) : t('Nothing more today')) : next ? [fmtTime(next.start, tz, doc.settings.hour12), next.location].filter(Boolean).join(', ') : t('Nothing more today')}</span>
+      {(current || next) && <span className="now-next">{current ? (next ? t('Then {title}, {time}', { title: next.title, time: fmtTime(next.start, tz, doc.settings.hour12) }) : t('Nothing more today')) : [fmtTime(next!.start, tz, doc.settings.hour12), next!.location].filter(Boolean).join(', ')}</span>}
     </button>
   )
 }
 
 // ---- Countdown ------------------------------------------------------------------------
 
-function Countdown({ w, configuring }: Props) {
+function Countdown({ w, configuring, onConfigure }: WidgetProps) {
   const { doc, now, tz, today } = useStore()
   const setConfig = useConfig(w)
   const exams = doc.subjects.filter((s) => !s.archived && s.examAt && s.examAt > now).sort((a, b) => a.examAt! - b.examAt!)
@@ -139,41 +141,40 @@ function Countdown({ w, configuring }: Props) {
   const customDate = str(w.config, 'date')
   const target = mode === 'date' && customDate ? { title: str(w.config, 'title', t('My date')), day: customDate, color: 'var(--accent)' } : subject ? { title: t('{code} exam', { code: subject.code }), day: dayKey(subject.examAt!, tz), color: subject.color, at: subject.examAt } : null
   const days = target ? diffDays(today, target.day) : 0
+  if (configuring)
+    return (
+      <div className="w-config">
+        <select value={mode === 'date' ? 'date' : (subject?.id ?? '')} onChange={(e) => (e.target.value === 'date' ? setConfig({ mode: 'date' }) : setConfig({ mode: 'exam', subjectId: e.target.value }))} aria-label={t('Count down to')}>
+          {exams.map((s) => (
+            <option key={s.id} value={s.id}>
+              {t('{code} exam', { code: s.code })}
+            </option>
+          ))}
+          <option value="date">{t('A date I choose')}</option>
+        </select>
+        {mode === 'date' && (
+          <>
+            <CommitInput value={str(w.config, 'title')} placeholder={t('What is it?')} onCommit={(v) => setConfig({ title: v })} aria-label={t('Title')} />
+            <DateField value={customDate} onCommit={(date) => setConfig({ date })} aria-label={t('Date')} />
+          </>
+        )}
+      </div>
+    )
+  if (!target) return <Empty action={{ label: t('Choose a date'), onSelect: () => (setConfig({ mode: 'date' }), onConfigure()) }}>{t('Nothing to count down to.')}</Empty>
+  const unit = Math.abs(days) === 1 ? t('day') : t('days')
   return (
-    <>
-      {configuring && (
-        <div className="w-config">
-          <select value={mode === 'date' ? 'date' : (subject?.id ?? '')} onChange={(e) => (e.target.value === 'date' ? setConfig({ mode: 'date' }) : setConfig({ mode: 'exam', subjectId: e.target.value }))} aria-label={t('Count down to')}>
-            {exams.map((s) => (
-              <option key={s.id} value={s.id}>
-                {t('{code} exam', { code: s.code })}
-              </option>
-            ))}
-            <option value="date">{t('A date I choose')}</option>
-          </select>
-          {mode === 'date' && (
-            <>
-              <CommitInput value={str(w.config, 'title')} placeholder={t('What is it?')} onCommit={(v) => setConfig({ title: v })} aria-label={t('Title')} />
-              <input type="date" value={customDate} onChange={(e) => setConfig({ date: e.target.value })} aria-label={t('Date')} />
-            </>
-          )}
-        </div>
-      )}
-      {target ? (
-        <div className="w-count" style={colorVar(target.color)}>
-          <span className="w-count-num">{Math.abs(days)}</span>
-          <span className="w-count-text">
-            <strong>{days === 0 ? t('Today: {title}', { title: target.title }) : days > 0 ? t('{unit} to {title}', { unit: days === 1 ? t('day') : t('days'), title: target.title }) : t('{unit} since {title}', { unit: days === -1 ? t('day') : t('days'), title: target.title })}</strong>
-            <span>
-              {fmtDayShort(target.day)}
-              {'at' in target && target.at ? `, ${fmtTime(target.at, tz, doc.settings.hour12)}` : ''}
-            </span>
-          </span>
-        </div>
-      ) : (
-        <Empty>{t('Set an exam date on a class, or choose a date in this widget’s settings.')}</Empty>
-      )}
-    </>
+    <div className="big spread" style={colorVar(target.color)}>
+      <strong>{Math.abs(days)}</strong>
+      <span>
+        <b>
+          <i className="dot" /> {days === 0 ? t('Today: {title}', { title: target.title }) : days > 0 ? t('{unit} to {title}', { unit, title: target.title }) : t('{unit} since {title}', { unit, title: target.title })}
+        </b>
+        <small>
+          {fmtDayShort(target.day)}
+          {'at' in target && target.at ? `, ${fmtTime(target.at, tz, doc.settings.hour12)}` : ''}
+        </small>
+      </span>
+    </div>
   )
 }
 
@@ -187,14 +188,24 @@ const PACE: Record<PaceStatus, { label: string; tone: string }> = {
   past: { label: 'Finished', tone: 'muted' }
 }
 
+/** The way out of an empty class widget: the classes, or the first one. */
+function useClassesAction() {
+  const { doc, dispatch } = useStore()
+  const ui = useUi()
+  return doc.subjects.some((s) => !s.archived)
+    ? { label: t('Open classes'), onSelect: () => dispatch({ type: 'ui/update', patch: { screen: 'classes' } }) }
+    : { label: t('Add a class'), onSelect: () => ui.openSettings('subjects', 'new') }
+}
+
 function ExamStatus() {
   const { doc, stats, now, tz } = useStore()
   const ui = useUi()
+  const toClasses = useClassesAction()
   const rows = doc.subjects
     .filter((s) => !s.archived && s.examAt && s.examAt > now - DAY)
     .sort((a, b) => a.examAt! - b.examAt!)
     .map((s) => ({ s, pace: examPace(s, stats.get(s.id)!, now, tz, doc.rules)! }))
-  if (!rows.length) return <Empty>{t('Add exam dates to your classes to see how your pace holds up.')}</Empty>
+  if (!rows.length) return <Empty action={toClasses}>{t('No exam dates yet.')}</Empty>
   return (
     <ul className="w-exams">
       {rows.map(({ s, pace }) => (
@@ -252,8 +263,9 @@ function LectureMeta() {
 function LectureProgress() {
   const { doc, stats } = useStore()
   const ui = useUi()
+  const toClasses = useClassesAction()
   const subjects = doc.subjects.filter((s) => !s.archived)
-  if (!subjects.length) return <Empty>{t('Add a class to follow your lectures.')}</Empty>
+  if (!subjects.length) return <Empty action={toClasses}>{t('No classes yet.')}</Empty>
   return (
     <ul className="lectures">
       {subjects.map((s) => {
@@ -278,30 +290,32 @@ function LectureProgress() {
 
 function Backlog() {
   const { doc, stats, tz, dispatch } = useStore()
+  const ui = useUi()
   const plan = usePlanner()
   const items = doc.subjects
     .filter((s) => !s.archived)
     .flatMap((s) => (stats.get(s.id)?.backlog ?? []).map((o) => ({ s, o })))
     .sort((a, b) => a.o.start - b.o.start)
   const open = new Set(doc.events.filter((e) => !e.done).flatMap((e) => e.linkedLectureKeys ?? []))
-  if (!items.length) return <Empty>{t('You are up to date. Every lecture that has been held is reviewed.')}</Empty>
+  if (!items.length) return <Empty>{t('All caught up.')}</Empty>
   return (
     <>
-      <ul className="w-list">
-        {items.slice(0, 7).map(({ s, o }) => (
-          <li key={o.key} className="w-row" style={colorVar(s.color)}>
+      <ul className="rows tight">
+        {items.map(({ s, o }) => (
+          <li key={o.key} style={colorVar(s.color)}>
             <Check small checked={false} onChange={() => setDone(dispatch, o, true)} label={t('Mark as reviewed')} />
-            <span className="w-row-text">
-              <span className="w-time">{fmtDayShort(dayKey(o.start, tz))}</span>
-              <span className="w-bar" />
-              <span className="w-title">{s.code}</span>
-              {open.has(o.key) && <span className="pill muted">{t('planned')}</span>}
-            </span>
+            <i className="dot" />
+            <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+              <b className="if-wide">{s.name || s.code}</b>
+              <b className="if-narrow">{s.code}</b>
+            </button>
+            {open.has(o.key) && <span className="pill">{t('planned')}</span>}
+            <em>{fmtDayShort(dayKey(o.start, tz))}</em>
           </li>
         ))}
       </ul>
       <div className="w-actions">
-        <span>{items.length > 7 ? t('and {n} more', { n: items.length - 7 }) : plural(items.length, 'lecture to review', 'lectures to review')}</span>
+        <span>{plural(items.length, 'lecture', 'lectures')}</span>
         <button type="button" className="btn small" onClick={() => plan()} title={t('Fit review sessions into the free time left this week, following your planning rules')}>
           <Wand2 size={13} /> {t('Plan them')}
         </button>
@@ -312,7 +326,7 @@ function Backlog() {
 
 // ---- Generic progress bar -----------------------------------------------------------------------
 
-function ProgressBar({ w, configuring }: Props) {
+function ProgressBar({ w, configuring }: WidgetProps) {
   const { doc, all, tz, today } = useStore()
   const setConfig = useConfig(w)
   const source = str(w.config, 'source', 'all')
@@ -334,43 +348,43 @@ function ProgressBar({ w, configuring }: Props) {
   const color = kind === 'calendar' ? doc.calendars.find((c) => c.id === id)?.color : kind === 'subject' ? doc.subjects.find((s) => s.id === id)?.color : undefined
   const name = kind === 'calendar' ? doc.calendars.find((c) => c.id === id)?.name : kind === 'subject' ? doc.subjects.find((s) => s.id === id)?.code : kind === 'study' ? t('Study sessions') : t('My own events')
   const rangeText = range === 'today' ? t('today') : range === 'month' ? t('this month') : t('this week')
-  return (
-    <>
-      {configuring && (
-        <div className="w-config">
-          <select value={source} onChange={(e) => setConfig({ source: e.target.value })} aria-label={t('What to count')}>
-            <option value="all">{t('Everything in my own calendars')}</option>
-            <option value="study">{t('Study sessions')}</option>
-            {doc.calendars.map((c) => (
-              <option key={c.id} value={`calendar:${c.id}`}>
-                {t('Calendar: {name}', { name: c.name })}
-              </option>
-            ))}
-            {doc.subjects.map((s) => (
-              <option key={s.id} value={`subject:${s.id}`}>
-                {t('Class: {name}', { name: s.code })}
-              </option>
-            ))}
-          </select>
-          <select value={range} onChange={(e) => setConfig({ range: e.target.value })} aria-label={t('Period')}>
-            <option value="today">{t('Today')}</option>
-            <option value="week">{t('This week')}</option>
-            <option value="month">{t('This month')}</option>
-          </select>
-        </div>
-      )}
-      <div className="w-bigbar" style={colorVar(color ?? 'var(--accent)')}>
-        <div className="w-bigbar-head">
-          <strong>
-            {name ?? t('Removed')}, {rangeText}
-          </strong>
-          <span>{list.length ? t('{done} of {total} done', { done, total: list.length }) : t('nothing planned')}</span>
-        </div>
-        <div className="meter tall" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <span className="meter-done" style={{ width: `${pct}%` }} />
-        </div>
+  if (configuring)
+    return (
+      <div className="w-config">
+        <select value={source} onChange={(e) => setConfig({ source: e.target.value })} aria-label={t('What to count')}>
+          <option value="all">{t('Everything in my own calendars')}</option>
+          <option value="study">{t('Study sessions')}</option>
+          {doc.calendars.map((c) => (
+            <option key={c.id} value={`calendar:${c.id}`}>
+              {t('Calendar: {name}', { name: c.name })}
+            </option>
+          ))}
+          {doc.subjects.map((s) => (
+            <option key={s.id} value={`subject:${s.id}`}>
+              {t('Class: {name}', { name: s.code })}
+            </option>
+          ))}
+        </select>
+        <select value={range} onChange={(e) => setConfig({ range: e.target.value })} aria-label={t('Period')}>
+          <option value="today">{t('Today')}</option>
+          <option value="week">{t('This week')}</option>
+          <option value="month">{t('This month')}</option>
+        </select>
       </div>
-    </>
+    )
+  return (
+    <div className="big spread" style={colorVar(color ?? 'var(--accent)')}>
+      <strong>{list.length ? `${pct}%` : '–'}</strong>
+      <span>
+        <b>
+          {name ?? t('Removed')}, {rangeText}
+        </b>
+        <small>{list.length ? t('{done} of {total} done', { done, total: list.length }) : t('Nothing planned')}</small>
+      </span>
+      <div className="meter tall" role="progressbar" aria-label={name} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <span className="meter-done" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
   )
 }
 
@@ -385,6 +399,7 @@ function DeadlineMeta() {
 function Deadlines() {
   const { doc, now, tz, today, dispatch } = useStore()
   const ui = useUi()
+  const toClasses = useClassesAction()
   const items = doc.subjects
     .filter((s) => !s.archived)
     .flatMap((s) => [
@@ -392,7 +407,7 @@ function Deadlines() {
       ...(s.examAt && s.examAt > now ? [{ s, id: 'exam', title: t('Exam'), at: s.examAt, exam: true }] : [])
     ])
     .sort((a, b) => a.at - b.at)
-  if (!items.length) return <Empty>{t('Nothing to hand in. Add deadlines on a class.')}</Empty>
+  if (!items.length) return <Empty action={toClasses}>{t('Nothing to hand in.')}</Empty>
   return (
     <ul className="rows">
       {items.map((d) => {
@@ -403,7 +418,10 @@ function Deadlines() {
             <i className={cx('dot', d.exam && 'diamond')} />
             <button type="button" className="row-main" onClick={() => ui.openSubject(d.s.id)}>
               <b>{d.title}</b>
-              <span>{d.s.name || d.s.code}</span>
+              <span>
+                <i className="if-narrow">{when} </i>
+                {d.s.name || d.s.code}
+              </span>
             </button>
             <em className={cx(days < 2 && 'soon')}>{when}</em>
             {!d.exam && <Check small checked={false} label={t('Mark {title} as handed in', { title: d.title })} onChange={() => dispatch({ type: 'deadline/update', subjectId: d.s.id, id: d.id, patch: { done: true } })} />}
@@ -436,7 +454,7 @@ function StudyLoad() {
       <div className="w-load-nums">
         <span>
           <strong>{h(data.planned)} h</strong>
-          {t('planned study')}
+          {t('planned')}
         </span>
         <span>
           <strong>{h(data.done)} h</strong>
@@ -444,7 +462,7 @@ function StudyLoad() {
         </span>
         <span>
           <strong>{h(data.free)} h</strong>
-          {t('free time left')}
+          {t('free')}
         </span>
       </div>
       <div className="meter tall" role="img" aria-label={t('{planned} hours of study planned, {done} done, {free} hours free', { planned: h(data.planned), done: h(data.done), free: h(data.free) })}>
@@ -495,28 +513,49 @@ function WeekLoad() {
 
 // ---- Heatmap ---------------------------------------------------------------------------------------------------
 
+/** The size of an element, kept up to date. */
+function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const read = () => setSize((was) => (was.w === el.clientWidth && was.h === el.clientHeight ? was : { w: el.clientWidth, h: el.clientHeight }))
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  return [ref, size] as const
+}
+
 function Heatmap() {
   const { doc, all, today } = useStore()
-  const WEEKS = 14
+  const [box, { w, h }] = useSize<HTMLDivElement>()
+  const GAP = 3
+  // Square cells as tall as the box allows, and as many weeks as then fit beside each other.
+  const cell = clamp(Math.floor((h - 6 * GAP) / 7), 4, 26)
+  const weeks = clamp(Math.floor((w + GAP) / (cell + GAP)), 1, 53)
   const minutes = useMemo(() => studyMinutesByDay(doc, all), [doc, all])
-  const start = addDays(startOfWeek(today, doc.settings.weekStart), -(WEEKS - 1) * 7)
+  const start = addDays(startOfWeek(today, doc.settings.weekStart), -(weeks - 1) * 7)
   const level = (m: number) => (m <= 0 ? 0 : m < 45 ? 1 : m < 100 ? 2 : m < 180 ? 3 : 4)
   let total = 0
-  const cells = Array.from({ length: WEEKS * 7 }, (_, i) => {
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
     const day = addDays(start, i)
     const m = minutes.get(day) ?? 0
     if (day <= today) total += m
     return { day, m, future: day > today }
   })
   return (
-    <>
-      <div className="w-heat" style={{ '--weeks': WEEKS } as React.CSSProperties} role="img" aria-label={t('Study time per day for the last {n} weeks', { n: WEEKS })}>
+    <div className="heatmap">
+      <p className="big">
+        <strong>{fmtDuration(Math.round(total / 60) * 60)}</strong> {t('in {n} weeks', { n: weeks })}
+      </p>
+      <div className="w-heat" ref={box} style={{ '--cell': `${cell}px` } as React.CSSProperties} role="img" aria-label={t('Study time per day for the last {n} weeks', { n: weeks })}>
         {cells.map((c) => (
           <span key={c.day} className={cx('heat', `l${level(c.m)}`, c.future && 'future', c.day === today && 'today')} title={`${fmtDayShort(c.day)}: ${c.m ? fmtDuration(c.m) : t('no study logged')}`} />
         ))}
       </div>
-      <p className="w-foot">{t('{d} in {n} weeks', { d: fmtDuration(total), n: WEEKS })}</p>
-    </>
+    </div>
   )
 }
 
@@ -528,21 +567,20 @@ function Streak() {
   const s = streak(days, today)
   const last = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
   return (
-    <div className="w-streak">
-      <div className={cx('w-streak-num', s.current > 0 && 'lit')}>
-        <Flame size={26} />
-        <strong>{s.current}</strong>
-      </div>
-      <div className="w-streak-text">
-        <strong>{s.current === 1 ? t('day in a row') : t('days in a row')}</strong>
-        <span>{s.todayDone ? t('Best so far: {n}', { n: s.best }) : s.current > 0 ? t('Do something today to keep it going') : t('Tick something off to start')}</span>
-        <div className="w-streak-dots">
-          {last.map((d) => (
-            <span key={d} className={cx(days.has(d) && 'on', d === today && 'today')} title={fmtDayShort(d)}>
-              {t(WEEKDAYS[weekdayOf(d)]).slice(0, 1)}
-            </span>
-          ))}
-        </div>
+    <div className="big spread">
+      <strong className={cx(s.current > 0 && 'lit')}>
+        {s.current} <Flame aria-hidden="true" />
+      </strong>
+      <span>
+        <b>{s.current === 1 ? t('day in a row') : t('days in a row')}</b>
+        <small>{s.todayDone ? t('Best so far: {n}', { n: s.best }) : s.current > 0 ? t('Not yet today') : t('Tick something off to start')}</small>
+      </span>
+      <div className="w-streak-dots">
+        {last.map((d) => (
+          <span key={d} className={cx(days.has(d) && 'on', d === today && 'today')} title={fmtDayShort(d)}>
+            {t(WEEKDAYS[weekdayOf(d)]).slice(0, 1)}
+          </span>
+        ))}
       </div>
     </div>
   )
@@ -629,9 +667,9 @@ function FocusMeta() {
 
 // ---- Notepad ----------------------------------------------------------------------------------------------------------
 
-function Note({ w }: Props) {
+function Note({ w }: WidgetProps) {
   const setConfig = useConfig(w)
-  return <CommitTextarea className="w-note" value={str(w.config, 'text')} placeholder={t('Write anything. It saves when you click away.')} rows={4} onCommit={(v) => setConfig({ text: v })} aria-label={t('Note')} />
+  return <CommitTextarea className="w-note" value={str(w.config, 'text')} placeholder={t('Write anything')} rows={4} onCommit={(v) => setConfig({ text: v })} aria-label={t('Note')} />
 }
 
 // ---- Calendar widgets -------------------------------------------------------------------------------------------------
@@ -653,7 +691,13 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
   const ui = useUi()
   const d0 = dayStart(day, tz)
   const d1 = dayStart(addDays(day, 1), tz)
-  const timed = list.filter((o) => !o.allDay && !o.ghost && o.end > d0 && o.start < d1)
+  const lanes = packColumns(
+    list
+      .filter((o) => !o.allDay && !o.ghost && o.end > d0 && o.start < d1)
+      .map((occ) => ({ occ, top: occ.start <= d0 ? 0 : minutesOfDay(occ.start, tz), bottom: occ.end >= d1 ? 1440 : minutesOfDay(occ.end, tz) })),
+    20
+  )
+  const nowAt = minutesOfDay(now, tz)
   const pct = (min: number) => ((Math.min(Math.max(min, from), to) - from) / (to - from)) * 100
   const hours: number[] = []
   for (let h = from / 60; h <= to / 60; h += labels ? 2 : 3) hours.push(h)
@@ -664,16 +708,16 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
           {labels && <i>{String(h).padStart(2, '0')}</i>}
         </span>
       ))}
-      {timed.map((o) => {
-        const top = pct(o.start <= d0 ? 0 : minutesOfDay(o.start, tz))
-        const bottom = pct(o.end >= d1 ? 1440 : minutesOfDay(o.end, tz))
+      {lanes.map(({ occ: o, col, cols, span, ...at }) => {
+        const top = pct(at.top)
+        const bottom = pct(at.bottom)
         return (
-          <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+          <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%`, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(span / cols) * 100}% - 4px)` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
             <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}` : o.title}</span>
           </button>
         )
       })}
-      {day === today && <span className="tl-now" style={{ top: `${pct(minutesOfDay(now, tz))}%` }} />}
+      {day === today && nowAt >= from && nowAt <= to && <span className="tl-now" style={{ top: `${pct(nowAt)}%` }} />}
     </div>
   )
 }
@@ -714,7 +758,7 @@ function CalMonth() {
   return <MiniMonth follow={false} onPick={(day) => ui.openDay(day)} />
 }
 
-export const WIDGETS: Record<WidgetInstance['type'], { render(p: Props): ReactNode; Meta?: ComponentType; configurable?: boolean }> = {
+export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): ReactNode; Meta?: ComponentType; configurable?: boolean }> = {
   calDay: { render: () => <CalDay /> },
   calWeek: { render: () => <CalWeek />, Meta: WeekMeta },
   calMonth: { render: () => <CalMonth /> },
@@ -731,5 +775,8 @@ export const WIDGETS: Record<WidgetInstance['type'], { render(p: Props): ReactNo
   heatmap: { render: () => <Heatmap /> },
   streak: { render: () => <Streak /> },
   focus: { render: () => <Focus />, Meta: FocusMeta },
-  note: { render: (p) => <Note {...p} /> }
+  note: { render: (p) => <Note {...p} /> },
+  todo: { render: () => <TodoList />, Meta: TodoMeta },
+  freeTime: { render: () => <FreeTime /> },
+  links: { render: (p) => <Links {...p} />, configurable: true }
 }

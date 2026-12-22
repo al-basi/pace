@@ -1,11 +1,12 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
-import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
+import { DAY } from './time'
 import { newId } from './util'
 
 export type Action =
@@ -28,12 +29,19 @@ export type Action =
   | { type: 'deadline/add'; subjectId: string; deadline: Deadline }
   | { type: 'deadline/update'; subjectId: string; id: string; patch: Partial<Omit<Deadline, 'id'>> }
   | { type: 'deadline/remove'; subjectId: string; id: string }
-  | { type: 'widget/add'; widget: WidgetInstance }
+  /** Without `to` it goes last. */
+  | { type: 'widget/add'; widget: WidgetInstance; to?: number }
   | { type: 'widget/update'; id: string; config: Record<string, unknown> }
   | { type: 'widget/remove'; id: string }
   | { type: 'widget/move'; id: string; to: number }
   | { type: 'widget/reset' }
   | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
+  | { type: 'todo/add'; todo: Todo }
+  | { type: 'todo/rename'; id: string; title: string }
+  | { type: 'todo/done'; id: string; done: boolean; at: number }
+  | { type: 'todo/remove'; id: string }
+  /** Sets time aside: adds the event and ties the two together. */
+  | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'view/add'; view: SavedView }
   | { type: 'view/update'; id: string; patch: Partial<SavedView> }
   | { type: 'view/remove'; id: string }
@@ -86,11 +94,17 @@ export function undoLabel(a: Action): string | null {
     case 'deadline/update': return !('done' in a.patch) ? 'Hand-in changed' : a.patch.done ? 'Marked as handed in' : 'Marked as not handed in'
     case 'deadline/remove': return 'Hand-in removed'
     case 'widget/add': return 'Widget added'
+    case 'widget/update': return 'Widget changed'
     case 'widget/move': return 'Widget moved'
     case 'widget/layout': return 'Widget resized'
     case 'chat/remove': return 'Conversation deleted'
     case 'widget/remove': return 'Widget removed'
     case 'widget/reset': return 'Layout reset'
+    case 'todo/add': return 'To-do added'
+    case 'todo/rename': return 'To-do changed'
+    case 'todo/done': return a.done ? 'Marked as done' : 'Marked as not done'
+    case 'todo/remove': return 'To-do removed'
+    case 'todo/plan': return 'To-do planned'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
     case 'template/apply': return 'Template applied'
     case 'rules/update': return 'Planning rules changed'
@@ -130,6 +144,11 @@ function setOverlay(overlays: Doc['overlays'], key: string, patch: Partial<Overl
   return copy
 }
 
+const tick = ({ doneAt: _, ...todo }: Todo, done: boolean, at: number): Todo => (done ? { ...todo, doneAt: at } : todo)
+
+/** Finished to-dos older than this are dropped when a new one is written. */
+const KEEP_DONE = 30 * DAY
+
 function setDone(doc: Doc, key: string, done: boolean, at: number, cascade: boolean): Doc {
   if (key.startsWith('f:')) {
     return { ...doc, overlays: setOverlay(doc.overlays, key.slice(2), { done, doneAt: done ? at : undefined }) }
@@ -139,6 +158,7 @@ function setDone(doc: Doc, key: string, done: boolean, at: number, cascade: bool
   if (!ev) return doc
   let next: Doc = {
     ...doc,
+    todos: doc.todos.map((t) => (t.eventId === id ? tick(t, done, at) : t)),
     events: doc.events.map((e) => {
       if (e.id !== id) return e
       const copy: LocalEvent = { ...e, done, doneAt: at }
@@ -230,7 +250,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       return gone.canvas ? { ...next, canvas: { ...next.canvas, removed: [...next.canvas.removed, gone.canvas.id] } } : next
     }
     case 'widget/add':
-      return { ...doc, widgets: [...doc.widgets, a.widget] }
+      return { ...doc, widgets: a.to === undefined ? [...doc.widgets, a.widget] : [...doc.widgets.slice(0, a.to), a.widget, ...doc.widgets.slice(a.to)] }
     case 'widget/update':
       return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, config: { ...w.config, ...a.config } } : w)) }
     case 'widget/remove':
@@ -238,9 +258,27 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'widget/move':
       return { ...doc, widgets: move(doc.widgets, a.id, a.to) }
     case 'widget/reset':
-      return { ...doc, widgets: defaultWidgets() }
+      // A widget that is in both layouts stays the same widget, so it moves into place.
+      return { ...doc, widgets: defaultWidgets().map((w) => ({ ...w, id: doc.widgets.find((x) => x.type === w.type)?.id ?? w.id })) }
     case 'widget/layout':
       return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)) }
+    case 'todo/add':
+      return { ...doc, todos: [...doc.todos.filter((t) => !t.doneAt || t.doneAt > a.todo.createdAt - KEEP_DONE), a.todo] }
+    case 'todo/rename':
+      return a.title.trim() ? { ...doc, todos: doc.todos.map((t) => (t.id === a.id ? { ...t, title: a.title.trim() } : t)) } : doc
+    case 'todo/done': {
+      const todo = doc.todos.find((t) => t.id === a.id)
+      if (!todo) return doc
+      // Planned: the to-do and its event are ticked as one.
+      if (doc.events.some((e) => e.id === todo.eventId)) return setDone(doc, `l:${todo.eventId}`, a.done, a.at, true)
+      return { ...doc, todos: doc.todos.map((t) => (t === todo ? tick(t, a.done, a.at) : t)) }
+    }
+    case 'todo/remove':
+      return { ...doc, todos: doc.todos.filter((t) => t.id !== a.id) }
+    case 'todo/plan': {
+      const added = reduce(doc, { type: 'event/add', event: a.event })
+      return added === doc ? doc : { ...added, todos: added.todos.map((t) => (t.id === a.id ? { ...t, eventId: a.event.id } : t)) }
+    }
     case 'view/add':
       return { ...doc, views: [...doc.views, a.view] }
     case 'view/update':

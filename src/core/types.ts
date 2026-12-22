@@ -83,6 +83,17 @@ export interface CanvasChoices {
   removed: string[]
 }
 
+/** Something to do, with no time of its own until it is planned. */
+export interface Todo {
+  id: ID
+  title: string
+  createdAt: number
+  /** Set = done. */
+  doneAt?: number
+  /** The event that sets time aside for it. The event may since have been deleted. */
+  eventId?: ID
+}
+
 export interface SubjectRule {
   /** Limit matching to these calendars. Empty = any calendar. */
   calendarIds: ID[]
@@ -224,6 +235,9 @@ export type WidgetType =
   | 'calDay'
   | 'calWeek'
   | 'calMonth'
+  | 'todo'
+  | 'freeTime'
+  | 'links'
 
 export interface WidgetInstance {
   id: ID
@@ -320,6 +334,7 @@ export interface Doc {
   subjects: Subject[]
   overlays: Record<string, Overlay>
   widgets: WidgetInstance[]
+  todos: Todo[]
   views: SavedView[]
   settings: Settings
   rules: PlanningRules

@@ -2,12 +2,12 @@
 // screenshots) can see the app with content. The subscribed calendars are
 // written as real .ics text and go through the same parser as any other feed.
 
-import type { Calendar, Doc, Feeds, LocalEvent, Subject } from './types'
+import type { Calendar, Doc, Feeds, LocalEvent, Subject, Todo } from './types'
 import { defaultDoc } from './defaults'
 import { expandFeed, overlayKey } from './feed'
 import { parseIcs } from './ical'
 import { categorize, defaultRule } from './subjects'
-import { DAY, addDays, atTime, dayKey, startOfWeek, weekdayOf } from './time'
+import { DAY, MIN, addDays, atTime, dayKey, startOfWeek, weekdayOf } from './time'
 import { newId } from './util'
 
 const compact = (key: string) => key.replace(/-/g, '')
@@ -144,6 +144,8 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
     { id: newId(), calendarId: life.id, title: "Emma's birthday", start: 0, end: 0, allDay: true, date: addDays(monday, 5), endDate: addDays(monday, 6) }
   ]
   doc.focusLog = [-1, -2, -2, -4, -5, -7, -9, -10, -11, -13, -14, -16].map((d, i) => ({ at: at(d, '19:00'), minutes: 25 + (i % 3) * 25 }))
+  const todo = (title: string, daysAgo: number, doneAgo?: number): Todo => ({ id: newId(), title, createdAt: now - daysAgo * DAY, ...(doneAgo === undefined ? {} : { doneAt: now - doneAgo * MIN }) })
+  doc.todos = [todo('Book the study room for Thursday', 2), todo('Return library books', 4), todo('Buy a birthday present for Emma', 1), todo('Pay the semester fee', 6, 0)]
   // A saved view: just the timetable's lectures and exams plus the study plan.
   doc.views = [{ id: newId(), name: 'Study view', calendarIds: [ntnu.id, plan.id], categories: ['lecture', 'study', 'exam'] }]
   doc.ui.date = today

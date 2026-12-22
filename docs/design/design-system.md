@@ -38,6 +38,22 @@ Thin things on glass (progress, the week of a class) use `--c-seen`, the class c
 
 Inter (variable), bundled with the app. Sizes run from `--text-xs` (12 px) to `--text-3xl` (34 px). Labels use sentence case. Space follows a 4 px base, `--s1` to `--s8`, with `--gap` between panels.
 
+## Widgets
+
+A widget is laid out for the box it gets, never for a fixed size. `.widget` is a size container named `tile`, and `home.css` changes the layout at three points:
+
+| Box | What happens |
+|---|---|
+| One row (under 130 px) | One line: the number and what it is. Lists show their first row |
+| Two columns (under 240 px) | Time and date move into the line under the title |
+| Anything larger | A large, light number first; the chart or the list takes the rest |
+
+`WIDGET_MIN` in `core/defaults.ts` holds the smallest size at which a widget still says something. A list that goes on below its box fades at the bottom. An empty widget says so in a few words and offers the next step.
+
+## Motion
+
+Widgets slide, grow in and shrink away on `transform` and `opacity` only (`home/grid-motion.ts`). `--slow` is for things that travel, `--med` for things that leave. The animation starts from what is on screen, so a second change in the middle of the first does not jump. A script animation has to check `prefers-reduced-motion` itself.
+
 ## Narrow windows
 
 The rail and the header never move. Below the header sit the side bar, the screen and the assistant, and the screen gets what is left. Its layout follows its own width (`stage`), the header follows the width of everything beside the rail (`deck`). See `responsive.css`.

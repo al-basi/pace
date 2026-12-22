@@ -15,6 +15,7 @@ import type { Doc, Feeds } from '../core/types'
 import type { fakeCanvas } from './canvas/fake'
 import type { fakeOpenAi } from './chatgpt/fake'
 import { classShots } from './screenshots-classes'
+import { homeShots } from './screenshots-home'
 
 interface Hooks {
   dispatch(action: Action): void
@@ -43,6 +44,8 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     writeFileSync(join(out, `${name}.jpg`), image.toJPEG(84))
     console.log('wrote', name)
   }
+
+  if (process.argv.includes('--part=home')) return homeShots({ win, dispatch, getDoc, shot })
 
   const click = async (selector: string) => {
     const rect = await win.webContents.executeJavaScript(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r ? { x: r.left + Math.min(r.width / 2, 30), y: r.top + Math.min(r.height / 2, 14) } : null })()`)

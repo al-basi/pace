@@ -50,7 +50,7 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
   useEffect(() => {
     const down = (e: MouseEvent) => {
       const target = e.target as HTMLElement
-      if (ref.current?.contains(target) || target.closest('.date-pop, .ev, .mchip, .chip, .agenda-row, .peek-row, .sp-row, .tl-ev, .w-row, .modal, .toasts, .menu')) return
+      if (ref.current?.contains(target) || target.closest('.date-pop, .ev, .mchip, .agenda-row, .peek-row, .sp-row, .tl-ev, .rows, .modal, .toasts, .menu')) return
       onClose()
     }
     document.addEventListener('mousedown', down)

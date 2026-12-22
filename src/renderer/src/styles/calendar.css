@@ -781,8 +781,7 @@ button.month-wk:hover {
   font-size: var(--text-sm);
 }
 
-.agenda-bar,
-.w-bar {
+.agenda-bar {
   width: 3.5px;
   align-self: stretch;
   min-height: 16px;

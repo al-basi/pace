@@ -52,6 +52,11 @@ export function subtract(window: Interval, busy: Interval[]): Interval[] {
 
 export const isDayOff = (day: string, rules: PlanningRules): boolean => rules.daysOff.includes(weekdayOf(day)) || (rules.holidaysOff && holidayOn(day) !== null)
 
+/** Free time for anything, not just studying: the same waking hours, but days off count and no buffer is kept. */
+export function openTime(input: FreeTimeInput): FreeSlot[] {
+  return freeSlots({ ...input, rules: { ...input.rules, daysOff: [], holidaysOff: false, bufferMinutes: 0 } })
+}
+
 export function freeSlots(input: FreeTimeInput): FreeSlot[] {
   const { rules, tz } = input
   const earliest = parseHHMM(rules.earliestStart, 8 * 60)

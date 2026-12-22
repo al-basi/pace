@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
@@ -39,7 +39,19 @@ const selfTestMode = process.argv.includes('--selftest')
 // Both modes run off-screen against demo data in a throwaway folder.
 const screenshotMode = process.argv.includes('--screenshots') || selfTestMode
 if (process.env.CHRONIQ_DATA_DIR) app.setPath('userData', process.env.CHRONIQ_DATA_DIR)
-else if (screenshotMode) app.setPath('userData', join(app.getPath('temp'), `chroniq-screenshots-${process.pid}`))
+else if (screenshotMode) {
+  // A process id is not enough: Windows gives them out again, and the run would find what an earlier one left behind.
+  const temp = app.getPath('temp')
+  for (const name of readdirSync(temp)) {
+    const old = join(temp, name)
+    try {
+      if (name.startsWith('chroniq-test-') && Date.now() - statSync(old).mtimeMs > 60 * MIN) rmSync(old, { recursive: true, force: true })
+    } catch {
+      /* still in use: the next run takes it */
+    }
+  }
+  app.setPath('userData', mkdtempSync(join(temp, 'chroniq-test-')))
+}
 
 if (!app.requestSingleInstanceLock()) app.quit()
 

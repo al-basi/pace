@@ -49,6 +49,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+J', 'The same, also while typing'],
   ['Ctrl+Shift+N', 'New conversation'],
   ['Ctrl+B', 'Open or close the side bar'],
+  ['E', 'Arrange the home screen'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
   ['Ctrl+,', 'Settings'],
@@ -254,6 +255,9 @@ export function App() {
         case 'C':
           e.preventDefault()
           return e.repeat ? undefined : toggleChat()
+        case 'e':
+        case 'E':
+          return screen === 'dashboard' && setEditing(!editing)
         case '?':
           return setOverlay({ kind: 'keys' })
       }
@@ -291,7 +295,7 @@ export function App() {
             </Slide>
             <div className="stage">
               <main className={cx('screen', `screen-${screen}`)} key={screen}>
-                {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
+                {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
                 {screen === 'classes' && <Classes />}
                 {screen === 'canvas' && <Canvas />}
                 {screen === 'calendar' && (
