@@ -4,6 +4,7 @@
 // The snapshot stands beside the document. applyCanvas is the only way its
 // hand-ins get in, and running it again changes nothing.
 
+import { courseStates, isShown } from './canvas-courses'
 import type { CanvasChoices, CanvasSource, Deadline, Doc, FeedData, ID, Subject } from './types'
 import { plain, readHtml, webLink, type Block } from './canvas-html'
 import { countWord, whenDay } from './headline'
@@ -21,6 +22,17 @@ export interface CanvasCourse {
   /** Total so far, in percent and as a letter. Missing = the school or teacher hides it. */
   score?: number
   grade?: string
+  // What tells an old course from a current one. Schools leave out any of it.
+  /** Canvas: over, by the dates of the course and its term. */
+  concluded?: boolean
+  /** Starred in Canvas, by the user or, without any stars, by Canvas itself. */
+  favorite?: boolean
+  createdAt?: number
+  startAt?: number
+  endAt?: number
+  term?: { name: string; startAt?: number; endAt?: number }
+  /** By the user's calendar: see `withLectures`. */
+  lastLecture?: number
 }
 export interface CanvasHandIn {
   id: string
@@ -68,6 +80,8 @@ export interface CanvasSnapshot {
   courses: CanvasCourse[]
   handIns: CanvasHandIn[]
   announcements: CanvasAnnouncement[]
+  /** The courses that were asked for announcements. Missing = all. */
+  asked?: string[]
   grades: CanvasGrade[]
 }
 
@@ -166,7 +180,23 @@ export function readCourses(json: unknown): CanvasCourse[] {
     // A course that is closed by its dates comes as an id and nothing else.
     if (!id || (!code && !name)) return []
     const mine = rows(c.enrollments).find((e) => number(e.computed_current_score) !== undefined || line(e.computed_current_grade))
-    return [{ id, code: code || name, name: name || code, ...compact({ score: number(mine?.computed_current_score), grade: line(mine?.computed_current_grade) || undefined }) }]
+    const term = isObj(c.term) ? compact({ name: line(c.term.name), startAt: time(c.term.start_at), endAt: time(c.term.end_at) }) : undefined
+    const yes = (v: unknown) => (typeof v === 'boolean' ? v : undefined)
+    return [
+      compact({
+        id,
+        code: code || name,
+        name: name || code,
+        score: number(mine?.computed_current_score),
+        grade: line(mine?.computed_current_grade) || undefined,
+        concluded: yes(c.concluded),
+        favorite: yes(c.is_favorite),
+        createdAt: time(c.created_at),
+        startAt: time(c.start_at),
+        endAt: time(c.end_at),
+        term
+      })
+    ]
   })
 }
 
@@ -262,7 +292,8 @@ export const isAnnouncement = (a: unknown): a is CanvasAnnouncement => isObj(a) 
 export function readSnapshot(v: unknown): CanvasSnapshot | null {
   const each = (list: unknown, ok: (x: Obj) => boolean) => Array.isArray(list) && list.every((x) => isObj(x) && typeof x.id === 'string' && ok(x))
   if (!isObj(v) || v.version !== 1 || !isCanvasKind(v.kind) || [v.fetchedAt, v.from, v.to].some((n) => typeof n !== 'number')) return null
-  if (!each(v.courses, (c) => typeof c.code === 'string' && typeof c.name === 'string') || !each(v.handIns, (h) => inCourse(h, 'dueAt')) || !each(v.grades, (g) => inCourse(g, 'gradedAt'))) return null
+  if (!each(v.courses, (c) => typeof c.code === 'string' && typeof c.name === 'string' && (c.term === undefined || (isObj(c.term) && typeof c.term.name === 'string'))) || !each(v.handIns, (h) => inCourse(h, 'dueAt')) || !each(v.grades, (g) => inCourse(g, 'gradedAt'))) return null
+  if (v.asked !== undefined && !Array.isArray(v.asked)) return null
   if (!Array.isArray(v.announcements) || !v.announcements.every(isAnnouncement)) return null
   return v as unknown as CanvasSnapshot
 }
@@ -271,22 +302,23 @@ export function readSnapshot(v: unknown): CanvasSnapshot | null {
 
 /** The class a course belongs to: what the user chose, otherwise the class whose code is in the course's code. */
 export function classOf(course: CanvasCourse, doc: Pick<Doc, 'subjects' | 'canvas'>): Subject | null {
-  const chosen = doc.canvas.courses[course.id]
-  if (chosen === null) return null
-  const known = doc.subjects.find((s) => s.id === chosen)
+  const known = doc.subjects.find((s) => s.id === doc.canvas.courses[course.id])
   if (known) return known
   // The longest code wins, so "MA1101" is not taken by a class called "MA".
   const by = (text: string) => doc.subjects.filter((s) => !s.archived && hasWord(text, s.code)).sort((a, b) => b.code.length - a.code.length)[0]
   return by(course.code) ?? by(course.name) ?? null
 }
 
-export const isIgnored = (course: string, choices: CanvasChoices): boolean => choices.courses[course] === null
+const codeIn = (course: CanvasCourse) => findCourseCodes(`${course.code} ${course.name}`)[0] ?? course.code
+
+/** "COMP2200 Algoritmer (2026 HØST)" without the code and the semester. Empty when nothing else is there. */
+export const plainName = (course: CanvasCourse): string =>
+  course.name === course.code ? '' : plain(course.name.replace(codeIn(course), ' ').replace(/\([^)]*\)/g, ' ')).replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, '')
 
 /** A class made from a course, named the way the user names classes. */
 export function classFromCourse(course: CanvasCourse, subjects: Subject[]): Subject {
-  const code = findCourseCodes(`${course.code} ${course.name}`)[0] ?? course.code
-  const name = course.name === course.code ? '' : plain(course.name.replace(code, ' ').replace(/\([^)]*\)/g, ' ')).replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, '')
-  return { id: newId(), code, name, color: pickColor(subjects.map((s) => s.color)), deadlines: [], rule: defaultRule(code) }
+  const code = codeIn(course)
+  return { id: newId(), code, name: plainName(course), color: pickColor(subjects.map((s) => s.color)), deadlines: [], rule: defaultRule(code) }
 }
 
 // ---- Into the document ------------------------------------------------------
@@ -310,6 +342,10 @@ function merge(old: Deadline | undefined, h: CanvasHandIn): Deadline {
  * Brings the hand-ins of a snapshot into the classes. Returns the same document
  * when nothing is new. It is not an undo step, and it is run again after undo,
  * redo and every change to classes, so old Canvas data never stays.
+ *
+ * A course that is not shown brings nothing new. What a class already has from
+ * it stays, because it is the user's history. Only when the user hid the course
+ * does what is still open there go away, and showing it brings that back.
  */
 export function applyCanvas(doc: Doc, snapshot: CanvasSnapshot | null): Doc {
   if (!snapshot) return doc
@@ -317,12 +353,20 @@ export function applyCanvas(doc: Doc, snapshot: CanvasSnapshot | null): Doc {
   const matched = new Map(snapshot.courses.map((c) => [c.id, classOf(c, doc)?.id ?? null]))
   const removed = new Set(doc.canvas.removed)
   const fresh = new Set(snapshot.handIns.map((h) => h.id))
+  const states = courseStates(snapshot, doc)
   const had = new Map<string, Deadline>()
-  for (const s of doc.subjects) for (const d of s.deadlines) if (d.canvas) had.set(d.canvas.id, d)
+  const home = new Map<string, ID>()
+  for (const s of doc.subjects)
+    for (const d of s.deadlines) {
+      if (!d.canvas) continue
+      had.set(d.canvas.id, d)
+      home.set(d.canvas.id, s.id)
+    }
 
   const wanted = new Map<ID, CanvasHandIn[]>()
   for (const h of snapshot.handIns) {
-    const id = matched.get(h.course)
+    const hiddenByUser = doc.canvas.shown[h.course] === 'hide'
+    const id = states[h.course]?.show ? matched.get(h.course) : hiddenByUser && !had.get(h.id)?.done ? null : home.get(h.id)
     if (id && !removed.has(h.id)) wanted.set(id, [...(wanted.get(id) ?? []), h])
   }
 
@@ -332,6 +376,7 @@ export function applyCanvas(doc: Doc, snapshot: CanvasSnapshot | null): Doc {
     if (removed.has(id) || fresh.has(id)) return false
     // A course that has ended is no longer listed. What was handed in there is history, not gone.
     if (!matched.has(course)) return snapshot.kind !== 'feed' || !!snapshot.cut || d.dueAt < snapshot.from || d.dueAt > snapshot.to
+    if (!states[course].show) return true
     if (matched.get(course) !== s.id) return false
     return !!snapshot.cut || d.dueAt < snapshot.from || d.dueAt > snapshot.to
   }
@@ -355,7 +400,7 @@ export function applyCanvas(doc: Doc, snapshot: CanvasSnapshot | null): Doc {
   })
 
   // A match is remembered, so renaming a class later does not lose its hand-ins.
-  const found = [...matched].filter(([course, id]) => id && doc.canvas.courses[course] !== id)
+  const found = [...matched].filter((m): m is [string, ID] => !!m[1] && states[m[0]].show && doc.canvas.courses[m[0]] !== m[1])
   if (!changed && !found.length) return doc
   return { ...doc, subjects: changed ? subjects : doc.subjects, canvas: found.length ? { ...doc.canvas, courses: { ...doc.canvas.courses, ...Object.fromEntries(found) } } : doc.canvas }
 }
@@ -378,9 +423,10 @@ export function groupHandIns(snapshot: CanvasSnapshot, doc: Doc, now: number): {
   const today = dayKey(now, tz)
   const groups: Record<HandInGroup, HandInRow[]> = { overdue: [], today: [], tomorrow: [], week: [], later: [], done: [] }
   const courses = new Map(snapshot.courses.map((c) => [c.id, c]))
+  const shown = isShown(snapshot, doc)
   for (const handIn of [...snapshot.handIns].sort((a, b) => a.dueAt - b.dueAt)) {
     const course = courses.get(handIn.course)
-    if (!course || isIgnored(course.id, doc.canvas) || doc.canvas.removed.includes(handIn.id)) continue
+    if (!course || !shown(handIn) || doc.canvas.removed.includes(handIn.id)) continue
     const subject = classOf(course, doc)
     const deadline = subject?.deadlines.find((d) => d.canvas?.id === handIn.id) ?? null
     const done = deadline ? !!deadline.done : !!handIn.submitted
@@ -393,7 +439,11 @@ export function groupHandIns(snapshot: CanvasSnapshot, doc: Doc, now: number): {
 
 export const isUnread = (a: CanvasAnnouncement, doc: Pick<Doc, 'canvasRead'>): boolean => !a.read && !doc.canvasRead.includes(a.id)
 
-export const unreadAnnouncements = (snapshot: CanvasSnapshot | null, doc: Pick<Doc, 'canvas' | 'canvasRead'>): CanvasAnnouncement[] => (snapshot?.announcements ?? []).filter((a) => !isIgnored(a.course, doc.canvas) && isUnread(a, doc))
+export function unreadAnnouncements(snapshot: CanvasSnapshot | null, doc: Pick<Doc, 'subjects' | 'canvas' | 'canvasRead'>): CanvasAnnouncement[] {
+  if (!snapshot) return []
+  const shown = isShown(snapshot, doc)
+  return snapshot.announcements.filter((a) => shown(a) && isUnread(a, doc))
+}
 
 export const isStarred = (a: CanvasAnnouncement, doc: Pick<Doc, 'canvasStarred'>): boolean => doc.canvasStarred.some((x) => x.id === a.id)
 
@@ -418,15 +468,16 @@ export interface CanvasNews {
 }
 
 /** What the user has not been told about: the difference between two refreshes. */
-export function newsSince(before: CanvasSnapshot, now: CanvasSnapshot, choices: CanvasChoices): CanvasNews {
-  const follows = (x: { course: string }) => !isIgnored(x.course, choices)
+export function newsSince(before: CanvasSnapshot, now: CanvasSnapshot, doc: Pick<Doc, 'subjects' | 'canvas'>): CanvasNews {
+  const follows = isShown(now, doc)
   const known = new Set(before.announcements.map((a) => a.id))
   const graded = new Set(before.grades.map((g) => g.id))
   const was = new Map(before.handIns.map((h) => [h.id, h]))
   const open = now.handIns.filter((h) => follows(h) && !h.submitted && h.dueAt > now.fetchedAt)
   return {
     // A course that could not be read for a while brings old announcements back: those are not news.
-    announcements: now.announcements.filter((a) => follows(a) && !a.read && !known.has(a.id) && a.postedAt > before.fetchedAt - DAY),
+    // Nor are those of a course the user has just asked to see.
+    announcements: now.announcements.filter((a) => follows(a) && (before.asked?.includes(a.course) ?? true) && !a.read && !known.has(a.id) && a.postedAt > before.fetchedAt - DAY),
     // Further ahead than last time was looked at is not the same as added since.
     added: open.filter((h) => !was.has(h.id) && h.dueAt <= before.to),
     moved: open.filter((h) => was.has(h.id) && was.get(h.id)!.dueAt !== h.dueAt),

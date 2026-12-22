@@ -70,7 +70,9 @@ export type Action =
   | { type: 'focus/log'; entry: FocusEntry }
   | { type: 'template/apply'; id: string }
   /** null = ignore the course. `create` adds the class first, so both are one undo step. */
-  | { type: 'canvas/match'; course: string; classId: string | null; create?: Subject }
+  | { type: 'canvas/match'; course: string; classId: string; create?: Subject }
+  /** null = Pace decides again. `on` is what the user sees happen. */
+  | { type: 'canvas/show'; course: string; choice: 'show' | 'hide' | null; on: boolean }
   | { type: 'canvas/read'; ids: string[] }
   | { type: 'canvas/star'; announcement: CanvasAnnouncement; on: boolean }
   | { type: 'canvas/bringBack' }
@@ -121,7 +123,8 @@ export function undoLabel(a: Action): string | null {
     case 'template/apply': return 'Template applied'
     case 'rules/update': return 'Planning rules changed'
     case 'instruction/set': return 'Instruction changed'
-    case 'canvas/match': return a.classId === null ? 'Course ignored' : 'Course matched'
+    case 'canvas/match': return 'Course matched'
+    case 'canvas/show': return a.on ? 'Course shown' : 'Course hidden'
     case 'canvas/bringBack': return 'Hand-ins brought back'
     case 'canvas/clear': return 'Canvas hand-ins removed'
     default: return null
@@ -368,6 +371,10 @@ export function reduce(doc: Doc, a: Action): Doc {
       return applyTemplate(doc, a.id)
     case 'canvas/match':
       return { ...doc, subjects: a.create ? [...doc.subjects, a.create] : doc.subjects, canvas: { ...doc.canvas, courses: { ...doc.canvas.courses, [a.course]: a.classId } } }
+    case 'canvas/show': {
+      const { [a.course]: _was, ...rest } = doc.canvas.shown
+      return { ...doc, canvas: { ...doc.canvas, shown: a.choice ? { ...rest, [a.course]: a.choice } : rest } }
+    }
     case 'canvas/read': {
       const ids = a.ids.filter((id) => !doc.canvasRead.includes(id))
       return ids.length ? { ...doc, canvasRead: [...doc.canvasRead, ...ids].slice(-2000) } : doc
@@ -383,7 +390,7 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'canvas/clear':
       return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.filter((d) => !d.canvas) } : s)) }
     case 'canvas/newSchool':
-      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, removed: [] }, canvasRead: [], canvasStarred: [] }
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, shown: {}, removed: [] }, canvasRead: [], canvasStarred: [] }
     default:
       return doc
   }

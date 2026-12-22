@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
 import { makeBackup, readBackup } from '../core/backup'
+import { withLectures, worthAsking } from '../core/canvas-courses'
 import { applyCanvas, newsSince, newsText, type CanvasLogin, type CanvasSnapshot } from '../core/canvas'
 import type { ChatGptCommand } from '../core/chatgpt'
 import { currentConversation } from '../core/conversations'
@@ -109,6 +110,8 @@ function dispatch(action: Action, internal = false): void {
     redoStack.length = 0
   }
   if (action.type === 'settings/update') applySettings()
+  // Announcements were not asked for while the course was hidden.
+  if (action.type === 'canvas/show' && action.on) void canvas.refresh()
   store.save(doc)
   broadcast({ changed: label })
 }
@@ -119,10 +122,17 @@ function applySettings(): void {
   background?.apply()
 }
 
+/** Undo and redo end here. */
+function go(next: Doc): void {
+  const { shown } = doc.canvas
+  doc = applyCanvas(next, canvasSnapshot)
+  if (doc.canvas.shown !== shown) void canvas.refresh()
+}
+
 function undo(): void {
   const entry = undoStack.pop()
   if (!entry) return
-  doc = applyCanvas(travel(doc, entry.after, entry.before), canvasSnapshot)
+  go(travel(doc, entry.after, entry.before))
   redoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Undone: ${entry.label.toLowerCase()}` })
@@ -131,7 +141,7 @@ function undo(): void {
 function redo(): void {
   const entry = redoStack.pop()
   if (!entry) return
-  doc = applyCanvas(travel(doc, entry.before, entry.after), canvasSnapshot)
+  go(travel(doc, entry.before, entry.after))
   undoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Redone: ${entry.label.toLowerCase()}` })
@@ -203,6 +213,8 @@ function openCanvas(): void {
     logIn: (origin, works, signal) => logIn(origin, works, signal, !fakeSchool),
     now: () => Date.now() + (fakeSchool?.later ?? 0),
     timezone: () => doc.settings.timezone,
+    withLectures: (courses, now) => withLectures(courses, doc, feeds, now),
+    worthAsking: (snapshot) => worthAsking(snapshot, doc),
     snapshot: store.loadCanvas(),
     onChange: (view) => win?.webContents.send('canvas', view),
     onSnapshot: (snapshot, before) => {
@@ -214,7 +226,7 @@ function openCanvas(): void {
         store.save(doc)
         broadcast()
       }
-      const text = snapshot && before && newsText(newsSince(before, snapshot, doc.canvas), snapshot.courses, doc, Date.now(), doc.settings.timezone)
+      const text = snapshot && before && newsText(newsSince(before, snapshot, doc), snapshot.courses, doc, Date.now(), doc.settings.timezone)
       if (text) tellNews(text)
     },
     onNewSchool: () => dispatch({ type: 'canvas/newSchool' }, true)

@@ -24,11 +24,35 @@ export interface FakeHandIn {
 export const SCHOOL = 'https://school.example.edu'
 const PAGE = 4
 
+/** A course as Canvas lists it. Schools leave out most of what would tell old from new. */
+export interface FakeCourse {
+  id: number
+  course_code: string
+  name: string
+  score?: number
+  grade?: string
+  concluded?: boolean
+  is_favorite?: boolean
+  created_at?: string
+  start_at?: string
+  end_at?: string
+  term?: { id: number; name: string; start_at?: string | null; end_at?: string | null }
+}
+
+
 const json = (body: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
 
 export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
   const today = dayKey(now(), tz)
   const at = (days: number, h = 23, m = 59) => atTime(addDays(today, days), h * 60 + m, tz)
+  // Semesters by how far they are from this one, so the school is always in the middle of one.
+  const [year, month] = today.split('-').map(Number)
+  const semester = (from: number) => {
+    const n = year * 2 + (month >= 8 ? 1 : 0) + from
+    const [y, half] = [Math.floor(n / 2), n % 2]
+    return { short: `${y % 100}${half ? 'H' : 'V'}`, long: `${y} ${half ? 'HØST' : 'VÅR'}` }
+  }
+  const [last, before, next] = [semester(-1), semester(-2), semester(1)]
   const fake = {
     token: '7~stand-in-token-that-must-never-be-seen',
     /** The login as it is now. Canvas renews it when it is used, and the old one then no longer works here. */
@@ -42,12 +66,23 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
     /** Courses that keep their announcements to themselves. */
     silent: new Set<number>([104]),
     courses: [
-      { id: 101, course_code: 'MATH2100-26H', name: 'MATH2100 Matematikk 3 (2026 HØST)', score: 88.4, grade: 'B' },
+      { id: 101, course_code: `MATH2100-${semester(0).short}`, name: `MATH2100 Matematikk 3 (${semester(0).long})`, score: 88.4, grade: 'B' },
       { id: 102, course_code: 'COMP2200', name: 'Algoritmer og datastrukturer', score: 92.5, grade: 'A' },
       { id: 103, course_code: 'PHYS1250 V1', name: 'Fysikk' },
       { id: 104, course_code: 'HMS0001', name: 'HMS-kurs for laboratoriearbeid' },
       { id: 105, course_code: 'EXPH0300', name: 'EXPH0300 Examen philosophicum' }
-    ] as { id: number; course_code: string; name: string; score?: number; grade?: string }[],
+    ] as FakeCourse[],
+    /** Courses of other semesters. Canvas lists them just the same. */
+    otherCourses: [
+      { id: 201, course_code: `TDT4180-${next.short}`, name: `TDT4180 Menneske-maskin-interaksjon (${next.long})` },
+      { id: 202, course_code: `TDT4100-${last.short}`, name: `TDT4100 Objektorientert programmering (${last.long})`, score: 91, grade: 'A' },
+      { id: 203, course_code: 'TMA4245', name: 'TMA4245 Statistikk', term: { id: 8, name: last.long, start_at: null, end_at: null } },
+      // The same course as 103, taken a year ago.
+      { id: 204, course_code: `PHYS1250-${before.short}`, name: `PHYS1250 Fysikk (${before.long})` },
+      { id: 205, course_code: `TMA4100-${before.short}`, name: `TMA4100 Matematikk 1 (${before.long})`, score: 77, grade: 'C' },
+      { id: 206, course_code: 'FORKURS', name: 'Forkurs i matematikk', concluded: true, end_at: new Date(now() - 480 * DAY).toISOString() },
+      { id: 207, course_code: 'MTDT', name: 'Programside datateknologi', created_at: new Date(now() - 850 * DAY).toISOString(), term: { id: 1, name: 'Default term', start_at: '2015-01-01T00:00:00Z', end_at: null } }
+    ] as FakeCourse[],
     handIns: [
       { id: 9001, course: 101, title: 'Øving 8', dueAt: at(-12), points: 10, submissions: { submitted: true, graded: true, excused: false, late: false, missing: false, needs_grading: false }, score: 9, gradedAt: at(-9, 14, 5) },
       { id: 9002, course: 101, title: 'Øving 9', dueAt: at(-5), points: 10, submissions: { submitted: true, graded: false, excused: false, late: true, missing: false, needs_grading: true } },
@@ -104,6 +139,16 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
         read_state: 'read',
         html_url: `${SCHOOL}/courses/105/discussion_topics/7004`,
         message: '<p>Kom innom kontoret mellom 10 og 12.</p>'
+      },
+      {
+        id: 7005,
+        title: 'Kontinuasjonseksamen',
+        context_code: 'course_202',
+        posted_at: new Date(now() - 5 * HOUR).toISOString(),
+        user_name: 'Nina Dahl',
+        read_state: 'unread',
+        html_url: `${SCHOOL}/courses/202/discussion_topics/7005`,
+        message: '<p>Oppmelding innen fredag.</p>'
       }
     ] as Record<string, unknown>[],
     /** What the app asked for, and with which token or login. */
@@ -179,7 +224,7 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
         return json({ id: '1', name: 'Student' })
       case 'courses':
         return pages(url, [
-          ...fake.courses.map(({ score, grade, ...c }) => ({ ...c, id: String(c.id), workflow_state: 'available', enrollments: [{ type: 'student', enrollment_state: 'active', ...(q.getAll('include[]').includes('total_scores') ? { computed_current_score: score ?? null, computed_current_grade: grade ?? null } : {}) }] })),
+          ...[...fake.courses, ...fake.otherCourses].map(({ score, grade, ...c }) => ({ ...c, id: String(c.id), workflow_state: 'available', enrollments: [{ type: 'student', enrollment_state: 'active', ...(q.getAll('include[]').includes('total_scores') ? { computed_current_score: score ?? null, computed_current_grade: grade ?? null } : {}) }] })),
           { id: '199', access_restricted_by_date: true }
         ])
       case 'planner/items':

@@ -79,8 +79,10 @@ export interface CanvasSource {
 
 /** What the user has decided about Canvas. What Canvas itself says is not part of the document. */
 export interface CanvasChoices {
-  /** Canvas course to class. null = ignored. Missing = not matched yet. */
-  courses: Record<string, ID | null>
+  /** Canvas course to class. Missing = not matched yet. */
+  courses: Record<string, ID>
+  /** Courses the user shows or hides against what Pace would do. Missing = Pace decides. */
+  shown: Record<string, 'show' | 'hide'>
   /** Hand-ins the user removed, by their id in Canvas. */
   removed: string[]
   /** Whether the assistant may read announcements and grades. Not chosen: see `assistantReads`. */

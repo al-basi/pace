@@ -78,6 +78,14 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
 
   // ---- Canvas, against the stand-in school ----
   const canvasShots = async () => {
+    // Eight courses at once is about as many as a student takes.
+    const extra = [['COMP2410', 'Kommunikasjon, tjenester og nett'], ['TDT4145', 'Datamodellering og databaser'], ['TIØ4101', 'Organisasjon og økonomi']]
+    extra.forEach(([code, name], i) => {
+      const id = 106 + i
+      school.courses.push({ id, course_code: code, name: `${code} ${name}`, score: 84 + i * 3, grade: 'B' })
+      school.handIns.push({ id: 9200 + i, course: id, title: ['Lab 4: Wireshark', 'Prosjekt, del 2', 'Case 3: Investering'][i], dueAt: school.at(4 + i * 2), points: 20, submissions: { submitted: false } })
+      school.announcements.push({ ...school.announcements[2], id: 7200 + i, title: ['Lab 4 kan gjøres hjemme', 'Prosjektgrupper for siste del', 'Gjesteforelesning er lagt ut'][i], context_code: `course_${id}`, read_state: i ? 'unread' : 'read' })
+    })
     go({ screen: 'canvas' })
     await shot('canvas-connect')
     look({}, 'light')
@@ -104,6 +112,10 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     await click('.cv-note .cv-main')
     await clickText('.cv-more', 'Done')
     await shot('canvas-open')
+    await click('.cv-others .cv-more')
+    await js(`document.querySelector('.cv-courses .cv-row:not(.open) .cv-hide').focus()`)
+    await shot('canvas-courses')
+    await click('.cv-others .cv-more')
     await click('.cv-panel[aria-label="To hand in"] .cv-filter button')
     await click('.cv-starred')
     await shot('canvas-filtered')
@@ -124,6 +136,11 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     go({ dockOpen: true })
     await shot('canvas-chat')
     go({ dockOpen: false })
+    win.setContentSize(1000, 680)
+    await wait(400)
+    await shot('small-canvas')
+    win.setContentSize(1480, 920)
+    await wait(400)
     await click('.rail [aria-label="Settings"]')
     await clickText('.settings-nav button', 'Calendars')
     await js(`document.querySelector('.cv-status').scrollIntoView({ block: 'center' })`)
@@ -353,6 +370,4 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   await shot('small-home')
   go({ screen: 'calendar', view: 'week', dockOpen: true })
   await shot('small-week')
-  go({ screen: 'canvas', dockOpen: false })
-  await shot('small-canvas')
 }

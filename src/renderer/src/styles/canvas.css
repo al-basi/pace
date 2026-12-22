@@ -145,8 +145,7 @@
   transform: rotate(180deg);
 }
 
-.cv-panel li + li,
-.cv-totals + ul {
+.cv-panel li + li {
   border-top: 1px solid var(--line);
 }
 
@@ -178,6 +177,10 @@
 }
 
 .cv-main > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -281,21 +284,64 @@
   text-underline-offset: 2px;
 }
 
-.cv-totals {
-  margin-top: 6px;
+.cv-score {
+  display: flex;
+  gap: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
-.cv-score {
-  color: var(--ink-2);
+.cv-score b {
+  min-width: 12px;
+  text-align: right;
+  color: var(--ink);
 }
 
 .cv-courses {
-  margin-top: 6px;
+  margin-top: 8px;
+}
+
+.cv-courses .cv-row {
+  position: relative;
+  min-height: 40px;
+  padding: 4px 0;
+}
+
+.cv-others {
   margin-bottom: 12px;
 }
 
+.cv-others .cv-more {
+  margin-top: 12px;
+}
+
+.cv-others .cv-main b {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* Out of sight until the row is pointed at or tabbed into. */
+.cv-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.cv-row:not(.open):not(:hover):not(:focus-within) .cv-tools {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cv-row:is(:hover, :focus-within) .cv-score {
+  display: none;
+}
+
+.cv-row.open:not(:hover):not(:focus-within) .cv-hide {
+  display: none;
+}
+
 .cv-courses select {
-  width: 140px;
+  width: 104px;
   flex: none;
   min-height: 30px;
   padding: 3px 6px;
@@ -303,13 +349,9 @@
 }
 
 /* Waiting for a choice. */
-.cv-courses select.open {
+.cv-courses .open select {
   border-color: var(--ink);
   font-weight: 600;
-}
-
-.cv-courses .ignored > :not(select) {
-  opacity: 0.6;
 }
 
 .cv-status {
@@ -495,6 +537,17 @@
 
   .cv-panel {
     overflow: visible;
+  }
+
+  /* More marks than there is room for beside the title */
+  .cv-panel > header:has(.cv-filter > :nth-child(7)) {
+    flex-wrap: wrap;
+
+    .cv-filter {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
   }
 
   .cv-side {

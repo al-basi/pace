@@ -83,9 +83,12 @@ function canvasSource(v: unknown): CanvasSource | undefined {
 
 function canvasChoices(v: unknown): CanvasChoices {
   const c = isObj(v) ? v : {}
+  const entries = (x: unknown) => (isObj(x) ? Object.entries(x) : [])
   return {
     ...(typeof c.assistant === 'boolean' ? { assistant: c.assistant } : {}),
-    courses: isObj(c.courses) ? Object.fromEntries(Object.entries(c.courses).filter((e): e is [string, string | null] => e[1] === null || !!optStr(e[1]))) : {},
+    courses: Object.fromEntries(entries(c.courses).filter((e): e is [string, string] => !!optStr(e[1]))),
+    // A hidden course was once a course without a class.
+    shown: Object.fromEntries([...entries(c.courses).flatMap(([id, x]) => (x === null ? [[id, 'hide']] : [])), ...entries(c.shown).filter((e) => e[1] === 'show' || e[1] === 'hide')]),
     removed: strList(c.removed)
   }
 }

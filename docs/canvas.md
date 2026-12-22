@@ -22,7 +22,14 @@ Press `4`, type the address of your Canvas, and follow the steps.
 
 ## What happens to the hand-ins
 
-- A hand-in becomes a normal deadline in the class its course belongs to. The class is found from the course code, and can be changed, made or ignored under Courses.
+- A hand-in becomes a normal deadline in the class its course belongs to. The class is found from the course code, and can be changed or made under Courses.
+- Canvas lists old courses too, because many are never closed. Pace shows the current ones and folds the rest under "Not shown", each with the reason. The rule is in `src/core/canvas-courses.ts`. The first of these that knows, decides:
+  1. What the user chose with Show or Hide.
+  2. A hand-in due within 60 days shows the course.
+  3. Canvas says that the course is concluded.
+  4. The semester in the name, the code or the term, or else the dates of the course.
+  5. Signs of life: a newer course with the same code, when it was opened, lectures in the calendar, posts and hand-ins.
+- A course that is not shown brings nothing new into a class, but what the class already has from it stays.
 - Canvas decides title, due date and points. You decide the tick. When Canvas gets the hand-in it is ticked, and a request to try again opens it.
 - A hand-in you had already written down (same title, same day) is taken over, not doubled.
 - One that is deleted in Canvas goes away. One you remove stays away until you press "Bring back". Old ones, and those in courses that have ended, stay.

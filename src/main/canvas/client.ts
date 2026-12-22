@@ -2,7 +2,7 @@
 // own address. A redirect is never followed, because it would take the token
 // or the private link with it. Errors carry a code and nothing from the request.
 
-import { canvasProblem, readAnnouncements, readCourses, readFeedHandIns, readGrades, readPlanner, type CanvasProblemCode, type CanvasSnapshot } from '../../core/canvas'
+import { canvasProblem, readAnnouncements, readCourses, readFeedHandIns, readGrades, readPlanner, type CanvasCourse, type CanvasProblemCode, type CanvasSnapshot } from '../../core/canvas'
 import { parseIcs } from '../../core/ical'
 import { DAY } from '../../core/time'
 import { USER_AGENT } from '../feeds'
@@ -13,6 +13,10 @@ export interface ClientDeps {
   fetch: Fetch
   sleep(ms: number): Promise<void>
   now(): number
+  /** Adds what the user's calendar knows about each course. */
+  withLectures(courses: CanvasCourse[], now: number): CanvasCourse[]
+  /** The courses to ask for announcements. `snapshot` has none yet. */
+  worthAsking(snapshot: CanvasSnapshot): CanvasCourse[]
 }
 
 export class CanvasError extends Error {
@@ -176,29 +180,27 @@ export async function fetchWithKey(deps: ClientDeps, origin: string, key: Canvas
   const day = (ms: number) => new Date(ms).toISOString()
   const [from, to] = [now - BACK, now + AHEAD]
   try {
-    const courses = readCourses((await list('courses', [['enrollment_state', 'active'], ['include[]', 'total_scores']])).items)
+    // "active" is the enrollment, not the course: old courses nobody closed are here too, and Pace picks.
+    const facts = ['total_scores', 'term', 'concluded', 'favorites'].map((f): [string, string] => ['include[]', f])
+    const courses = deps.withLectures(readCourses((await list('courses', [['enrollment_state', 'active'], ...facts])).items), now)
     const planner = await list('planner/items', [['start_date', day(from)], ['end_date', day(to)]])
 
     const announcementsOf = (ids: string[]) =>
       optional(list('announcements', [...ids.map((id): [string, string] => ['context_codes[]', `course_${id}`]), ['start_date', day(now - ANNOUNCEMENTS_BACK)], ['end_date', day(now + DAY)]], 10))
+    const draft: CanvasSnapshot = { version: 1, kind: key.kind, fetchedAt: now, from, to, ...(planner.cut ? { cut: true } : {}), courses, handIns: readPlanner(planner.items, origin), announcements: [], grades: [] }
+    const asked = deps.worthAsking(draft)
     let announcements: unknown[] = []
-    if (courses.length) {
-      const all = await announcementsOf(courses.map((c) => c.id))
+    if (asked.length) {
+      const all = await announcementsOf(asked.map((c) => c.id))
       // One course that keeps its announcements to itself makes the whole question fail.
       if (all) announcements = all
-      else for (const c of courses) announcements.push(...((await announcementsOf([c.id])) ?? []))
+      else for (const c of asked) announcements.push(...((await announcementsOf([c.id])) ?? []))
     }
     const grades = (await optional(list('users/self/graded_submissions', [['include[]', 'assignment'], ['only_current_enrollments', 'true']], 5))) ?? []
 
     return {
-      version: 1,
-      kind: key.kind,
-      fetchedAt: now,
-      from,
-      to,
-      ...(planner.cut ? { cut: true } : {}),
-      courses,
-      handIns: readPlanner(planner.items, origin),
+      ...draft,
+      asked: asked.map((c) => c.id),
       announcements: readAnnouncements(announcements, origin).sort((a, b) => b.postedAt - a.postedAt),
       grades: readGrades(grades, origin).sort((a, b) => b.gradedAt - a.gradedAt)
     }
@@ -218,5 +220,6 @@ export async function fetchWithFeed(deps: ClientDeps, link: string, tz: string, 
   } catch {
     throw new CanvasError('feedGone')
   }
-  return { version: 1, kind: 'feed', fetchedAt: now, from: now - BACK + DAY, to: now + AHEAD - DAY, ...(feed.events.length >= FEED_LIMIT ? { cut: true } : {}), ...readFeedHandIns(feed, tz), announcements: [], grades: [] }
+  const { courses, handIns } = readFeedHandIns(feed, tz)
+  return { version: 1, kind: 'feed', fetchedAt: now, from: now - BACK + DAY, to: now + AHEAD - DAY, ...(feed.events.length >= FEED_LIMIT ? { cut: true } : {}), courses: deps.withLectures(courses, now), handIns, announcements: [], grades: [] }
 }

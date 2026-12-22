@@ -3,7 +3,8 @@
 // tool that writes. `propose_changes` only files a proposal for the user.
 
 import type { Doc, Feeds, Occurrence, Proposal } from './types'
-import { assistantReads, classOf, isIgnored, isUnread, type CanvasSnapshot } from './canvas'
+import { assistantReads, classOf, isUnread, type CanvasSnapshot } from './canvas'
+import { courseStates } from './canvas-courses'
 import { blocksToText } from './canvas-html'
 import { freeSlots } from './freetime'
 import { buildOccurrences, termStartOf } from './occurrences'
@@ -226,11 +227,12 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       const snapshot = ctx.canvas
       if (!assistantReads(doc.canvas, snapshot.kind)) return { connected: true, allowed: false, message: 'The user has not let the assistant read Canvas. They can turn it on under Courses on the Canvas screen. Hand-ins are the deadlines in list_subjects.' }
       const ref = typeof args.subject === 'string' ? args.subject.trim().toLowerCase() : ''
+      const states = courseStates(snapshot, doc)
       const courses = new Map(
         snapshot.courses.flatMap((c) => {
           const s = classOf(c, doc)
           const names = [c.code, c.name, s?.id, s?.code, s?.name].map((n) => n?.toLowerCase())
-          return isIgnored(c.id, doc.canvas) || (ref && !names.includes(ref)) ? [] : [[c.id, { subject: s?.code ?? c.code, name: s?.name || c.name, ...(c.score !== undefined ? { total_percent: c.score } : {}), ...(c.grade ? { total_grade: c.grade } : {}) }] as const]
+          return !states[c.id].show || (ref && !names.includes(ref)) ? [] : [[c.id, { subject: s?.code ?? c.code, name: s?.name || c.name, ...(c.score !== undefined ? { total_percent: c.score } : {}), ...(c.grade ? { total_grade: c.grade } : {}) }] as const]
         })
       )
       if (ref && !courses.size) throw new ToolError(`No Canvas course matches "${args.subject}".`)

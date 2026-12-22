@@ -170,8 +170,24 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
 
   await choose('EXPH0300', 'create')
   check('a course can become a class, with its hand-ins', getDoc().subjects.some((s) => s.code === 'EXPH0300' && s.deadlines.some((d) => d.canvas?.id === '9010')))
-  await choose('HMS-kurs', 'ignore')
-  check('an ignored course is gone from the list', !(await has('.cv-group', 'Sikkerhetstest')))
+  check('courses of other semesters are kept out', !(await has('.cv-courses', 'Objektorientert')) && !(await has('.cv-note', 'Kontinuasjonseksamen')) && (await has('.cv-others .cv-more', 'Not shown 7')))
+  const pressLabel = async (label: string) => {
+    await js(`document.querySelector('[aria-label=${JSON.stringify(label)}]').click()`)
+    await until(async () => !(await has('.cv-refresh.spin')))
+    await wait(300)
+  }
+  await pressLabel('Hide HMS-kurs for laboratoriearbeid')
+  check('a course can be hidden in one press', !(await has('.cv-group', 'Sikkerhetstest')) && getDoc().canvas.shown['104'] === 'hide')
+  await press('.cv-others .cv-more')
+  check('what is not shown says why', (await has('.cv-others li', 'You hid this')) && (await has('.cv-others li', 'Starts in')))
+  await pressLabel('Show HMS-kurs for laboratoriearbeid')
+  check('and showing it again leaves the choice to Pace', (await has('.cv-group', 'Sikkerhetstest')) && !('104' in getDoc().canvas.shown))
+  const oldCourse = school.otherCourses.find((c) => c.id === 202)!.name
+  await pressLabel(`Show ${oldCourse}`)
+  check('an old course can be shown, and its announcements are fetched', await until(() => has('.cv-note', 'Kontinuasjonseksamen')))
+  await key('Z', ['control'])
+  check('which can be undone', !(await has('.cv-note', 'Kontinuasjonseksamen')))
+  await pressLabel('Hide HMS-kurs for laboratoriearbeid')
 
   // ---- News ----
   school.handIns.push({ id: 9050, course: 102, title: 'Øving 11', dueAt: Date.now() + 4 * DAY, submissions: { submitted: false } })

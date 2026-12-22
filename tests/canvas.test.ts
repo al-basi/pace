@@ -9,6 +9,7 @@ import { makeBackup, sanitizeDoc } from '../src/core/backup'
 import { applyCanvas, canvasHeadline, classFromCourse, classOf, feedLink, groupHandIns, newsSince, newsText, readPlanner, readSnapshot, schoolOrigin, starredAnnouncements, unreadAnnouncements, type CanvasSnapshot, type CanvasView } from '../src/core/canvas'
 import { blocksToText, readHtml } from '../src/core/canvas-html'
 import { defaultDoc } from '../src/core/defaults'
+import { courseStates, withLectures, worthAsking } from '../src/core/canvas-courses'
 import { reduce, undoLabel, type Action } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
 import { DAY, HOUR, atTime } from '../src/core/time'
@@ -44,6 +45,8 @@ const open = (vault = box): CanvasConnection =>
     sleep: async () => undefined,
     now: () => clock,
     timezone: () => TZ,
+    withLectures: (courses, now) => withLectures(courses, doc, {}, now),
+    worthAsking: (s) => worthAsking(s, doc),
     logIn: (_origin, works) => student(works),
     snapshot: store.loadCanvas(),
     onChange: (v) => void views.push(structuredClone(v)),
@@ -51,11 +54,12 @@ const open = (vault = box): CanvasConnection =>
       snapshot = next
       store.saveCanvas(next)
       doc = applyCanvas(doc, next)
-      news.push(next && before ? newsText(newsSince(before, next, doc.canvas), next.courses, doc, clock, TZ) : null)
+      news.push(next && before ? newsText(newsSince(before, next, doc), next.courses, doc, clock, TZ) : null)
     },
     onNewSchool: () => act({ type: 'canvas/newSchool' })
   })
 const act = (a: Action) => void (doc = applyCanvas(reduce(doc, a), snapshot))
+const hide = (course: string) => act({ type: 'canvas/show', course, choice: 'hide', on: false })
 const login = (address = SCHOOL) => ({ kind: 'token' as const, address, token: school.token })
 const connected = async () => {
   const c = open()
@@ -106,7 +110,7 @@ describe('connecting with a token', () => {
   it('reads every page of courses, hand-ins, announcements and grades', async () => {
     const c = await connected()
     const s = c.view().snapshot!
-    expect(s.courses.map((x) => x.id)).toEqual(['101', '102', '103', '104', '105'])
+    expect(s.courses.map((x) => x.id)).toEqual(['101', '102', '103', '104', '105', '201', '202', '203', '204', '205', '206', '207'])
     expect(s.courses[0]).toEqual({ id: '101', code: 'MATH2100-26H', name: 'MATH2100 Matematikk 3 (2026 HØST)', score: 88.4, grade: 'B' })
     expect(s.courses[2]).not.toHaveProperty('score')
     // Ten with a due date. The undated discussion and the note to self are not hand-ins.
@@ -411,20 +415,20 @@ describe('hand-ins in the classes', () => {
 describe('courses and classes', () => {
   it('matches the code first, then the name, and never a code inside another word', () => {
     const classes = [subject('MA'), subject('COMP2200')]
-    const of = (code: string, name = code) => classOf({ id: '1', code, name }, { subjects: classes, canvas: { courses: {}, removed: [] } })?.code ?? null
+    const of = (code: string, name = code) => classOf({ id: '1', code, name }, { subjects: classes, canvas: { courses: {}, shown: {}, removed: [] } })?.code ?? null
     expect(of('COMP2200-26H')).toBe('COMP2200')
     expect(of('2026-IDI', 'COMP2200 Algoritmer')).toBe('COMP2200')
     expect(of('EMMA2')).toBeNull()
   })
 
-  it('follows the user’s choice: another class, ignore, or a new class', async () => {
+  it('follows the user’s choice: another class, hidden, or a new class', async () => {
     await connected()
     act({ type: 'canvas/match', course: '103', classId: 's-MATH2100' })
     expect(handIn(9007)).toBeDefined()
     expect(cls('PHYS1250').deadlines).toEqual([])
     expect(cls('MATH2100').deadlines.some((d) => d.canvas?.id === '9007')).toBe(true)
 
-    act({ type: 'canvas/match', course: '103', classId: null })
+    hide('103')
     expect(handIn(9007)).toBeUndefined()
 
     const made = classFromCourse(snapshot!.courses.find((c) => c.id === '105')!, doc.subjects)
@@ -443,7 +447,7 @@ describe('courses and classes', () => {
 
   it('starts over at another school, and keeps what is there as the user’s own', async () => {
     const c = await connected()
-    act({ type: 'canvas/match', course: '103', classId: null })
+    hide('103')
     c.disconnect()
     // The same as having been at another school: only the address is remembered.
     writeFileSync(file(), readFileSync(file(), 'utf8').replace(SCHOOL, 'https://old-school.example.edu'))
@@ -465,6 +469,73 @@ describe('courses and classes', () => {
     act({ type: 'canvas/clear' })
     expect(doc.subjects.flatMap((s) => s.deadlines)).toEqual([])
     expect(undoLabel({ type: 'canvas/clear' })).toBe('Canvas hand-ins removed')
+  })
+})
+
+describe('courses of other semesters', () => {
+  const shown = () => Object.entries(courseStates(snapshot!, doc)).flatMap(([id, x]) => (x.show ? [id] : []))
+
+  it('are listed by Canvas and kept out by Pace', async () => {
+    await connected()
+    expect(shown()).toEqual(['101', '102', '103', '104', '105'])
+    expect(courseStates(snapshot!, doc)).toMatchObject({ 201: { why: 'Starts in January' }, 202: { why: 'Spring 2026' }, 203: { why: 'Spring 2026' }, 204: { why: 'Autumn 2025' }, 206: { why: 'Ended in 2025' }, 207: { why: 'Opened in 2024' } })
+    // What is over is not even asked for announcements. What is only quiet is, or it could never come back.
+    const asked = new Set(school.requests.flatMap((r) => new URL(r.url).searchParams.getAll('context_codes[]')))
+    expect([...asked].sort()).toEqual(['101', '102', '103', '104', '105', '201', '207'].map((id) => `course_${id}`))
+  })
+
+  it('add nothing to the class of the same course taken again', async () => {
+    school.handIns.push({ id: 9100, course: 204, title: 'Gammel lab', dueAt: clock - 20 * DAY, submissions: { submitted: false } })
+    await connected()
+    expect(handIn(9100)).toBeUndefined()
+    expect(doc.canvas.courses).not.toHaveProperty('204')
+  })
+
+  it('come back by themselves with a post or a deadline', async () => {
+    const c = await connected()
+    school.announcements.push({ ...school.announcements[0], id: 7100, context_code: 'course_207', posted_at: new Date(clock).toISOString() })
+    school.handIns.push({ id: 9101, course: 205, title: 'Konte', dueAt: clock + 10 * DAY, submissions: { submitted: false } })
+    await c.refresh()
+    expect(shown()).toEqual(['101', '102', '103', '104', '105', '205', '207'])
+    expect(news.at(-1)).toBe('Canvas: 1 announcement, 1 new hand-in.')
+  })
+
+  it('leave when the semester does, and the class keeps what it had', async () => {
+    const c = await connected()
+    const had = cls('MATH2100').deadlines
+    clock = Date.parse('2027-01-20T12:00:00Z')
+    await c.refresh()
+    expect(shown()).toContain('201')
+    expect(shown()).not.toContain('101')
+    expect(cls('MATH2100').deadlines).toEqual(had)
+    school.handIns = school.handIns.filter((h) => h.course !== 101)
+    await c.refresh()
+    expect(cls('MATH2100').deadlines).toEqual(had)
+  })
+
+  it('can be shown and hidden by the user, who gets the open hand-ins back', async () => {
+    const c = await connected()
+    act({ type: 'canvas/show', course: '202', choice: 'show', on: true })
+    await c.refresh()
+    expect(unreadAnnouncements(snapshot, doc).map((a) => a.id)).toContain('7005')
+    expect(news.at(-1)).toBeNull()
+
+    const was = cls('MATH2100').deadlines
+    hide('101')
+    expect(handIn(9003)).toBeUndefined()
+    // Handed in is history, and stays.
+    expect(handIn(9001)).toBeDefined()
+    expect(undoLabel({ type: 'canvas/show', course: '101', choice: 'hide', on: false })).toBe('Course hidden')
+    act({ type: 'canvas/show', course: '101', choice: null, on: true })
+    expect(doc.canvas.shown).toEqual({ 202: 'show' })
+    expect(cls('MATH2100').deadlines).toEqual(was)
+  })
+
+  it('are told apart by the lectures in the calendar', () => {
+    const event = { id: 'e', calendarId: doc.calendars[0].id, title: 'COMP2200 Forelesning', start: clock + 40 * DAY, end: clock + 40 * DAY + 2 * HOUR }
+    const [a, b] = withLectures([{ id: '1', code: 'COMP2200', name: 'Algoritmer' }, { id: '2', code: 'X', name: 'X' }], { ...doc, events: [event] }, {}, clock)
+    expect(a.lastLecture).toBeGreaterThan(clock + 39 * DAY)
+    expect(b).not.toHaveProperty('lastLecture')
   })
 })
 
@@ -547,9 +618,9 @@ describe('refreshing', () => {
     expect(news[4]).toBeNull()
   })
 
-  it('says nothing about a course the user ignores, or a hand-in already handed in', async () => {
+  it('says nothing about a course the user hides, or a hand-in already handed in', async () => {
     const c = await connected()
-    act({ type: 'canvas/match', course: '104', classId: null })
+    hide('104')
     school.handIns.push({ id: 9030, course: 104, title: 'Test 2', dueAt: clock + DAY, submissions: { submitted: false } }, { id: 9031, course: 101, title: 'Levert', dueAt: clock + DAY, submissions: { submitted: true } })
     await c.refresh()
     expect(news.at(-1)).toBeNull()
@@ -672,7 +743,7 @@ describe('what the user sees and the assistant gets', () => {
     act({ type: 'canvas/read', ids: ['7001'] })
     expect(unreadAnnouncements(snapshot, doc).map((a) => a.id)).toEqual(['7002'])
     expect(undoLabel({ type: 'canvas/read', ids: ['7001'] })).toBeNull()
-    act({ type: 'canvas/match', course: '102', classId: null })
+    hide('102')
     expect(unreadAnnouncements(snapshot, doc)).toEqual([])
   })
 
@@ -704,13 +775,13 @@ describe('what the user sees and the assistant gets', () => {
 
   it('keeps the user’s choices through a save, and drops damaged ones', async () => {
     await connected()
-    act({ type: 'canvas/match', course: '104', classId: null })
+    hide('104')
     act({ type: 'canvas/read', ids: ['7001'] })
     const back = sanitizeDoc(JSON.parse(JSON.stringify(doc)), '2026-11-13')
     expect(back.canvas).toEqual(doc.canvas)
     expect(back.canvasRead).toEqual(['7001'])
     expect(back.subjects).toEqual(doc.subjects)
-    expect(sanitizeDoc({ ...doc, canvas: { courses: { a: 3, b: null }, removed: [1, 'x'] }, canvasRead: 'no' }, '2026-11-13')).toMatchObject({ canvas: { courses: { b: null }, removed: ['x'] }, canvasRead: [] })
+    expect(sanitizeDoc({ ...doc, canvas: { courses: { a: 3, b: null, c: 's' }, shown: { d: 'show', e: 'maybe' }, removed: [1, 'x'] }, canvasRead: 'no' }, '2026-11-13')).toMatchObject({ canvas: { courses: { c: 's' }, shown: { b: 'hide', d: 'show' }, removed: ['x'] }, canvasRead: [] })
     expect(readSnapshot({ ...snapshot, handIns: [{ id: 1 }] })).toBeNull()
   })
 })
