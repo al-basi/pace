@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { buildOccurrences } from '../core/occurrences'
 import { planStudySessions } from '../core/planner'
 import type { Action } from '../core/reducer'
-import { DAY, addDays, dayKey, dayStart, startOfWeek } from '../core/time'
+import { DAY, addDays, atTime, dayKey, dayStart, startOfWeek } from '../core/time'
+import { newId } from '../core/util'
 import type { Doc, Feeds } from '../core/types'
 import type { fakeOpenAi } from './chatgpt/fake'
 
@@ -90,6 +91,40 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   for (const view of ['month', 'day', 'agenda'] as const) {
     go({ view, date: view === 'day' ? addDays(nextMonday, 1) : today })
     await shot(view)
+  }
+
+  // ---- A full week: bars across days, an exam, short events and six at once ----
+  if (process.env.CHRONIQ_SHOTS) {
+    const monday = addDays(nextMonday, 14)
+    const [first, second] = doc.subjects
+    const calendarId = doc.calendars.find((c) => c.kind === 'local')!.id
+    const timed = (title: string, day: number, from: number, to: number) => ({ id: newId(), calendarId, title, start: atTime(addDays(monday, day), from, tz), end: atTime(addDays(monday, day), to, tz) })
+    const events = [
+      { id: newId(), calendarId, title: 'Cabin trip', start: 0, end: 0, allDay: true, date: addDays(monday, 1), endDate: addDays(monday, 4) },
+      timed('Call the bank', 5, 17 * 60, 17 * 60 + 5),
+      timed('Dinner', 5, 17 * 60 + 5, 18 * 60 + 5),
+      ...Array.from({ length: 6 }, (_, i) => timed(`Group ${i + 1}`, 6, 600 + i * 10, 720))
+    ]
+    dispatch({ type: 'event/addMany', events })
+    dispatch({ type: 'subject/update', id: first.id, patch: { deadlines: [...first.deadlines, { id: newId(), title: 'Øving 11', dueAt: atTime(addDays(monday, 3), 1439, tz) }] } })
+    dispatch({ type: 'subject/update', id: second.id, patch: { examAt: atTime(addDays(monday, 3), 540, tz) } })
+    for (const theme of ['dark', 'light'] as const) {
+      look({}, theme)
+      for (const view of ['week', 'month', 'agenda'] as const) {
+        go({ view, date: monday })
+        await shot(`full-${view}-${theme}`)
+      }
+      go({ view: 'day', date: addDays(monday, 6) })
+      await shot(`full-day-${theme}`)
+      go({ view: 'month', date: monday })
+      await wait(300)
+      await click(`.month-cell[data-day="${addDays(monday, 3)}"] .daynum`)
+      await shot(`full-day-panel-${theme}`)
+      await key('Escape')
+    }
+    look({}, 'dark')
+    for (const e of events) dispatch({ type: 'event/remove', id: e.id })
+    for (const s of [first, second]) dispatch({ type: 'subject/update', id: s.id, patch: { deadlines: s.deadlines, examAt: s.examAt } })
   }
   go({ screen: 'classes' })
   await shot('classes')

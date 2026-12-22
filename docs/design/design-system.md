@@ -11,6 +11,7 @@ One picture fills the window. Everything you work with sits on glass panels abov
 - **Class colour carries the information.** A block, a dot and a progress strip in the same colour belong to the same class.
 - **Suggestions are dashed.** Something the assistant proposes has a dashed outline until you accept it.
 - **The calendar is a grid.** Straight lines, rounded events. The hours stretch to fill the window.
+- **A bar takes days, a block takes hours.** All-day events and events of a day or more are one bar across their days. An exam is filled and outlined, a hand-in is an outline with a circle, and both sit on top of their day in every view.
 
 ## What the user can change
 
@@ -36,7 +37,7 @@ Inter (variable), bundled with the app. Sizes run from `--text-xs` (12 px) to `-
 
 ## Narrow windows
 
-Layout follows the width of the area, not of the window, because the assistant takes room too. See the container queries at the end of `app.css`. Below 1060 px the scene switch goes (it is also in the look panel). Below 780 px the header breaks into two rows. Day columns under 92 px show the title only.
+Layout follows the width of the area, not of the window, because the assistant takes room too. See the container queries at the end of `app.css`. Below 1060 px the scene switch goes (it is also in the look panel). Below 780 px the header breaks into two rows. Blocks under 88 px show the title only. When more events overlap than a day has room for, the first ones keep a readable width and a strip counts the rest.
 
 ## Rules
 
