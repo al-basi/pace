@@ -6,6 +6,7 @@ export const DEFAULT_RULES: PlanningRules = {
   latestEnd: '20:00',
   maxStudyHoursPerDay: 4,
   daysOff: [0],
+  holidaysOff: true,
   breakMinutes: 15,
   bufferMinutes: 15,
   lectureMinutes: 90,

@@ -1,6 +1,7 @@
 // Free time under the user's planning rules.
 
 import type { PlanningRules } from './types'
+import { holidayOn } from './holidays'
 import { MIN, addDays, atTime, dayKey, parseHHMM, weekdayOf } from './time'
 
 export interface Interval {
@@ -49,6 +50,8 @@ export function subtract(window: Interval, busy: Interval[]): Interval[] {
   return out
 }
 
+export const isDayOff = (day: string, rules: PlanningRules): boolean => rules.daysOff.includes(weekdayOf(day)) || (rules.holidaysOff && holidayOn(day) !== null)
+
 export function freeSlots(input: FreeTimeInput): FreeSlot[] {
   const { rules, tz } = input
   const earliest = parseHHMM(rules.earliestStart, 8 * 60)
@@ -60,7 +63,7 @@ export function freeSlots(input: FreeTimeInput): FreeSlot[] {
   if (latest <= earliest || input.to <= input.from) return out
   const lastDay = dayKey(input.to - 1, tz)
   for (let day = dayKey(input.from, tz); day <= lastDay; day = addDays(day, 1)) {
-    if (rules.daysOff.includes(weekdayOf(day))) continue
+    if (isDayOff(day, rules)) continue
     const window = { start: Math.max(atTime(day, earliest, tz), floor), end: Math.min(atTime(day, latest, tz), input.to) }
     if (window.end <= window.start) continue
     for (const s of subtract(window, busy)) {

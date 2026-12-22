@@ -304,6 +304,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       latestEnd: hhmm(r.latestEnd, DEFAULT_RULES.latestEnd),
       maxStudyHoursPerDay: range(r.maxStudyHoursPerDay, 0, 24, DEFAULT_RULES.maxStudyHoursPerDay),
       daysOff: Array.isArray(r.daysOff) ? r.daysOff.filter((d): d is number => typeof d === 'number' && d >= 0 && d <= 6) : DEFAULT_RULES.daysOff,
+      // Older files do not say. The holidays are Norwegian, so only assume them there.
+      holidaysOff: typeof r.holidaysOff === 'boolean' ? r.holidaysOff : timezone === 'Europe/Oslo',
       breakMinutes: range(r.breakMinutes, 0, 240, DEFAULT_RULES.breakMinutes),
       bufferMinutes: range(r.bufferMinutes, 0, 240, DEFAULT_RULES.bufferMinutes),
       lectureMinutes: range(r.lectureMinutes, 15, 480, DEFAULT_RULES.lectureMinutes),

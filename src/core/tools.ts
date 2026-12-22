@@ -67,7 +67,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'find_free_time',
-    description: 'Free time slots in a range, after applying the planning rules (earliest start, latest end, days off, buffer around appointments). Also reports how many study minutes are already planned per day.',
+    description: 'Free time slots in a range, after applying the planning rules (earliest start, latest end, days off, holidays, buffer around appointments). Also reports how many study minutes are already planned per day.',
     inputSchema: obj({ from: when('Start of the range'), to: when('End of the range (exclusive)'), min_minutes: { type: 'number', description: 'Shortest slot to return. Default: the default lecture duration.' } }, ['from', 'to'])
   },
   {
@@ -222,6 +222,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
         latest_end: doc.rules.latestEnd,
         max_study_hours_per_day: doc.rules.maxStudyHoursPerDay,
         days_off: doc.rules.daysOff.map((d) => WEEKDAYS[d]),
+        norwegian_holidays_off: doc.rules.holidaysOff,
         break_between_sessions_minutes: doc.rules.breakMinutes,
         buffer_around_appointments_minutes: doc.rules.bufferMinutes,
         default_minutes_per_lecture: doc.rules.lectureMinutes,

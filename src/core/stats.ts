@@ -1,8 +1,9 @@
 // Numbers behind the widgets.
 
+import { isDayOff } from './freetime'
 import type { Doc, Occurrence, PlanningRules, Subject } from './types'
 import type { SubjectStats } from './subjects'
-import { DAY, MIN, addDays, dayKey, diffDays, weekdayOf } from './time'
+import { DAY, MIN, addDays, dayKey, diffDays } from './time'
 
 /** Minutes of finished study per day: completed study sessions plus focus-timer rounds. */
 export function studyMinutesByDay(doc: Doc, occurrences: Occurrence[]): Map<string, number> {
@@ -60,7 +61,7 @@ export function examPace(subject: Subject, stats: SubjectStats, now: number, tz:
   if (subject.examAt < now) return { daysLeft, remaining, debt, perDay: 0, status: 'past' }
   // Days the rules allow studying on, from today up to the day before the exam.
   let studyDays = 0
-  for (let i = 0; i < Math.max(daysLeft, 1); i++) if (!rules.daysOff.includes(weekdayOf(addDays(today, i)))) studyDays++
+  for (let i = 0; i < Math.max(daysLeft, 1); i++) if (!isDayOff(addDays(today, i), rules)) studyDays++
   const perDay = remaining / Math.max(1, studyDays)
   const capacity = Math.max(1, Math.floor((rules.maxStudyHoursPerDay * 60) / Math.max(15, rules.lectureMinutes)))
   let status: PaceStatus

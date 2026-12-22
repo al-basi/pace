@@ -103,6 +103,8 @@ export interface PlanningRules {
   maxStudyHoursPerDay: number
   /** Weekdays with no studying, 0 = Sunday. */
   daysOff: number[]
+  /** No studying on Norwegian public holidays, Christmas Eve and New Year's Eve. */
+  holidaysOff: boolean
   breakMinutes: number
   bufferMinutes: number
   lectureMinutes: number

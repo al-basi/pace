@@ -250,6 +250,7 @@ function Rules() {
           ))}
         </div>
       </Field>
+      <Switch checked={r.holidaysOff} onChange={(v) => set({ holidaysOff: v })} label={t('Keep Norwegian holidays free')} hint={t('Christmas Eve and New Year’s Eve too')} />
       <NumberField label={t('Break between sessions')} hint={t('Minutes')} value={r.breakMinutes} min={0} max={240} step={5} onChange={(n) => set({ breakMinutes: n })} />
       <NumberField label={t('Buffer around appointments')} hint={t('Minutes kept free before and after')} value={r.bufferMinutes} min={0} max={240} step={5} onChange={(n) => set({ bufferMinutes: n })} />
       <NumberField label={t('Time to review one lecture')} hint={t('Minutes')} value={r.lectureMinutes} min={15} max={480} step={15} onChange={(n) => set({ lectureMinutes: n })} />
