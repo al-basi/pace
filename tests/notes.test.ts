@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeDoc } from '../src/core/backup'
 import { defaultDoc, widget } from '../src/core/defaults'
 import { notesHeadline } from '../src/core/headline'
-import { linkParts, noteGroups, noteParts, readThought, taskGroups } from '../src/core/notes'
+import { backDays, hasTopic, linkParts, nextLine, noteGroups, noteLines, noteParts, notePreview, readThought, taskGroups, tickLine, toggleBoxes, topics } from '../src/core/notes'
 import { reduce, undoLabel } from '../src/core/reducer'
 import { search } from '../src/core/search'
 import { defaultRule } from '../src/core/subjects'
@@ -84,12 +84,57 @@ describe('to-dos by day', () => {
 describe('notes', () => {
   it('sorts them by class, pinned first, newest first', () => {
     const notes = [note('a', 'a', { subjectId: 'f' }), note('b', 'b', { createdAt: 2 }), note('c', 'c', { createdAt: 3 }), note('p', 'p', { subjectId: 'm', pinned: true }), note('x', 'x', { subjectId: 'deleted' })]
-    expect(noteGroups(notes, classes).map((g) => [g.id, g.notes.map((n) => n.id)])).toEqual([['pinned', ['p']], ['f', ['a']], ['loose', ['c', 'b', 'x']]])
+    expect(noteGroups(notes, classes, today).map((g) => [g.id, g.notes.map((n) => n.id)])).toEqual([['pinned', ['p']], ['f', ['a']], ['loose', ['c', 'b', 'x']]])
   })
   it('splits off a title and web addresses', () => {
-    expect(noteParts('Exam\nBring a pen')).toEqual({ title: 'Exam', body: 'Bring a pen' })
-    expect(noteParts('Only one line')).toEqual({ body: 'Only one line' })
+    expect(noteParts('Exam\nBring a pen')).toEqual({ title: 'Exam', body: 'Bring a pen', from: 1 })
+    expect(noteParts('Only one line')).toEqual({ body: 'Only one line', from: 0 })
     expect(linkParts('See https://www.example.com/a, then go.')).toEqual([{ text: 'See ' }, { text: 'example.com/a', url: 'https://www.example.com/a' }, { text: ', then go.' }])
+  })
+  it('brings a note back on its day, above the pinned ones, until it is sent away', () => {
+    const notes = [note('p', 'p', { pinned: true }), note('due', 'x', { showOn: today, subjectId: 'm' }), note('missed', 'x', { showOn: '2026-10-01', createdAt: 2 }), note('soon', 'x', { showOn: '2026-10-15' })]
+    expect(noteGroups(notes, classes, today).map((g) => [g.id, g.notes.map((n) => n.id)])).toEqual([['back', ['missed', 'due']], ['pinned', ['p']], ['loose', ['soon']]])
+  })
+  it('offers a day before the exam only when there is one to offer', () => {
+    const days = (exam?: string) => backDays(today, exam).map((b) => [b.id, b.day])
+    expect(days()).toEqual([['tomorrow', '2026-10-15'], ['week', '2026-10-21']])
+    expect(days('2026-12-01').at(-1)).toEqual(['exam', '2026-11-28'])
+    expect(days('2026-10-17').at(-1)).toEqual(['exam', '2026-10-16'])
+    expect(days('2026-10-15')).toHaveLength(2)
+    expect(days('2026-10-01')).toHaveLength(2)
+  })
+  it('reads topics, and takes nothing else for one', () => {
+    const d = doc({ notes: [note('a', 'Ask Ann #Exam (#idea)'), note('b', '#exam again #exam', { createdAt: 5 }), note('c', 'https://x.no/a#frag, issue #12, C# and a#b')], todos: [todo('t', 'Pack #trip'), todo('d', 'Old #gone', { doneAt: 1 })] })
+    expect(topics(d)).toEqual(['exam', 'idea', 'trip'])
+    expect([hasTopic('Read #Øving-3', 'øving-3'), hasTopic('Read #examples', 'exam')]).toEqual([true, false])
+    expect(linkParts('See #exam, https://a.no/#b')).toEqual([{ text: 'See ' }, { text: '#exam', topic: 'exam' }, { text: ', ' }, { text: 'a.no/#b', url: 'https://a.no/#b' }])
+  })
+  it('ticks the right line, whatever stands above it', () => {
+    const text = 'Cabin\n\n[ ] boots\n- [x] coffee\n- a dash\nplain [ ] text'
+    const { title, body, from } = noteParts(text)
+    expect([title, from]).toEqual(['Cabin', 2])
+    expect(noteLines(body)).toEqual([{ text: 'boots', ticked: false }, { text: 'coffee', ticked: true }, { text: '\u2022 a dash' }, { text: 'plain [ ] text' }])
+    expect(tickLine(text, from, true)).toBe(text.replace('[ ] boots', '[x] boots'))
+    expect(tickLine(text, from + 1, false)).toBe(text.replace('[x]', '[ ]'))
+    expect(tickLine(text, from + 3, true)).toBe(text)
+    expect(noteParts('[ ] boots\n[ ] coffee')).toEqual({ body: '[ ] boots\n[ ] coffee', from: 0 })
+    expect(notePreview(text).body).toBe('\u2610 boots\n\u2611 coffee\n\u2022 a dash\nplain [ ] text')
+    expect(noteParts('')).toEqual({ body: '', from: 0 })
+  })
+  it('puts boxes on the marked lines and takes them off again', () => {
+    const on = toggleBoxes('List\n- a\nb', 5, 10)
+    expect(on.text).toBe('List\n[ ] a\n[ ] b')
+    expect(toggleBoxes(on.text, 5, on.text.length).text).toBe('List\na\nb')
+    expect(toggleBoxes('', 0, 0)).toEqual({ text: '[ ] ', caret: 4 })
+    expect(toggleBoxes('\nx', 0, 0).text).toBe('[ ] \nx')
+    expect(toggleBoxes('a\nb', 0, 0).text).toBe('[ ] a\nb')
+  })
+  it('goes on with a list on Enter and ends it on an empty line', () => {
+    expect(nextLine('[x] a', 5)).toEqual({ text: '[x] a\n[ ] ', caret: 10 })
+    expect(nextLine('[ ] a\n[ ] ', 10)).toEqual({ text: '[ ] a\n', caret: 6 })
+    expect(nextLine('- a\nrest', 3)).toEqual({ text: '- a\n- \nrest', caret: 6 })
+    expect(nextLine('- ', 2)).toEqual({ text: '', caret: 0 })
+    for (const text of ['plain', '', '-5 degrees']) expect(nextLine(text, text.length)).toBeNull()
   })
   it('adds, changes, removes and turns into a to-do', () => {
     let d = reduce(doc(), { type: 'note/add', note: note('a', 'Call Ann') })
@@ -109,7 +154,7 @@ describe('notes', () => {
 
 describe('saved data', () => {
   it('survives a round trip and drops what is broken', () => {
-    const d = doc({ notes: [note('a', 'a', { subjectId: 'm', pinned: true })], todos: [todo('t', 't', { subjectId: 'm', dueOn: today })] })
+    const d = doc({ notes: [note('a', 'a', { subjectId: 'm', pinned: true, showOn: today })], todos: [todo('t', 't', { subjectId: 'm', dueOn: today })] })
     const back = sanitizeDoc(JSON.parse(JSON.stringify(d)), today)
     expect([back.notes, back.todos]).toEqual([d.notes, d.todos])
     const bad = sanitizeDoc({ ...JSON.parse(JSON.stringify(d)), notes: [{ id: 'x' }, { text: 'no id' }, 4, note('ok', 'ok')], todos: [todo('t', 't', { dueOn: 'soon' })] }, today)

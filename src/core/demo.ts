@@ -154,11 +154,11 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
   ]
   const note = (text: string, hoursAgo: number, more: Partial<Note> = {}): Note => ({ id: newId(), text, createdAt: now - hoursAgo * HOUR, ...more })
   doc.notes = [
-    note('Exam\nAll printed and handwritten aids are allowed. Bring the formula sheet.', 60, { subjectId: calculus.id, pinned: true }),
+    note('Exam\nAll printed and handwritten aids are allowed. Bring the formula sheet. #exam', 60, { subjectId: calculus.id, pinned: true }),
     note('Laplace turns a differential equation into algebra. Solve for Y(s), then go back with the table.', 26, { subjectId: calculus.id }),
-    note('Dijkstra needs edges without negative weights. Otherwise use Bellman-Ford.', 50, { subjectId: algorithms.id }),
-    note('Lab report\nUncertainty goes in every table\nGraphs need units\nSam has the raw data', 8, { subjectId: physics.id }),
-    note('Cabin trip\nSam drives. Bring a sleeping bag and coffee.', 30),
+    note('Dijkstra needs edges without negative weights. Otherwise use Bellman-Ford. #exam', 50, { subjectId: algorithms.id }),
+    note('Lab report\n[x] Uncertainty in every table\n[ ] Units on the graphs\n[ ] Raw data from Sam', 8, { subjectId: physics.id }),
+    note('Cabin trip #weekend\nSam drives. Bring a sleeping bag and coffee.', 30, { showOn: today }),
     note('Good explanation of the Fourier transform: https://www.youtube.com/watch?v=spUNpyF58BY', 75, { subjectId: calculus.id })
   ]
   // A saved view: just the timetable's lectures and exams plus the study plan.

@@ -1,10 +1,10 @@
 // Notes and to-dos: what a line that was typed means, and how they are sorted.
-// Nothing here has folders. A note belongs to a class or to none, and a to-do is
-// sorted by the day it is due.
+// Nothing here has folders. A note belongs to a class or to none, any #word in it
+// is a topic it can be found by, and a to-do is sorted by the day it is due.
 
 import { parseQuickAdd } from './quickadd'
 import { hasWord } from './subjects'
-import { addDays, dayKey } from './time'
+import { addDays, dayKey, diffDays } from './time'
 import type { Deadline, Doc, Note, Subject, Todo } from './types'
 
 export interface Thought {
@@ -93,7 +93,7 @@ export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events'>, toda
 // ---- Notes, by class ----
 
 export interface NoteGroup {
-  /** 'pinned', a class id, or 'loose'. */
+  /** 'back', 'pinned', a class id, or 'loose'. */
   id: string
   subject?: Subject
   notes: Note[]
@@ -102,34 +102,154 @@ export interface NoteGroup {
 /** Newest first, by when they were written, so a card stays put while it is edited. */
 const newest = (a: Note, b: Note) => b.createdAt - a.createdAt
 
-export function noteGroups(notes: Note[], subjects: Subject[]): NoteGroup[] {
-  const sorted = [...notes].sort(newest)
+/** Notes whose day has come lead. Then pinned, then by class. */
+export function noteGroups(all: Note[], subjects: Subject[], today: string): NoteGroup[] {
+  const isBack = (n: Note) => !!n.showOn && n.showOn <= today
+  const sorted = all.filter((n) => !isBack(n)).sort(newest)
   const rest = sorted.filter((n) => !n.pinned)
   const known = new Set(subjects.map((s) => s.id))
   return [
+    { id: 'back', notes: all.filter(isBack).sort(newest) },
     { id: 'pinned', notes: sorted.filter((n) => n.pinned) },
     ...subjects.map((s) => ({ id: s.id, subject: s, notes: rest.filter((n) => n.subjectId === s.id) })),
     { id: 'loose', notes: rest.filter((n) => !n.subjectId || !known.has(n.subjectId)) }
   ].filter((g) => g.notes.length)
 }
 
-/** The first line is the title when there is more under it. */
-export function noteParts(text: string): { title?: string; body: string } {
-  const [first, ...rest] = text.trim().split('\n')
-  const body = rest.join('\n').trim()
-  return body && first.length <= 90 ? { title: first.trim(), body } : { body: text.trim() }
+/** The first line is the title when there is more under it. `from` is the line of the note the body starts on. */
+export function noteParts(text: string): { title?: string; body: string; from: number } {
+  const lines = text.trimEnd().split('\n')
+  if (lines.length === 1) return { body: lines[0].trim(), from: 0 }
+  const full = (i: number) => {
+    while (i < lines.length && !lines[i].trim()) i++
+    return i
+  }
+  const top = full(0)
+  const next = full(top + 1)
+  const first = (lines[top] ?? '').trim()
+  if (next < lines.length && first.length <= 90 && !LIST.test(first)) return { title: first, body: lines.slice(next).join('\n'), from: next }
+  return { body: lines.slice(top).join('\n'), from: top }
 }
 
-/** Text cut into plain pieces and web addresses. */
-export function linkParts(text: string): { text: string; url?: string }[] {
-  const out: { text: string; url?: string }[] = []
+export interface TextPart {
+  text: string
+  url?: string
+  topic?: string
+}
+
+/** Text cut into plain pieces, web addresses and topics. */
+export function linkParts(text: string): TextPart[] {
+  const out: TextPart[] = []
+  const plainPart = (piece: string) => {
+    let from = 0
+    for (const m of piece.matchAll(TOPIC)) {
+      const start = m.index + m[1].length
+      if (start > from) out.push({ text: piece.slice(from, start) })
+      out.push({ text: `#${m[2]}`, topic: m[2] })
+      from = start + m[2].length + 1
+    }
+    if (from < piece.length) out.push({ text: piece.slice(from) })
+  }
   let at = 0
   for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"]+/g)) {
     const url = m[0].replace(/[.,;:!?)\]]+$/, '')
-    if (m.index > at) out.push({ text: text.slice(at, m.index) })
+    if (m.index > at) plainPart(text.slice(at, m.index))
     out.push({ text: url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), url })
     at = m.index + url.length
   }
-  if (at < text.length) out.push({ text: text.slice(at) })
+  if (at < text.length) plainPart(text.slice(at))
+  return out
+}
+
+// ---- Topics: any #word that is not the name of a class ----
+
+const TOPIC = /(^|[\s(])#(?=[\p{L}\p{N}_-]*\p{L})([\p{L}\p{N}_-]+)/gu
+const topicsIn = (text: string) => [...text.matchAll(TOPIC)].map((m) => m[2])
+
+export const hasTopic = (text: string, topic: string) => topicsIn(text).some((x) => x.toLowerCase() === topic.toLowerCase())
+
+/** Every topic in use, the most used first, spelled as it was written last. */
+export function topics(doc: Pick<Doc, 'notes' | 'todos'>): string[] {
+  const texts = [...doc.notes.map((n) => ({ at: n.createdAt, text: n.text })), ...doc.todos.filter((x) => !x.doneAt).map((x) => ({ at: x.createdAt, text: x.title }))]
+  const found = new Map<string, { name: string; count: number }>()
+  for (const { text } of texts.sort((a, b) => b.at - a.at))
+    for (const name of new Set(topicsIn(text))) {
+      const known = found.get(name.toLowerCase())
+      if (known) known.count++
+      else found.set(name.toLowerCase(), { name, count: 1 })
+    }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map((x) => x.name)
+}
+
+// ---- Lines that can be ticked ----
+
+const TICK = /^(\s*(?:[-*]\s+)?)\[([ xX]?)\]\s+/
+const LIST = /^\s*(?:[-*]\s|\[[ xX]?\]\s)/
+const lineStart = (text: string, at: number) => (at ? text.lastIndexOf('\n', at - 1) + 1 : 0)
+
+export interface NoteLine {
+  text: string
+  /** Set on a line that can be ticked. */
+  ticked?: boolean
+}
+
+export const noteLines = (text: string): NoteLine[] =>
+  text.split('\n').map((line) => {
+    const m = TICK.exec(line)
+    return m ? { text: line.slice(m[0].length), ticked: /x/i.test(m[2]) } : { text: line.replace(/^(\s*)[-*]\s+(?=\S)/, '$1\u2022 ') }
+  })
+
+/** The words alone, for a short look at a note: a ticked line says so with a sign. */
+export function notePreview(text: string): { title?: string; body: string } {
+  const { title, body } = noteParts(text)
+  const plain = noteLines(body).map((l) => (l.ticked === undefined ? l.text : `${l.ticked ? '\u2611' : '\u2610'} ${l.text}`))
+  return { ...(title ? { title } : {}), body: plain.join('\n') }
+}
+
+/** `line` counts from the first line of the whole note. */
+export const tickLine = (text: string, line: number, ticked: boolean): string =>
+  text
+    .split('\n')
+    .map((l, i) => (i === line ? l.replace(TICK, `$1[${ticked ? 'x' : ' '}] `) : l))
+    .join('\n')
+
+interface Typed {
+  text: string
+  caret: number
+}
+
+/** Gives the lines that are marked a box to tick, or takes the boxes away when all of them have one. */
+export function toggleBoxes(text: string, from: number, to: number): Typed {
+  const start = lineStart(text, from)
+  const end = (text.indexOf('\n', to) + 1 || text.length + 1) - 1
+  const lines = text.slice(start, end).split('\n')
+  const off = lines.every((l) => TICK.test(l) || (!l.trim() && lines.length > 1))
+  const next = lines.map((l) => (off ? l.replace(TICK, '') : TICK.test(l) || (!l.trim() && lines.length > 1) ? l : `[ ] ${l.replace(/^\s*[-*]\s+/, '')}`)).join('\n')
+  return { text: text.slice(0, start) + next + text.slice(end), caret: start + next.length }
+}
+
+/** What Enter does in a list: the next line gets the same mark, and an empty one ends the list. null = an ordinary Enter. */
+export function nextLine(text: string, caret: number): Typed | null {
+  const start = lineStart(text, caret)
+  const line = text.slice(start, caret)
+  const mark = TICK.exec(line + ' ')?.[0].trimEnd() ?? /^\s*[-*](?=\s)/.exec(line)?.[0]
+  if (mark === undefined) return null
+  if (!line.slice(mark.length).trim()) return { text: text.slice(0, start) + text.slice(caret), caret: start }
+  const added = `\n${mark.replace(/\[[xX]?\]/, '[ ]')} `
+  return { text: text.slice(0, caret) + added + text.slice(caret), caret: caret + added.length }
+}
+
+// ---- Days a note can come back ----
+
+export type BackOn = 'tomorrow' | 'week' | 'exam'
+
+/** The days worth offering. "Before the exam" is three days before it, or the day before when that is too soon. */
+export function backDays(today: string, exam?: string): { id: BackOn; day: string }[] {
+  const out: { id: BackOn; day: string }[] = [
+    { id: 'tomorrow', day: addDays(today, 1) },
+    { id: 'week', day: addDays(today, 7) }
+  ]
+  const left = exam ? diffDays(today, exam) : 0
+  if (left >= 2) out.push({ id: 'exam', day: addDays(exam!, left > 3 ? -3 : -1) })
   return out
 }

@@ -180,7 +180,7 @@ function Side({ s }: { s: Subject }) {
   const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => g.tasks)
   // Handed in, latest first, so a wrong tick can be taken back.
   const handedIn = s.deadlines.filter((d) => d.done).sort((a, b) => b.dueAt - a.dueAt)
-  const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), []).flatMap((g) => g.notes)
+  const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)
   return (
     <section className="sp-side">
       <Capture subject={s} />

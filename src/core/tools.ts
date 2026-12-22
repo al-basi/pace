@@ -315,7 +315,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
           const event = doc.events.find((e) => e.id === x.eventId)
           return { todo_id: x.id, title: x.title, ...code(x.subjectId), ...(x.dueOn ? { due: x.dueOn } : {}), ...(event && !event.allDay ? { planned: local(event.start, tz) } : {}) }
         }),
-        notes: notes.slice(0, 100).map((x) => ({ text: x.text.slice(0, 1500), written: dayKey(x.createdAt, tz), ...code(x.subjectId), ...(x.pinned ? { pinned: true } : {}) })),
+        notes: notes.slice(0, 100).map((x) => ({ text: x.text.slice(0, 1500), written: dayKey(x.createdAt, tz), ...code(x.subjectId), ...(x.pinned ? { pinned: true } : {}), ...(x.showOn ? { comes_back: x.showOn } : {}) })),
         ...(todos.length > 200 || notes.length > 100 ? { truncated: true } : {})
       }
     }

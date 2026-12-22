@@ -2,7 +2,7 @@
 
 import { CalendarDays, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { readThought, type Thought } from '../../../core/notes'
+import { hasTopic, readThought, type Thought } from '../../../core/notes'
 import type { Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { t } from '../i18n'
@@ -20,8 +20,8 @@ export function useSaveThought() {
   }
 }
 
-/** `subject` is where it goes when the text names no class. */
-export function Capture({ subject, autoFocus }: { subject?: Subject; autoFocus?: boolean }) {
+/** `subject` is where it goes when the text names no class. `topic` is added when the text does not have it. */
+export function Capture({ subject, topic, autoFocus }: { subject?: Subject; topic?: string; autoFocus?: boolean }) {
   const { doc, today } = useStore()
   const save = useSaveThought()
   const [text, setText] = useState('')
@@ -34,7 +34,7 @@ export function Capture({ subject, autoFocus }: { subject?: Subject; autoFocus?:
 
   const submit = () => {
     if (!read) return
-    save({ ...read, subjectId: target?.id })
+    save({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, subjectId: target?.id })
     setText('')
     setRefused(false)
   }
@@ -45,7 +45,7 @@ export function Capture({ subject, autoFocus }: { subject?: Subject; autoFocus?:
         rows={1}
         autoFocus={autoFocus}
         value={text}
-        placeholder={kind === 'note' ? t('Write something to remember') : t('Write something to do')}
+        placeholder={kind === 'note' ? t('Something to remember, with a #topic if you like') : t('Write something to do')}
         aria-label={kind === 'note' ? t('New note') : t('New to-do')}
         onChange={(e) => {
           setText(e.target.value)

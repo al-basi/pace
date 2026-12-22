@@ -21,6 +21,14 @@
   gap: 8px;
 }
 
+.notes.only-notes .notes-tasks {
+  display: none;
+}
+
+.notes.only-notes .notes-board {
+  grid-column: 1 / -1;
+}
+
 .notes-tasks,
 .notes-board {
   padding: 20px;
@@ -92,6 +100,7 @@
 }
 
 .notes-filter button {
+  white-space: nowrap;
   height: 30px;
   display: flex;
   align-items: center;
@@ -225,6 +234,11 @@ li.editing > .check {
   break-after: avoid;
 }
 
+/* A heading without its notes says nothing, so a small group moves as one. */
+.note-group.whole {
+  break-inside: avoid;
+}
+
 .note {
   position: relative;
   break-inside: avoid;
@@ -244,7 +258,7 @@ li.editing > .check {
   line-height: 1.45;
 }
 
-.note-text p {
+.note-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -264,6 +278,55 @@ li.editing > .check {
   overflow-wrap: anywhere;
 }
 
+.note-text .topic {
+  color: var(--muted);
+}
+
+.note-text .topic:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.note-body .tick {
+  display: flex;
+  gap: 8px;
+  padding-block: 1px;
+}
+
+.note-body .tick .check {
+  margin-top: 1px;
+}
+
+.note-body .tick.done span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.note-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.note-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.note-foot > .btn {
+  gap: 4px;
+  margin-left: auto;
+}
+
+.note.editing .note-foot .icon-btn {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+}
+
 .note.editing {
   background: var(--field);
   box-shadow: inset 0 0 0 1px var(--ink);
@@ -280,7 +343,7 @@ li.editing > .check {
 }
 
 .note select {
-  flex: none;
+  flex: 0 1 auto;
 }
 
 .note-tools {
@@ -297,7 +360,8 @@ li.editing > .check {
 }
 
 .note:hover .note-tools,
-.note:focus-within .note-tools {
+.note-tools:focus-within,
+.note-tools:has(.menu) {
   opacity: 1;
 }
 

@@ -110,6 +110,8 @@ export interface Note {
   createdAt: number
   subjectId?: ID
   pinned?: boolean
+  /** The day it comes back to the top, YYYY-MM-DD. It stays there until it is sent away. */
+  showOn?: string
 }
 
 export interface SubjectRule {

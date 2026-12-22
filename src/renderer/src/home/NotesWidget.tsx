@@ -1,7 +1,7 @@
 // The notes widget: the latest ones, from everything or from one class.
 
 import { useState } from 'react'
-import { noteGroups, noteParts, readThought } from '../../../core/notes'
+import { noteGroups, notePreview, readThought } from '../../../core/notes'
 import { useUi } from '../app-context'
 import { t } from '../i18n'
 import { useSaveThought } from '../notes/Capture'
@@ -22,13 +22,13 @@ export function NotesWidget({ w, configuring }: WidgetProps) {
         <ClassSelect value={subject?.id} onChange={(id) => setConfig({ subjectId: id ?? '' })} />
       </div>
     )
-  // Pinned first, then newest first, whatever the class.
-  const notes = noteGroups(subject ? doc.notes.filter((n) => n.subjectId === subject.id) : doc.notes, []).flatMap((g) => g.notes)
+  // Those whose day has come lead, then pinned, then newest first, whatever the class.
+  const notes = noteGroups(subject ? doc.notes.filter((n) => n.subjectId === subject.id) : doc.notes, [], today).flatMap((g) => g.notes)
   return (
     <div className="todo w-notes">
       <ul className="rows">
         {notes.map((n) => {
-          const { title, body } = noteParts(n.text)
+          const { title, body } = notePreview(n.text)
           const about = !subject && doc.subjects.find((s) => s.id === n.subjectId)
           return (
             <li key={n.id}>

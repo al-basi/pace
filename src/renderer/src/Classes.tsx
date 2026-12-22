@@ -3,7 +3,7 @@
 
 import { GraduationCap, GripVertical, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { noteGroups, noteParts, taskGroups } from '../../core/notes'
+import { noteGroups, notePreview, taskGroups } from '../../core/notes'
 import { WEEKDAYS, addDays, dayKey, diffDays, fmtDayShort, fmtTime, minutesOfDay, startOfWeek, weekdayOf } from '../../core/time'
 import type { Occurrence, Subject } from '../../core/types'
 import { indexAmong } from '../../core/util'
@@ -185,7 +185,7 @@ function ToDo({ s }: { s: Subject }) {
   const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => (g.id === 'done' ? [] : g.tasks))
   // One more takes no more room than the button that hides it.
   const long = tasks.length > FIRST + 1
-  const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), []).flatMap((g) => g.notes)
+  const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)
   return (
     <div className="class-todo task-group">
       <h3>
@@ -232,7 +232,7 @@ function ToDo({ s }: { s: Subject }) {
 }
 
 function NotePreview({ text }: { text: string }) {
-  const { title, body } = noteParts(text)
+  const { title, body } = notePreview(text)
   return (
     <>
       {title && <b>{title}</b>}

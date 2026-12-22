@@ -250,7 +250,7 @@ function todo(v: unknown): Todo | null {
 
 function note(v: unknown): Note | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.text).trim()) return null
-  return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined })
+  return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined, showOn: isDayKey(v.showOn) ? v.showOn : undefined })
 }
 
 /** Earlier a note was the text inside a widget. It becomes a note like the others, once: its id comes from the widget. */

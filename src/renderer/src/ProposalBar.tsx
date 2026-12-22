@@ -5,7 +5,7 @@
 import { CalendarPlus, Check as CheckIcon, ChevronDown, ListTodo, MessageSquare, MoveRight, Pencil, Sparkles, StickyNote, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
-import { noteParts } from '../../core/notes'
+import { notePreview } from '../../core/notes'
 import { inCalendar } from '../../core/proposals'
 import type { Change, Doc, Proposal } from '../../core/types'
 import { useUi } from './app-context'
@@ -44,7 +44,7 @@ export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean
     const subject = doc.subjects.find((s) => s.id === (ch.op === 'update_todo' ? (ch.patch.subjectId ?? todo?.subjectId) : ch.subjectId))
     const base = { detail: subject?.code || subject?.name || '', color: subject?.color }
     if (ch.op === 'create_note') {
-      const { title, body } = noteParts(ch.text)
+      const { title, body } = notePreview(ch.text)
       return { ...base, icon: 'note', title: title ?? body }
     }
     if (ch.op === 'create_todo') return { ...base, icon: 'todo', title: ch.title, detail: ch.dueOn ? fmtDayShort(ch.dueOn) : base.detail }

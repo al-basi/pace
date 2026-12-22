@@ -1,7 +1,7 @@
 // What you want to remember and what you have to do, in one place. A class narrows both.
 
 import { useEffect, useState } from 'react'
-import { noteGroups, taskGroups, type TaskGroupId } from '../../../core/notes'
+import { hasTopic, noteGroups, taskGroups, topics, type TaskGroupId } from '../../../core/notes'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
@@ -11,6 +11,10 @@ import { NoteCard } from './NoteCard'
 import { TaskRow } from './tasks'
 
 const GROUPS: Record<TaskGroupId, string> = { late: 'Overdue', today: 'Today', week: 'Next 7 days', later: 'Later', open: 'Any day', done: 'Done today' }
+/** More of them would push the notes away. */
+const TOPICS = 8
+/** A class this small stays in one column, under its own heading. */
+const WHOLE = 6
 const FILTER = 'pace.notesClass'
 
 /** `focus` is the note or to-do that was picked somewhere else. */
@@ -22,26 +26,38 @@ export function Notes({ focus }: { focus: string | null }) {
     if (focus) setChosen('')
   }, [focus])
   const subject = subjects.find((s) => s.id === chosen)
+  const known = topics(doc)
+  // Kept as "#name", so it cannot be mistaken for a class. Gone when its last note is.
+  const topic = known.find((x) => `#${x}`.toLowerCase() === chosen.toLowerCase())
+  const chips = topic && !known.slice(0, TOPICS).includes(topic) ? [...known.slice(0, TOPICS - 1), topic] : known.slice(0, TOPICS)
   const choose = (id: string) => {
     sessionStorage.setItem(FILTER, id)
     setChosen(id)
   }
+  const about = (text: string) => !topic || hasTopic(text, topic)
   const tasks = taskGroups(doc, today, tz, subject?.id)
-  const notes = noteGroups(subject ? doc.notes.filter((n) => n.subjectId === subject.id) : doc.notes, doc.subjects)
+    .map((g) => ({ ...g, tasks: g.tasks.filter((x) => about(x.kind === 'todo' ? x.todo.title : x.deadline.title)) }))
+    .filter((g) => g.tasks.length)
+  const notes = noteGroups(doc.notes.filter((n) => (!subject || n.subjectId === subject.id) && about(n.text)), doc.subjects, today)
 
   return (
-    <div className="notes">
+    <div className={cx('notes', topic && !tasks.length && 'only-notes')}>
       <section className="notes-top glass" aria-label={t('New')}>
-        <Capture subject={subject} autoFocus={!focus} />
-        {subjects.length > 0 && (
-          <div className="notes-filter" role="radiogroup" aria-label={t('Class')}>
-            <button type="button" role="radio" aria-checked={!subject} className={cx(!subject && 'on')} onClick={() => choose('')}>
+        <Capture subject={subject} topic={topic} autoFocus={!focus} />
+        {subjects.length + chips.length > 0 && (
+          <div className="notes-filter" role="radiogroup" aria-label={t('Show')}>
+            <button type="button" role="radio" aria-checked={!subject && !topic} className={cx(!subject && !topic && 'on')} onClick={() => choose('')}>
               {t('Everything')}
             </button>
             {subjects.map((s) => (
               <button key={s.id} type="button" role="radio" aria-checked={s === subject} className={cx(s === subject && 'on')} onClick={() => choose(s === subject ? '' : s.id)}>
                 <ClassMark s={s} size={18} />
                 {s.name || s.code}
+              </button>
+            ))}
+            {chips.map((x) => (
+              <button key={`#${x}`} type="button" role="radio" aria-checked={x === topic} className={cx(x === topic && 'on')} onClick={() => choose(x === topic ? '' : `#${x}`)}>
+                #{x}
               </button>
             ))}
           </div>
@@ -69,22 +85,22 @@ export function Notes({ focus }: { focus: string | null }) {
         {notes.length ? (
           <div className="note-columns">
             {notes.map((g) => (
-              <div key={g.id} className="note-group" style={g.subject && colorVar(g.subject.color)}>
+              <div key={g.id} className={cx('note-group', g.id, notes.length > 1 && g.notes.length <= WHOLE && 'whole')} style={g.subject && colorVar(g.subject.color)}>
                 {/* With one class shown, its name is already on the button. */}
                 {!(subject && g.subject) && (notes.length > 1 || g.id !== 'loose') && (
                   <h2>
                     {g.subject && <ClassMark s={g.subject} size={20} />}
-                    {g.subject ? g.subject.name || g.subject.code : g.id === 'pinned' ? t('Pinned') : t('Everything else')}
+                    {g.subject ? g.subject.name || g.subject.code : g.id === 'back' ? t('Back today') : g.id === 'pinned' ? t('Pinned') : t('Everything else')}
                   </h2>
                 )}
                 {g.notes.map((n) => (
-                  <NoteCard key={n.id} note={n} showClass={g.id === 'pinned' && !subject} open={n.id === focus} />
+                  <NoteCard key={n.id} note={n} showClass={(g.id === 'pinned' || g.id === 'back') && !subject} open={n.id === focus} onTopic={(x) => choose(`#${x}`)} />
                 ))}
               </div>
             ))}
           </div>
         ) : (
-          <p className="notes-empty">{subject ? t('No notes for {name}', { name: subject.name || subject.code }) : t('No notes yet')}</p>
+          <p className="notes-empty">{subject ? t('No notes for {name}', { name: subject.name || subject.code }) : topic ? t('No notes for {name}', { name: `#${topic}` }) : t('No notes yet')}</p>
         )}
       </section>
     </div>

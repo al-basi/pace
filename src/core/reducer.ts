@@ -45,7 +45,7 @@ export type Action =
   /** Sets time aside: adds the event and ties the two together. */
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
-  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned'>> }
+  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>> }
   | { type: 'note/remove'; id: string }
   /** The note becomes a to-do, and its place among the notes is gone. */
   | { type: 'note/toTodo'; id: string; todo: Todo }

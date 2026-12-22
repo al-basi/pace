@@ -70,7 +70,7 @@ async function icons(driver: Driver): Promise<void> {
   await enter(driver)
   check('any emoji can be typed', icon() === '{"kind":"emoji","value":"👩‍🔬"}' && (await has('.sp .class-mark', '👩‍🔬')), icon())
   await press('.picker-kinds button', 'Letters')
-  check('letters can be chosen', icon() === '{"kind":"letters"}' && (await has('.sp .class-mark', 'TM')))
+  check('letters can be chosen', icon() === '{"kind":"letters"}' && (await has('.sp .class-mark', 'MA')))
   await press('.picker-kinds button', 'Suggested')
   check('and the suggestion again', first().icon === undefined)
 
