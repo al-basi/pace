@@ -23,15 +23,22 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
     await wait(400)
   }
-  /** How many tiles are away from their place in the grid right now. */
-  const moving = () => js<number>(`[...document.querySelectorAll('.home-grid > *')].filter((el) => el.getAnimations().some((a) => a.playState === 'running')).length`)
+  // Counted in the page, on every frame it draws. Asking from here can miss a whole slide when the computer is busy.
+  await js(`(() => {
+    window.__most = 0
+    const look = () => {
+      window.__most = Math.max(window.__most, [...document.querySelectorAll('.home-grid > *')].filter((el) => el.getAnimations().some((a) => a.playState === 'running')).length)
+      requestAnimationFrame(look)
+    }
+    look()
+  })()`)
   /** Runs a change and watches it: the most tiles that moved at once. */
-  const during = async (change: () => void) => {
+  const during = async (change: () => void | Promise<void>) => {
     await wait(500)
-    change()
-    let most = 0
-    for (const end = Date.now() + 900; Date.now() < end; await wait(15)) most = Math.max(most, await moving())
-    return most
+    await js('window.__most = 0')
+    await change()
+    await wait(900)
+    return js<number>('window.__most')
   }
 
   await key('Escape')
@@ -106,13 +113,13 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   const from = await boxOf(a)
   mouse('mouseMove', from.left + 60, from.top + 60)
   mouse('mouseDown', from.left + 60, from.top + 60)
-  let others = 0
+  await js('window.__most = 0')
   for (let i = 1; i <= 8; i++) {
     mouse('mouseMove', from.left + 60 + i * 70, from.top + 60 + i * 10)
     await wait(30)
-    others = Math.max(others, await moving())
   }
   await wait(300)
+  const others = await js<number>('window.__most')
   const carried = await boxOf(a)
   check('a lifted widget follows the pointer', Math.abs(carried.left + carried.width / 2 - (from.left + from.width / 2 + 560)) < 12, `${Math.round(carried.left - from.left)} px`)
   check('the others slide out of its way', others > 0, `${others} moving`)
@@ -138,22 +145,23 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   const { jump, far } = await js<{ jump: number; far: number }>(`new Promise((done) => {
     const el = document.querySelector('${tile(a)}'), at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top] }
     const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
-    let was = at(), jump = 0, far = 0, then = performance.now()
+    let was = at(), jump = 0, far = 0, then = document.timeline.currentTime
     const began = then, first = was
     const step = () => {
-      const is = at(), now = performance.now()
-      // A busy computer draws fewer frames, and each then covers more ground. What counts is ground beyond what the slide covers at its fastest, 2 px a millisecond.
+      const is = at(), now = document.timeline.currentTime
+      // A late frame covers more ground, so what counts is ground beyond what the slide covers at its
+      // fastest, 2 px a millisecond. Timed by the clock the slide itself runs on.
       jump = Math.max(jump, apart(is, was) - 2 * (now - then))
       then = now
       far = Math.max(far, apart(is, first))
       was = is
-      performance.now() - began < 1500 ? requestAnimationFrame(step) : done({ jump, far })
+      now - began < 1500 ? requestAnimationFrame(step) : done({ jump, far })
     }
     step()
     window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 })
     setTimeout(() => window.pace.undo(), 350)
   })`)
-  check('a change in the middle of a move does not jump', far > 100 && jump < 40, `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`)
+  check('a change in the middle of a move does not jump', far > 100 && jump < 15, `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`)
   await js(`document.documentElement.style.removeProperty('--slow')`)
   await wait(3000)
   check('and ends where it belongs', ids().join() === order && Math.abs((await boxOf(a)).left - start.left) < 1)
@@ -202,6 +210,9 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   // ---- Every widget, at every size it can have, with nothing sticking out ----
   await key('Escape')
   for (const { type } of WIDGET_CATALOG) if (!types().includes(type)) dispatch({ type: 'widget/add', widget: widget(type) })
+  // Something going on right now is when Now has the most to show, whatever the time is.
+  const nowish = Date.now(), local = getDoc().calendars.find((c) => c.kind === 'local')!.id
+  dispatch({ type: 'event/add', event: { id: 'going-on', calendarId: local, title: 'A meeting with a rather long name', start: nowish - 10 * 60_000, end: nowish + 50 * 60_000 } })
   // Lists scroll on their own, so anything else that is larger than its box is cut off. A few px to the side is room for a focus ring.
   const cutOff = () => js<string[]>(`[...document.querySelectorAll('[data-widget] .widget-body')].filter((b) => !b.firstElementChild || b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 6).map((b) => b.parentElement.getAttribute('aria-label') + ' ' + [b.scrollWidth, b.scrollHeight, b.clientWidth, b.clientHeight].join(' '))`)
   for (const dockOpen of [true, false]) {

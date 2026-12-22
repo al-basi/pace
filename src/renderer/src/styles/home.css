@@ -595,7 +595,7 @@
     margin: 0;
   }
 
-  .now .big + .now-next {
+  .now .now-next {
     display: none;
   }
 
