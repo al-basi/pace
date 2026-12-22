@@ -255,13 +255,15 @@ export function readFeedHandIns(feed: FeedData, tz: string): Pick<CanvasSnapshot
   return { courses: [...courses.values()], handIns }
 }
 
+const inCourse = (x: Obj, at: string) => typeof x.id === 'string' && typeof x.course === 'string' && typeof x.title === 'string' && typeof x[at] === 'number'
+export const isAnnouncement = (a: unknown): a is CanvasAnnouncement => isObj(a) && inCourse(a, 'postedAt') && Array.isArray(a.body) && a.body.every((b) => isObj(b) && Array.isArray(b.runs) && b.runs.every(isObj))
+
 /** A snapshot from disk, or null when any of it is damaged: the next refresh brings it back. */
 export function readSnapshot(v: unknown): CanvasSnapshot | null {
   const each = (list: unknown, ok: (x: Obj) => boolean) => Array.isArray(list) && list.every((x) => isObj(x) && typeof x.id === 'string' && ok(x))
-  const inCourse = (at: string) => (x: Obj) => typeof x.course === 'string' && typeof x.title === 'string' && typeof x[at] === 'number'
   if (!isObj(v) || v.version !== 1 || !isCanvasKind(v.kind) || [v.fetchedAt, v.from, v.to].some((n) => typeof n !== 'number')) return null
-  if (!each(v.courses, (c) => typeof c.code === 'string' && typeof c.name === 'string') || !each(v.handIns, inCourse('dueAt')) || !each(v.grades, inCourse('gradedAt'))) return null
-  if (!each(v.announcements, (a) => inCourse('postedAt')(a) && Array.isArray(a.body) && a.body.every((b) => isObj(b) && Array.isArray(b.runs)))) return null
+  if (!each(v.courses, (c) => typeof c.code === 'string' && typeof c.name === 'string') || !each(v.handIns, (h) => inCourse(h, 'dueAt')) || !each(v.grades, (g) => inCourse(g, 'gradedAt'))) return null
+  if (!Array.isArray(v.announcements) || !v.announcements.every(isAnnouncement)) return null
   return v as unknown as CanvasSnapshot
 }
 
@@ -392,6 +394,12 @@ export function groupHandIns(snapshot: CanvasSnapshot, doc: Doc, now: number): {
 export const isUnread = (a: CanvasAnnouncement, doc: Pick<Doc, 'canvasRead'>): boolean => !a.read && !doc.canvasRead.includes(a.id)
 
 export const unreadAnnouncements = (snapshot: CanvasSnapshot | null, doc: Pick<Doc, 'canvas' | 'canvasRead'>): CanvasAnnouncement[] => (snapshot?.announcements ?? []).filter((a) => !isIgnored(a.course, doc.canvas) && isUnread(a, doc))
+
+export const isStarred = (a: CanvasAnnouncement, doc: Pick<Doc, 'canvasStarred'>): boolean => doc.canvasStarred.some((x) => x.id === a.id)
+
+/** The starred ones, newest first, as Canvas has them now or as they were when it last did. */
+export const starredAnnouncements = (snapshot: CanvasSnapshot, doc: Pick<Doc, 'canvasStarred'>): CanvasAnnouncement[] =>
+  doc.canvasStarred.map((a) => snapshot.announcements.find((x) => x.id === a.id) ?? a).sort((a, b) => b.postedAt - a.postedAt)
 
 export function canvasHeadline(view: Pick<CanvasView, 'connection' | 'snapshot'> | null, doc: Doc, now: number): { fact: string; next: string } {
   if (!view?.connection) return { fact: 'Canvas.', next: view ? 'Not connected yet.' : '' }

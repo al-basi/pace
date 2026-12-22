@@ -1,23 +1,36 @@
-// How the connection is doing, and the way out of it. On the Canvas screen and in Settings.
+// How the connection is doing, how to update it, and the way out of it.
 
 import { Plus, RefreshCw } from 'lucide-react'
 import { assistantReads, type CanvasProblemCode, type CanvasView } from '../../../core/canvas'
 import { dayKey, fmtDayShort, fmtTime } from '../../../core/time'
 import { t } from '../i18n'
 import { api, useStore } from '../store'
-import { IconButton, Menu, Switch, cx } from '../ui'
+import { Menu, Switch, cx } from '../ui'
 import { Group } from '../settings/parts'
 import { useCanvas } from './use-canvas'
 
 /** Trying again does not help here: the login itself is the problem. */
 const LOGIN_PROBLEMS: CanvasProblemCode[] = ['loginOver', 'tokenRejected', 'refused', 'feedGone', 'sealed', 'moved']
 
-export function CanvasStatus({ view, onReconnect }: { view: CanvasView; onReconnect(): void }) {
-  const { doc, tz, today, toast, dispatch } = useStore()
-  const { connection, busy, problem, snapshot } = view
-  if (!connection) return null
-  const at = snapshot?.fetchedAt
+/** When Canvas was last asked, and asking again. */
+export function CanvasUpdate({ view, className }: { view: CanvasView; className?: string }) {
+  const { doc, tz, today } = useStore()
+  const at = view.snapshot?.fetchedAt
   const day = at && dayKey(at, tz)
+  const when = at && day ? `${day === today ? '' : `${fmtDayShort(day)} `}${fmtTime(at, tz, doc.settings.hour12)}` : ''
+  const text = view.busy ? t('Updating…') : !when ? t('Update') : view.problem ? t('Not updated since {when}', { when }) : t('Updated {when}', { when })
+  return (
+    <button type="button" className={cx('btn cv-refresh', className, view.busy && 'spin', view.problem && 'late')} title={view.problem ? t(view.problem.text) : t('Update from Canvas now. It also updates by itself.')} onClick={() => void api.refreshCanvas()}>
+      <RefreshCw size={14} />
+      <span aria-live="polite">{text}</span>
+    </button>
+  )
+}
+
+export function CanvasStatus({ view, onReconnect }: { view: CanvasView; onReconnect(): void }) {
+  const { doc, toast, dispatch } = useStore()
+  const { connection, problem } = view
+  if (!connection) return null
   const end = (handIns: 'keep' | 'remove') => {
     api.disconnectCanvas(handIns)
     if (connection.kind === 'login') toast(t('Canvas is disconnected. To end the login everywhere, log out of Canvas in your browser.'))
@@ -25,13 +38,7 @@ export function CanvasStatus({ view, onReconnect }: { view: CanvasView; onReconn
   }
   return (
     <div className="cv-status">
-      <div>
-        <b>{new URL(connection.origin).host}</b>
-        <span aria-live="polite">{busy ? t('Updating…') : at && day ? t('Updated {when}', { when: `${day === today ? '' : `${fmtDayShort(day)} `}${fmtTime(at, tz, doc.settings.hour12)}` }) : ''}</span>
-      </div>
-      <IconButton label={t('Update from Canvas')} className={cx('cv-refresh', busy && 'spin')} onClick={() => void api.refreshCanvas()}>
-        <RefreshCw size={15} />
-      </IconButton>
+      <b>{new URL(connection.origin).host}</b>
       <Menu
         label={t('Disconnect Canvas')}
         buttonClass="btn small cv-disconnect"

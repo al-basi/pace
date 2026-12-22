@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeBackup, sanitizeDoc } from '../src/core/backup'
-import { applyCanvas, canvasHeadline, classFromCourse, classOf, feedLink, groupHandIns, newsSince, newsText, readPlanner, readSnapshot, schoolOrigin, unreadAnnouncements, type CanvasSnapshot, type CanvasView } from '../src/core/canvas'
+import { applyCanvas, canvasHeadline, classFromCourse, classOf, feedLink, groupHandIns, newsSince, newsText, readPlanner, readSnapshot, schoolOrigin, starredAnnouncements, unreadAnnouncements, type CanvasSnapshot, type CanvasView } from '../src/core/canvas'
 import { blocksToText, readHtml } from '../src/core/canvas-html'
 import { defaultDoc } from '../src/core/defaults'
 import { reduce, undoLabel, type Action } from '../src/core/reducer'
@@ -674,6 +674,20 @@ describe('what the user sees and the assistant gets', () => {
     expect(undoLabel({ type: 'canvas/read', ids: ['7001'] })).toBeNull()
     act({ type: 'canvas/match', course: '102', classId: null })
     expect(unreadAnnouncements(snapshot, doc)).toEqual([])
+  })
+
+  it('keeps a starred announcement after Canvas has stopped sending it', async () => {
+    await connected()
+    const [a] = snapshot!.announcements
+    act({ type: 'canvas/star', announcement: a, on: true })
+    act({ type: 'canvas/star', announcement: a, on: true })
+    const later = { ...snapshot!, announcements: snapshot!.announcements.filter((x) => x.id !== a.id) }
+    expect(starredAnnouncements(later, doc)).toEqual([a])
+    expect(sanitizeDoc(JSON.parse(JSON.stringify({ ...doc, canvasStarred: [a, { id: 'damaged' }] })), '2026-11-13').canvasStarred).toEqual([a])
+    // What Canvas says now wins over the kept copy.
+    expect(starredAnnouncements({ ...snapshot!, announcements: [{ ...a, title: 'Corrected' }] }, doc)[0].title).toBe('Corrected')
+    act({ type: 'canvas/star', announcement: a, on: false })
+    expect(doc.canvasStarred).toEqual([])
   })
 
   it('gives the assistant announcements and grades, marked as written by others', async () => {

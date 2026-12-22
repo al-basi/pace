@@ -1,19 +1,20 @@
 // The narrow strip on the left: where you are, and the few things that apply everywhere.
 
-import { CalendarDays, GraduationCap, House, NotebookPen, PanelLeft, Redo2, School, Search, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
+import { CalendarDays, GraduationCap, House, NotebookPen, PanelLeft, Redo2, Search, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
 import type { Screen } from '../../core/types'
 import { useUi } from './app-context'
+import { CanvasLogo } from './canvas/CanvasLogo'
 import { useUnread } from './canvas/use-canvas'
 import { t } from './i18n'
 import { Logo } from './Logo'
 import { api, useStore } from './store'
 import { cx } from './ui'
 
-const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House }[] = [
+const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House | typeof CanvasLogo }[] = [
   { id: 'dashboard', label: 'Home', key: '1', Icon: House },
   { id: 'calendar', label: 'Calendar', key: '2', Icon: CalendarDays },
   { id: 'classes', label: 'Classes', key: '3', Icon: GraduationCap },
-  { id: 'canvas', label: 'Canvas', key: '4', Icon: School },
+  { id: 'canvas', label: 'Canvas', key: '4', Icon: CanvasLogo },
   { id: 'notes', label: 'Notes', key: '5', Icon: NotebookPen }
 ]
 

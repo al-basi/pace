@@ -37,6 +37,8 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
     renews: false,
     feedPath: '/feeds/calendars/user_stand-in-link-that-must-never-be-seen.ics',
     failure: null as FakeFailure | null,
+    /** How far the clock of the connection is ahead. */
+    later: 0,
     /** Courses that keep their announcements to themselves. */
     silent: new Set<number>([104]),
     courses: [

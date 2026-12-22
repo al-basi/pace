@@ -39,7 +39,68 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 24px;
+  min-height: 28px;
+}
+
+.cv-panel > header h2 {
+  margin-right: auto;
+}
+
+/* The marks of the courses, as the way to see one of them */
+.cv-filter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.cv-filter button,
+.cv-starred {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 2px;
+  border-radius: var(--r-sm);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  transition: background-color var(--fast), opacity var(--fast);
+}
+
+.cv-filter button:hover {
+  background: var(--sunken);
+}
+
+.cv-filter button[aria-pressed='true'] {
+  padding-right: 8px;
+  background: var(--sunken);
+}
+
+.cv-filter .off:not(:hover) {
+  opacity: 0.5;
+}
+
+.cv-starred {
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  color: var(--muted);
+}
+
+.cv-starred:hover {
+  color: var(--ink);
+}
+
+.cv-starred[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:is(.cv-starred[aria-pressed='true'], .cv-star.on) svg {
+  fill: currentcolor;
+}
+
+.cv-star:not(.on) {
+  color: var(--muted);
 }
 
 .cv-panel h2 {
@@ -57,7 +118,12 @@
   color: var(--muted);
 }
 
-.cv-group.overdue h3 {
+.cv-group h3 {
+  display: flex;
+  justify-content: space-between;
+}
+
+.cv-group.overdue .cv-more {
   color: var(--danger);
 }
 
@@ -136,14 +202,37 @@
   color: var(--muted);
 }
 
-/* Announcements: weight and a dot say unread. */
-.cv-note .cv-main b {
-  font-weight: 450;
-  color: var(--ink-2);
+/* Announcements: a new one stands on its own surface with a dot, one that is seen steps back. */
+.cv-note {
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+
+.cv-note.unread {
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.cv-panel .cv-note.unread + .cv-note {
+  margin-top: 4px;
+  border-top-color: transparent;
+}
+
+.cv-group:not(.starred) > ul > .cv-note:not(.unread) .cv-main b {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.cv-group:not(.starred) > ul > .cv-note:not(.unread, .open, :hover) .class-mark {
+  opacity: 0.55;
+}
+
+.cv-group > ul > .cv-note.open.open .cv-main b {
+  color: var(--ink);
 }
 
 .cv-note.unread .cv-main b {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--ink);
 }
 
@@ -236,14 +325,9 @@
   border-top: 1px solid var(--line);
 }
 
-.cv-status > div:first-child {
+.cv-status > b {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.cv-status > div:first-child b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -262,10 +346,21 @@
   color: var(--warn);
 }
 
-/* The panel is at the bottom of the window, so its menu opens upwards. */
-.cv-panel .cv-status .menu {
-  top: auto;
-  bottom: calc(100% + 4px);
+/* When it was last updated, and the way to do it now */
+.cv-refresh {
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-refresh.late {
+  color: var(--warn);
+}
+
+.cv-refresh.spin svg {
+  animation: spin 0.9s linear infinite;
+}
+
+.canvas-logo {
+  fill: #e4342b;
 }
 
 /* ---- Connecting ---- */

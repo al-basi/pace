@@ -1,6 +1,7 @@
 // Shared data model. Everything here is plain JSON so it can be persisted,
 // sent over IPC and exported as a backup without conversion.
 
+import type { CanvasAnnouncement } from './canvas'
 import type { Glyph } from './class-icon'
 import type { ProblemAction } from './chatgpt'
 import type { PictureId } from './pictures'
@@ -230,6 +231,8 @@ export interface UiState {
   sidebarOpen: boolean
   /** The conversation in the chat. null = a new one, which starts with the next message. */
   conversationId: ID | null
+  /** Whether the overdue hand-ins from Canvas are folded out. */
+  canvasOverdue: boolean
 }
 
 export type WidgetType =
@@ -362,6 +365,8 @@ export interface Doc {
   canvas: CanvasChoices
   /** Announcements read here. Apart from `canvas`, because undoing something else must not make them unread. */
   canvasRead: string[]
+  /** Starred announcements, whole: Canvas stops sending the old ones. */
+  canvasStarred: CanvasAnnouncement[]
   ui: UiState
 }
 

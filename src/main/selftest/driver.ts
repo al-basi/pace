@@ -21,24 +21,38 @@ export interface Hooks {
   userData: string
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export async function createDriver(win: BrowserWindow, hooks: Hooks) {
   const { getDoc } = hooks
   win.setContentSize(1480, 920)
   await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
-  await wait(2000)
+  await sleep(2000)
   // The window is off-screen and never in front, where fields get no focus or blur events.
   win.webContents.debugger.attach('1.3')
   await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   const js = <T>(code: string): Promise<T> => win.webContents.executeJavaScript(code)
+  // On a busy computer a pause alone is not enough. What was sent before it must have been handled,
+  // and what slides into place must have arrived: a press on the way there lands somewhere else.
+  const still = () => Promise.race([js(`(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r))
+    await frame(); await frame()
+    const moving = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))
+    await Promise.all(moving.map((a) => a.finished.catch(() => 0)))
+    return 0
+  })()`).catch(() => 0), sleep(3000)])
+  const wait = async (ms: number) => {
+    await still()
+    await sleep(ms)
+    await still()
+  }
   const mouse = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', x: number, y: number) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 })
   const drag = async (x0: number, y0: number, x1: number, y1: number) => {
     mouse('mouseMove', x0, y0)
     mouse('mouseDown', x0, y0)
     for (let i = 1; i <= 6; i++) {
       mouse('mouseMove', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6)
-      await wait(30)
+      await sleep(30)
     }
     mouse('mouseUp', x1, y1)
     await wait(400)

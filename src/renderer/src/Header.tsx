@@ -7,6 +7,7 @@ import { classesHeadline, homeHeadline, notesHeadline } from '../../core/headlin
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { shiftDate, useUi } from './app-context'
+import { CanvasUpdate } from './canvas/CanvasStatus'
 import { useCanvas } from './canvas/use-canvas'
 import { t } from './i18n'
 import { useStore } from './store'
@@ -87,6 +88,7 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
             <Plus size={15} /> {t('Class')}
           </button>
         )}
+        {screen === 'canvas' && canvas?.connection && <CanvasUpdate view={canvas} className="glass" />}
         {screen !== 'classes' && (
           <IconButton label={t('Add an event by typing (N)')} className="glass round quick-btn" onClick={() => ui.openQuickAdd()}>
             <Plus size={17} />

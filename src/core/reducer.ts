@@ -1,6 +1,7 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
+import type { CanvasAnnouncement } from './canvas'
 import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Note, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
@@ -71,6 +72,7 @@ export type Action =
   /** null = ignore the course. `create` adds the class first, so both are one undo step. */
   | { type: 'canvas/match'; course: string; classId: string | null; create?: Subject }
   | { type: 'canvas/read'; ids: string[] }
+  | { type: 'canvas/star'; announcement: CanvasAnnouncement; on: boolean }
   | { type: 'canvas/bringBack' }
   | { type: 'canvas/assistant'; on: boolean }
   /** Takes every hand-in from Canvas out of the classes. */
@@ -370,6 +372,10 @@ export function reduce(doc: Doc, a: Action): Doc {
       const ids = a.ids.filter((id) => !doc.canvasRead.includes(id))
       return ids.length ? { ...doc, canvasRead: [...doc.canvasRead, ...ids].slice(-2000) } : doc
     }
+    case 'canvas/star': {
+      const rest = doc.canvasStarred.filter((x) => x.id !== a.announcement.id)
+      return { ...doc, canvasStarred: a.on ? [...rest, a.announcement] : rest }
+    }
     case 'canvas/bringBack':
       return { ...doc, canvas: { ...doc.canvas, removed: [] } }
     case 'canvas/assistant':
@@ -377,7 +383,7 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'canvas/clear':
       return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.filter((d) => !d.canvas) } : s)) }
     case 'canvas/newSchool':
-      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, removed: [] }, canvasRead: [] }
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, removed: [] }, canvasRead: [], canvasStarred: [] }
     default:
       return doc
   }

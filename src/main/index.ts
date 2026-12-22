@@ -68,6 +68,10 @@ let firstRun = false
 /** What the school's Canvas said last. Its hand-ins are in `doc`, and are put back in after anything that could change them. */
 let canvasSnapshot: CanvasSnapshot | null = null
 
+/** How old the news from Canvas may get, and how old once someone looks at it. */
+const CANVAS_MINUTES = 15
+const CANVAS_LOOK_MINUTES = 5
+
 const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 
 // ---- State, undo and broadcasting -------------------------------------------------
@@ -197,7 +201,7 @@ function openCanvas(): void {
     sleep: (ms) => new Promise((r) => setTimeout(r, fakeSchool ? 0 : ms)),
     vault,
     logIn: (origin, works, signal) => logIn(origin, works, signal, !fakeSchool),
-    now: () => Date.now(),
+    now: () => Date.now() + (fakeSchool?.later ?? 0),
     timezone: () => doc.settings.timezone,
     snapshot: store.loadCanvas(),
     onChange: (view) => win?.webContents.send('canvas', view),
@@ -530,6 +534,7 @@ function registerIpc(): void {
   ipcMain.handle('canvas:get', () => canvas.view())
   ipcMain.handle('canvas:connect', (_e, login: CanvasLogin) => canvas.connect(login))
   ipcMain.handle('canvas:refresh', () => canvas.refresh())
+  ipcMain.on('canvas:shown', () => void canvas.refreshDue(CANVAS_LOOK_MINUTES))
   ipcMain.on('canvas:disconnect', (_e, handIns: 'keep' | 'remove') => disconnectCanvas(handIns))
   ipcMain.handle('picture:pick', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Choose a background', filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png'] }], properties: ['openFile'] })
@@ -607,7 +612,10 @@ function createWindow(): void {
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }
   })
   win.once('ready-to-show', () => !screenshotMode && win?.show())
-  win.on('focus', () => win?.flashFrame(false))
+  win.on('focus', () => {
+    win?.flashFrame(false)
+    void canvas.refreshDue(CANVAS_LOOK_MINUTES)
+  })
   win.on('closed', () => (win = null))
   win.on('session-end', () => store.flush())
   // Links never navigate the app window.
@@ -690,7 +698,7 @@ app.whenReady().then(async () => {
   }
   const refreshAll = () => {
     void refreshDue()
-    void canvas.refreshDue(doc.settings.refreshMinutes)
+    void canvas.refreshDue(Math.min(doc.settings.refreshMinutes, CANVAS_MINUTES))
   }
   refreshAll()
   setInterval(refreshAll, MIN)

@@ -56,6 +56,8 @@ interface Api {
   /** null = connected. */
   connectCanvas(login: CanvasLogin): Promise<CanvasProblem | null>
   refreshCanvas(): Promise<void>
+  /** Someone is looking at it: asks Canvas again unless that was done just now. */
+  canvasShown(): void
   disconnectCanvas(handIns: 'keep' | 'remove'): void
   onCanvas(cb: (view: CanvasView) => void): void
   chatProviders(): Promise<ProviderStatus[]>

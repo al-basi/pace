@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, type BrowserWindow, type Session } from 'electron'
-import { DAY } from '../../core/time'
+import { DAY, MIN } from '../../core/time'
 import { SCHOOL } from '../canvas/fake'
 import type { Driver } from './driver'
 
@@ -132,6 +132,33 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await js(`document.querySelector('.cv-read').click()`)
   await wait(300)
   check('mark as read clears the count without opening it', !(await has('.rail-count')) && (await js<number>(`document.querySelectorAll('.cv-note.open').length`)) === 1)
+  check('what is seen no longer looks new', !(await has('.cv-note.unread')) && (await has('.cv-group h3', 'Seen')))
+
+  const notes = () => js<number>(`document.querySelectorAll('.cv-note').length`)
+  const everyNote = await notes()
+  await js(`document.querySelector('.cv-star[aria-label="Star Ny frist for øving 10"]').click()`)
+  await press('.cv-starred')
+  check('a starred announcement can be found among the starred', (await notes()) === 1 && (await has('.cv-note .cv-star.on')) && getDoc().canvasStarred[0]?.title === 'Ny frist for øving 10')
+  await press('.cv-starred')
+  check('and the rest come back', (await notes()) === everyNote)
+  await js(`document.querySelector('.cv-panel[aria-label="Announcements"] .cv-filter button').click()`)
+  await wait(200)
+  const one = await notes()
+  check('announcements can be seen for one course', one > 0 && one < everyNote, `${one} of ${everyNote}`)
+  await js(`document.querySelector('.cv-panel[aria-label="Announcements"] .cv-filter [aria-pressed="true"]').click()`)
+  await wait(200)
+  check('and pressing it again shows them all', (await notes()) === everyNote)
+  const shownHandIns = () => js<string>(`[...document.querySelectorAll('.cv-panel[aria-label="To hand in"] .cv-main b')].map((b) => b.textContent).join()`)
+  await js(`document.querySelector('.cv-panel[aria-label="To hand in"] .cv-filter [aria-label="COMP2200"]').click()`)
+  await wait(200)
+  const only = await shownHandIns()
+  check('so can hand-ins', only.includes('Quiz: Flyt i nettverk') && !only.includes('Lab report 5'), only)
+  check('overdue is folded, but says how many', !only.includes('Minimale') && (await has('.cv-group.overdue .cv-more', 'Overdue 1')))
+  await press('.cv-group.overdue .cv-more')
+  check('and unfolds', (await shownHandIns()).includes('Minimale') && getDoc().ui.canvasOverdue)
+  await press('.cv-group.overdue .cv-more')
+  await js(`document.querySelector('.cv-panel[aria-label="To hand in"] .cv-filter [aria-pressed="true"]').click()`)
+  await wait(200)
   await js(`document.querySelector('[aria-label="Open Quiz: Flyt i nettverk in Canvas"]').click()`)
   await wait(200)
   check('a hand-in opens in Canvas', school.opened.at(-1) === `${SCHOOL}/courses/102/quizzes/5501`)
@@ -153,7 +180,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   check('news is told once, together', school.notices.join() === 'Canvas: 2 announcements, 1 new hand-in.' && (await has('.toast', '2 announcements')), school.notices.join(' | '))
   await refresh()
   check('and not again', school.notices.length === 1)
-  await press('.cv-panel header .btn', 'Mark all as read')
+  await press('.cv-group .link', 'Mark all as read')
   check('all can be marked as read', !(await has('.rail-count')))
 
   const s = getDoc().subjects.find((x) => x.code === 'COMP2200')!
@@ -171,8 +198,25 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   check('undoing something else does not bring back what Canvas has changed', getDoc().subjects.find((x) => x.id === s.id)!.totalLectures !== 99 && handIn(9006)?.dueAt === moved.dueAt)
   await refresh()
 
+  // ---- By itself ----
+  const wait6 = async (look: () => unknown) => {
+    school.later += 6 * MIN
+    const asked = school.requests.length
+    await look()
+    return until(async () => school.requests.length > asked && !(await has('.cv-refresh.spin')))
+  }
+  check('coming back to the window updates what is a few minutes old', await wait6(() => win.emit('focus')))
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+  await wait(300)
+  check('so does opening Canvas', await wait6(() => key('4')))
+  const asked = school.requests.length
+  win.emit('focus')
+  await wait(300)
+  check('but not again right away', school.requests.length === asked)
+
   school.failure = 'offline'
   await refresh()
+  check('the top of the screen says that it is old', await has('.top .cv-refresh.late', 'Not updated since'))
   check('without Canvas the last copy stays, and it says so', (await has('.cv-status [role="alert"]')) && (await has('.cv-group', 'Øving 11')))
   school.failure = null
 

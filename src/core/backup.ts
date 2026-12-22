@@ -5,6 +5,7 @@
 
 import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
+import { isAnnouncement } from './canvas'
 import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
 import { PICTURE_IDS } from './pictures'
@@ -358,6 +359,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     focusLog: list(input.focusLog, (f): FocusEntry | null => (isObj(f) && optNum(f.at) !== undefined && optNum(f.minutes) !== undefined ? compact({ at: num(f.at, 0), minutes: num(f.minutes, 0), subjectId: optStr(f.subjectId) }) : null)),
     canvas: canvasChoices(input.canvas),
     canvasRead: strList(input.canvasRead),
+    canvasStarred: list(input.canvasStarred, (a) => (isAnnouncement(a) ? a : null)),
     ui: {
       screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes', 'canvas', 'notes'] as const, 'dashboard'),
       viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
@@ -365,7 +367,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       date: isDayKey(ui.date) ? ui.date : today,
       dockOpen: ui.dockOpen === true && !preSummit,
       sidebarOpen: ui.sidebarOpen === true && !preSummit,
-      conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null
+      conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null,
+      canvasOverdue: ui.canvasOverdue === true
     }
   }
 }

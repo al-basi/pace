@@ -30,6 +30,7 @@ const api = {
   getCanvas: () => ipcRenderer.invoke('canvas:get'),
   connectCanvas: (login: unknown) => ipcRenderer.invoke('canvas:connect', login),
   refreshCanvas: () => ipcRenderer.invoke('canvas:refresh'),
+  canvasShown: () => ipcRenderer.send('canvas:shown'),
   disconnectCanvas: (handIns: 'keep' | 'remove') => ipcRenderer.send('canvas:disconnect', handIns),
   onCanvas: (cb: (view: unknown) => void) => {
     ipcRenderer.on('canvas', (_e, v) => cb(v))

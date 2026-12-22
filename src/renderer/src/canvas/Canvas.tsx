@@ -1,8 +1,8 @@
 // What the school's Canvas has for the user: hand-ins, announcements and grades.
 
-import { Check as CheckIcon, ChevronDown, ExternalLink } from 'lucide-react'
-import { useId, useMemo, useRef, useState } from 'react'
-import { classFromCourse, classOf, gradeText, groupHandIns, isIgnored, isUnread, unreadAnnouncements, type CanvasAnnouncement, type CanvasCourse, type CanvasKind, type CanvasSnapshot, type CanvasView, type HandInGroup, type HandInRow } from '../../../core/canvas'
+import { Check as CheckIcon, ChevronDown, ExternalLink, Star } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { classFromCourse, classOf, gradeText, groupHandIns, isIgnored, isStarred, isUnread, starredAnnouncements, unreadAnnouncements, type CanvasAnnouncement, type CanvasCourse, type CanvasKind, type CanvasSnapshot, type CanvasView, type HandInGroup, type HandInRow } from '../../../core/canvas'
 import type { Block } from '../../../core/canvas-html'
 import { dayKey, fmtDayShort, fmtTime } from '../../../core/time'
 import type { Subject } from '../../../core/types'
@@ -27,6 +27,7 @@ export function Canvas() {
 
 function Connected({ view, kind, onConnect }: { view: CanvasView; kind: CanvasKind; onConnect(kind: CanvasKind): void }) {
   const { snapshot } = view
+  useEffect(() => api.canvasShown(), [])
   return (
     <div className="cv">
       {snapshot && (
@@ -61,28 +62,63 @@ function CourseMark({ course, subject, size = 28 }: { course: CanvasCourse; subj
   return <ClassMark size={size} s={subject ?? { code: course.code, name: '', color: '#66666C', icon: { kind: 'letters' } }} />
 }
 
+/** One course at a time. Pressing the chosen one again shows them all. */
+function CourseFilter({ snapshot, items, value, onChange }: { snapshot: CanvasSnapshot; items: { course: string }[]; value: string | null; onChange(course: string | null): void }) {
+  const { doc } = useStore()
+  const courses = snapshot.courses.filter((c) => c.id === value || (!isIgnored(c.id, doc.canvas) && items.some((x) => x.course === c.id)))
+  if (courses.length < 2 && !value) return null
+  return (
+    <div className="cv-filter" role="group" aria-label={t('Show one course')}>
+      {courses.map((c) => {
+        const subject = classOf(c, doc)
+        const code = subject?.code ?? c.code
+        const on = c.id === value
+        return (
+          <button key={c.id} type="button" className={cx(value && !on && 'off')} aria-pressed={on} aria-label={code} title={on ? t('Show all courses') : t('Only {name}', { name: subject?.name || c.name })} onClick={() => onChange(on ? null : c.id)}>
+            <CourseMark course={c} subject={subject} size={24} />
+            {on && code}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 // ---- Hand-ins --------------------------------------------------------------------
 
 const GROUPS: Record<HandInGroup, string> = { overdue: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'Next 7 days', later: 'Later', done: 'Done' }
 
 function HandIns({ snapshot }: { snapshot: CanvasSnapshot }) {
-  const { doc, now } = useStore()
+  const { doc, now, dispatch } = useStore()
   const [showDone, setShowDone] = useState(false)
-  const groups = useMemo(() => groupHandIns(snapshot, doc, now), [snapshot, doc, now])
+  const [course, setCourse] = useState<string | null>(null)
+  const all = useMemo(() => groupHandIns(snapshot, doc, now), [snapshot, doc, now])
+  const groups = course ? all.map((g) => ({ ...g, rows: g.rows.filter((r) => r.course.id === course) })).filter((g) => g.rows.length) : all
   const open = groups.filter((g) => g.group !== 'done')
   const done = groups.find((g) => g.group === 'done')
   return (
     <section className="cv-panel glass" aria-label={t('To hand in')}>
-      <h2>{t('To hand in')}</h2>
+      <header>
+        <h2>{t('To hand in')}</h2>
+        <CourseFilter snapshot={snapshot} items={all.flatMap((g) => g.rows.map((r) => r.handIn))} value={course} onChange={setCourse} />
+      </header>
       {!open.length && <p className="cv-none">{t('Nothing open.')}</p>}
       {open.map(({ group, rows }) => (
         <div key={group} className={cx('cv-group', group === 'overdue' && 'overdue')}>
-          <h3>{t(GROUPS[group])}</h3>
-          <ul>
-            {rows.map((r) => (
-              <HandInItem key={r.handIn.id} row={r} />
-            ))}
-          </ul>
+          {group === 'overdue' ? (
+            <button type="button" className="cv-more" aria-expanded={doc.ui.canvasOverdue} onClick={() => dispatch({ type: 'ui/update', patch: { canvasOverdue: !doc.ui.canvasOverdue } })}>
+              {t(GROUPS[group])} {rows.length} <ChevronDown size={14} />
+            </button>
+          ) : (
+            <h3>{t(GROUPS[group])}</h3>
+          )}
+          {(group !== 'overdue' || doc.ui.canvasOverdue) && (
+            <ul>
+              {rows.map((r) => (
+                <HandInItem key={r.handIn.id} row={r} />
+              ))}
+            </ul>
+          )}
         </div>
       ))}
       {done && (
@@ -163,24 +199,47 @@ function Announcements({ snapshot }: { snapshot: CanvasSnapshot }) {
   // Unread first, decided when each is first seen: reading one must not move it away from under the reader.
   const first = useRef(new Map<string, number>()).current
   for (const a of snapshot.announcements) if (!first.has(a.id)) first.set(a.id, isUnread(a, doc) ? 0 : 1)
-  const list = snapshot.announcements.filter((a) => !isIgnored(a.course, doc.canvas)).sort((a, b) => first.get(a.id)! - first.get(b.id)! || b.postedAt - a.postedAt)
-  const unread = unreadAnnouncements(snapshot, doc)
+  const [course, setCourse] = useState<string | null>(null)
+  const [onlyStarred, setOnlyStarred] = useState(false)
+  const all = onlyStarred ? starredAnnouncements(snapshot, doc) : snapshot.announcements.filter((a) => !isIgnored(a.course, doc.canvas)).sort((a, b) => b.postedAt - a.postedAt)
+  const list = course ? all.filter((a) => a.course === course) : all
+  const unread = unreadAnnouncements(snapshot, doc).filter((a) => !course || a.course === course)
+  const groups = onlyStarred ? [{ title: '', items: list }] : [
+    { title: t('New'), items: list.filter((a) => first.get(a.id) === 0) },
+    { title: t('Seen'), items: list.filter((a) => first.get(a.id) !== 0) }
+  ]
   return (
     <section className="cv-panel glass" aria-label={t('Announcements')}>
       <header>
         <h2>{t('Announcements')}</h2>
-        {unread.length > 1 && (
-          <button type="button" className="btn small" onClick={() => dispatch({ type: 'canvas/read', ids: unread.map((a) => a.id) })}>
-            {t('Mark all as read')}
-          </button>
-        )}
+        <CourseFilter snapshot={snapshot} items={all} value={course} onChange={setCourse} />
+        <button type="button" className="cv-starred" aria-pressed={onlyStarred} title={onlyStarred ? t('Show all announcements') : t('Only the starred ones')} onClick={() => setOnlyStarred(!onlyStarred)}>
+          <Star size={14} /> {t('Starred')}
+        </button>
       </header>
-      {!list.length && <p className="cv-none">{t('Nothing here yet.')}</p>}
-      <ul>
-        {list.map((a) => (
-          <AnnouncementItem key={a.id} a={a} course={snapshot.courses.find((c) => c.id === a.course)} />
-        ))}
-      </ul>
+      {!list.length && <p className="cv-none">{onlyStarred ? t('Star an announcement to find it here again.') : t('Nothing here yet.')}</p>}
+      {groups.map(
+        ({ title, items }, i) =>
+          items.length > 0 && (
+            <div key={title} className={cx('cv-group', onlyStarred && 'starred')}>
+              {title && (
+                <h3>
+                  {title}
+                  {i === 0 && unread.length > 1 && (
+                    <button type="button" className="link" onClick={() => dispatch({ type: 'canvas/read', ids: unread.map((a) => a.id) })}>
+                      {t('Mark all as read')}
+                    </button>
+                  )}
+                </h3>
+              )}
+              <ul>
+                {items.map((a) => (
+                  <AnnouncementItem key={a.id} a={a} course={snapshot.courses.find((c) => c.id === a.course)} />
+                ))}
+              </ul>
+            </div>
+          )
+      )}
     </section>
   )
 }
@@ -191,6 +250,7 @@ function AnnouncementItem({ a, course }: { a: CanvasAnnouncement; course?: Canva
   const id = useId()
   const subject = course ? classOf(course, doc) : null
   const unread = isUnread(a, doc)
+  const starred = isStarred(a, doc)
   const read = () => dispatch({ type: 'canvas/read', ids: [a.id] })
   return (
     <li className={cx('cv-note', unread && 'unread', open && 'open')}>
@@ -214,6 +274,9 @@ function AnnouncementItem({ a, course }: { a: CanvasAnnouncement; course?: Canva
             <CheckIcon size={15} />
           </IconButton>
         )}
+        <IconButton label={starred ? t('Remove the star from {title}', { title: a.title }) : t('Star {title}', { title: a.title })} className={cx('cv-star', starred && 'on')} onClick={() => dispatch({ type: 'canvas/star', announcement: a, on: !starred })}>
+          <Star size={15} />
+        </IconButton>
         <OpenInCanvas url={a.url} title={a.title} />
       </div>
       <div id={id} className="cv-text" hidden={!open}>
