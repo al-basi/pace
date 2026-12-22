@@ -452,7 +452,7 @@ button.widget-meta:hover {
   }
 
   .rows li > time,
-  .rows li > em:not(.soon),
+  .rows li > em,
   .rows .pill {
     display: none;
   }
@@ -503,12 +503,16 @@ button.widget-meta:hover {
   white-space: nowrap;
 }
 
-.rows em.soon {
+.rows .soon {
   background: var(--spark);
   color: var(--spark-ink);
   padding: 2px 9px;
   border-radius: var(--r-full);
   font-weight: 600;
+}
+
+.row-main .soon {
+  padding: 0 6px;
 }
 
 .rows .done b {
@@ -1538,6 +1542,12 @@ li:focus-within > .on-hover.on-hover {
   width: 100%;
 }
 
+@container tile (max-width: 160px) {
+  .widget-meta:not(select, button) {
+    display: none;
+  }
+}
+
 /* The name needs room, so a narrow one shows fewer days. */
 @container tile (max-width: 300px) {
   .habit-day:nth-last-child(n + 6),
@@ -1549,6 +1559,13 @@ li:focus-within > .on-hover.on-hover {
 @container tile (max-width: 230px) {
   .habit-day:nth-last-child(n + 4),
   .habit-days span:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+
+@container tile (max-width: 160px) {
+  .habit-day:nth-last-child(n + 2),
+  .habit-days span:nth-last-child(n + 2) {
     display: none;
   }
 }

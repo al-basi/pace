@@ -2,6 +2,7 @@
 
 import { Image as ImageIcon } from 'lucide-react'
 import { memo } from 'react'
+import { readRich, type Block } from '../../../core/rich'
 import type { ChatMessage, Proposal } from '../../../core/types'
 import { t } from '../i18n'
 import { cx } from '../ui'
@@ -28,60 +29,65 @@ function toolSummary(tools: string[]): string {
   return text[0].toUpperCase() + text.slice(1)
 }
 
-/** Minimal formatting for answers: paragraphs, bullet lists and **bold**. */
+/** **Bold** and `code` inside a line. */
+const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => (part.startsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith('`') && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code> : part))
+
+function List({ start, items }: Extract<Block, { kind: 'list' }>) {
+  const Tag = start === undefined ? 'ul' : 'ol'
+  let n = (start ?? 1) - 1
+  return (
+    <Tag>
+      {items.map((x, i) => (
+        <li key={i} value={start !== undefined && !x.depth ? ++n : undefined} className={x.depth ? 'deep' : undefined} style={x.depth ? { marginLeft: x.depth * 14 } : undefined}>
+          {inline(x.text)}
+        </li>
+      ))}
+    </Tag>
+  )
+}
+
+function Table({ head, rows }: Extract<Block, { kind: 'table' }>) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          {head.map((c, i) => (
+            <th key={i}>{inline(c)}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}>
+            {r.map((c, j) => (
+              <td key={j}>{inline(c)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function Rich({ text }: { text: string }) {
-  const inline = (s: string) => s.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => (part.startsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : part.startsWith('`') ? <code key={i}>{part.slice(1, -1)}</code> : part))
-  const blocks = text.trim().split(/\n{2,}/)
   return (
     <>
-      {blocks.map((block, i) => {
-        const lines = block.split('\n')
-        if (lines.length >= 2 && lines.every((l) => l.trim().startsWith('|'))) {
-          const rows = lines
-            .filter((l) => !/^\s*\|[\s:|-]+\|?\s*$/.test(l))
-            .map((l) =>
-              l
-                .trim()
-                .replace(/^\||\|$/g, '')
-                .split('|')
-                .map((c) => c.trim())
-            )
+      {readRich(text).map((b, i) => {
+        if (b.kind === 'list') return <List key={i} {...b} />
+        if (b.kind === 'table') return <Table key={i} {...b} />
+        if (b.kind === 'code') return <pre key={i}>{b.text}</pre>
+        if (b.kind === 'heading')
           return (
-            <table key={i}>
-              <thead>
-                <tr>
-                  {rows[0].map((c, j) => (
-                    <th key={j}>{inline(c)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(1).map((r, j) => (
-                  <tr key={j}>
-                    {r.map((c, k) => (
-                      <td key={k}>{inline(c)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <p key={i}>
+              <strong>{inline(b.text)}</strong>
+            </p>
           )
-        }
-        if (lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l))) {
-          return (
-            <ul key={i}>
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ''))}</li>
-              ))}
-            </ul>
-          )
-        }
         return (
           <p key={i}>
-            {lines.map((l, j) => (
+            {b.lines.map((l, j) => (
               <span key={j}>
-                {inline(l.replace(/^#+\s*/, ''))}
-                {j < lines.length - 1 && <br />}
+                {inline(l)}
+                {j < b.lines.length - 1 && <br />}
               </span>
             ))}
           </p>

@@ -406,9 +406,8 @@ function Deadlines() {
             <button type="button" className="row-main" onClick={() => ui.openSubject(d.s.id)}>
               <b>{d.title}</b>
               <span>
-                {/* What is soon keeps its mark, also when it is narrow. */}
-                {days >= 2 && <i className="if-narrow">{when} </i>}
-                {d.s.name || d.s.code}
+                {/* On its own line when it is narrow, so the title keeps its room. */}
+                <i className={cx('if-narrow', days < 2 && 'soon')}>{when}</i>                 {d.s.name || d.s.code}
               </span>
             </button>
             <em className={cx(days < 2 && 'soon')}>{when}</em>

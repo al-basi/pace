@@ -299,10 +299,8 @@
   align-self: flex-start;
 }
 
-.msg-text p + p,
-.msg-text p + ul,
-.msg-text ul + p {
-  margin-top: 7px;
+.msg-text > * + * {
+  margin-top: 8px;
 }
 
 .msg-text ul {
@@ -310,11 +308,29 @@
   list-style: disc;
 }
 
+.msg-text ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.msg-text .deep {
+  list-style: circle;
+}
+
+.msg-text pre {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 12px;
+  border-radius: min(var(--r), 8px);
+  background: var(--sunken);
+  font-size: var(--text-sm);
+  overflow-wrap: normal;
+}
+
 .msg-text table {
   border-collapse: collapse;
   font-size: var(--text-sm);
   width: 100%;
-  margin: 6px 0;
 }
 
 .msg-text th,
