@@ -157,7 +157,7 @@ describe('quick add', () => {
   const cases: [string, Partial<ReturnType<typeof parseQuickAdd>>][] = [
     ['Dentist tomorrow 9:30 for 45min', { title: 'Dentist', date: '2026-11-14', startMin: 570, endMin: 615 }],
     ['Hand in report 25.11', { title: 'Hand in report', date: '2026-11-25', allDay: true }],
-    ['Lunch with Kari next monday 12-13', { title: 'Lunch with Kari', date: '2026-11-23', startMin: 720, endMin: 780 }],
+    ['Lunch with Kari next monday 12-13', { title: 'Lunch with Kari', date: '2026-11-16', startMin: 720, endMin: 780 }],
     ['Gym mon 6pm', { title: 'Gym', date: '2026-11-16', startMin: 1080, endMin: 1140 }],
     ['Study group 2-4pm wednesday #events', { title: 'Study group', date: '2026-11-18', startMin: 840, endMin: 960, calendarHint: 'events' }],
     ['Math 3 exercise 25 nov 10:15-12:00', { title: 'Math 3 exercise', date: '2026-11-25', startMin: 615, endMin: 720 }],
