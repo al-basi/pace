@@ -3,6 +3,8 @@
 import { parseIcs } from '../core/ical'
 import type { FeedData } from '../core/types'
 
+export const USER_AGENT = 'Chroniq (study calendar)'
+
 export function normalizeUrl(input: string): string {
   const url = input.trim().replace(/^webcals?:\/\//i, 'https://')
   let parsed: URL
@@ -23,7 +25,7 @@ export async function fetchFeed(url: string, now: number): Promise<FeedData> {
     const res = await fetch(normalizeUrl(url), {
       signal: controller.signal,
       redirect: 'follow',
-      headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': 'Chroniq (study calendar)' }
+      headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': USER_AGENT }
     })
     if (!res.ok) throw new Error(`The server answered ${res.status}${res.status === 404 ? ' (not found). Check that the link is complete' : ''}.`)
     text = await res.text()

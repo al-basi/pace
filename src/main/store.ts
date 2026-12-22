@@ -3,6 +3,7 @@
 //   data/chroniq.json          the document (calendars, events, subjects, ...)
 //   data/chroniq.json.bak      the previous good save
 //   data/feeds/<id>.json      last fetched copy of each subscribed calendar
+//   data/canvas.json          what the school's Canvas said last
 //   data/snapshots/           one copy per day, plus copies taken before risky operations
 //
 // Rules: writes are atomic (temp file + rename), a file that cannot be read is
@@ -11,6 +12,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sanitizeDoc, sanitizeFeed } from '../core/backup'
+import { readSnapshot, type CanvasSnapshot } from '../core/canvas'
 import { defaultDoc } from '../core/defaults'
 import type { Doc, FeedData, Feeds } from '../core/types'
 
@@ -33,6 +35,7 @@ export class Store {
   private file: string
   private feedDir: string
   private snapDir: string
+  private canvasFile: string
   private timer: NodeJS.Timeout | null = null
   private pending: Doc | null = null
 
@@ -41,6 +44,7 @@ export class Store {
     this.file = join(this.dir, 'chroniq.json')
     this.feedDir = join(this.dir, 'feeds')
     this.snapDir = join(this.dir, 'snapshots')
+    this.canvasFile = join(this.dir, 'canvas.json')
     for (const d of [this.dir, this.feedDir, this.snapDir]) mkdirSync(d, { recursive: true })
   }
 
@@ -146,6 +150,23 @@ export class Store {
       atomicWrite(join(this.feedDir, `${id}.json`), JSON.stringify(feed))
     } catch (err) {
       console.error('Could not save feed:', err)
+    }
+  }
+
+  loadCanvas(): CanvasSnapshot | null {
+    try {
+      return readSnapshot(JSON.parse(readFileSync(this.canvasFile, 'utf8')))
+    } catch {
+      return null // missing or damaged: the next refresh brings it back
+    }
+  }
+
+  saveCanvas(snapshot: CanvasSnapshot | null): void {
+    try {
+      if (snapshot) atomicWrite(this.canvasFile, JSON.stringify(snapshot))
+      else rmSync(this.canvasFile, { force: true })
+    } catch (err) {
+      console.error('Could not save what Canvas said:', err)
     }
   }
 

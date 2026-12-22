@@ -2,9 +2,11 @@
 // which makes undo a matter of keeping the previous document around.
 
 import type { Calendar, ChatMessage, Conversation, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
+import { removedHandIn } from './canvas'
 import { addMessage } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { resolveProposal } from './proposals'
+import { newId } from './util'
 
 export type Action =
   | { type: 'calendar/add'; calendar: Calendar }
@@ -50,6 +52,14 @@ export type Action =
   | { type: 'chat/restore'; conversation: Conversation }
   | { type: 'focus/log'; entry: FocusEntry }
   | { type: 'template/apply'; id: string }
+  /** null = ignore the course. `create` adds the class first, so both are one undo step. */
+  | { type: 'canvas/match'; course: string; classId: string | null; create?: Subject }
+  | { type: 'canvas/read'; ids: string[] }
+  | { type: 'canvas/bringBack' }
+  /** Takes every hand-in from Canvas out of the classes. */
+  | { type: 'canvas/clear' }
+  /** Another school: ids mean something else there. What came from the old one stays as the user's own. */
+  | { type: 'canvas/newSchool' }
 
 /** Label shown in the "Undo" toast, or null when the action is not undoable. */
 export function undoLabel(a: Action): string | null {
@@ -77,6 +87,9 @@ export function undoLabel(a: Action): string | null {
     case 'widget/reset': return 'Layout reset'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
     case 'template/apply': return 'Template applied'
+    case 'canvas/match': return a.classId === null ? 'Course ignored' : 'Course matched'
+    case 'canvas/bringBack': return 'Hand-ins brought back'
+    case 'canvas/clear': return 'Canvas hand-ins removed'
     default: return null
   }
 }
@@ -169,8 +182,12 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, overlays: setOverlay(doc.overlays, a.key, a.patch) }
     case 'subject/add':
       return { ...doc, subjects: [...doc.subjects, a.subject] }
-    case 'subject/update':
-      return { ...doc, subjects: doc.subjects.map((s) => (s.id === a.id ? { ...s, ...a.patch, id: s.id } : s)) }
+    case 'subject/update': {
+      const next = { ...doc, subjects: doc.subjects.map((s) => (s.id === a.id ? { ...s, ...a.patch, id: s.id } : s)) }
+      const before = doc.subjects.find((s) => s.id === a.id)
+      const gone = before && a.patch.deadlines ? removedHandIn(before.deadlines, a.patch.deadlines) : null
+      return gone ? { ...next, canvas: { ...doc.canvas, removed: [...doc.canvas.removed, gone] } } : next
+    }
     case 'subject/remove': {
       const overlays = { ...doc.overlays }
       for (const [k, v] of Object.entries(overlays)) {
@@ -257,6 +274,18 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, focusLog: [...doc.focusLog, a.entry].slice(-5000) }
     case 'template/apply':
       return applyTemplate(doc, a.id)
+    case 'canvas/match':
+      return { ...doc, subjects: a.create ? [...doc.subjects, a.create] : doc.subjects, canvas: { ...doc.canvas, courses: { ...doc.canvas.courses, [a.course]: a.classId } } }
+    case 'canvas/read': {
+      const ids = a.ids.filter((id) => !doc.canvasRead.includes(id))
+      return ids.length ? { ...doc, canvasRead: [...doc.canvasRead, ...ids].slice(-2000) } : doc
+    }
+    case 'canvas/bringBack':
+      return { ...doc, canvas: { ...doc.canvas, removed: [] } }
+    case 'canvas/clear':
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.filter((d) => !d.canvas) } : s)) }
+    case 'canvas/newSchool':
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, removed: [] }, canvasRead: [] }
     default:
       return doc
   }

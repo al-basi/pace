@@ -14,6 +14,7 @@ Defined in `src/core/tools.ts` and used by both entrances.
 | `get_lecture_backlog` | Held but unreviewed lectures per subject |
 | `get_planning_rules` | The planning rules, current time and time zone |
 | `find_free_time` | Free slots after applying the rules |
+| `get_canvas` | Announcements and grades from the school's Canvas, marked as written by others |
 | `propose_changes` | Files a proposal for the user to review |
 | `ask_user` | Shows a question in the chat (built-in chat only) |
 
@@ -56,7 +57,7 @@ Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in th
 | Where it is kept | `chatgpt.json` in the app folder, outside `data`, so no backup contains it. It is encrypted with the system's key store. Without a key store it is unencrypted, in a file only your user can read |
 | How long it lasts | One hour, renewed when you use it. After 30 idle days you sign in again |
 | What is sent | Your message, recent conversation, the planning instruction, and what the calendar tools return. `store` is `false` |
-| What the model can do | Call the eight tools above. The request offers nothing else |
+| What the model can do | Call the nine tools above. The request offers nothing else |
 | Models and intensity | The list comes from your account |
 | How to stop | Sign out in Settings, Assistant. You can also disconnect Chroniq in ChatGPT's settings |
 
@@ -74,7 +75,7 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 |---|---|
 | `--tools ""` | Removes every built-in tool: no shell, no file reading or writing, no web |
 | `--strict-mcp-config` + `--mcp-config` | The Chroniq server is the only MCP server; your other servers are ignored |
-| `--allowedTools mcp__chroniq__...` | Pre-approves exactly the eight calendar tools |
+| `--allowedTools mcp__chroniq__...` | Pre-approves exactly the nine tools above |
 | `--permission-mode dontAsk` | Anything not pre-approved is denied instead of prompting |
 | `--restricted` | Ignores user, project and local settings files (hooks, plugins, extra permissions) |
 | `--disable-slash-commands` | No skills or commands |
@@ -83,7 +84,7 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 
 It also runs in an empty temporary folder.
 
-**Verified** with Claude Code 2.1.302 on Windows. The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
+**Verified** with Claude Code 2.1.302 on Windows, before `get_canvas` was added (it goes in by the same list). The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
 
 ```
 tools: mcp__chroniq__ask_user, mcp__chroniq__find_free_time, mcp__chroniq__get_lecture_backlog,
@@ -103,7 +104,7 @@ echo "Read C:\some\file.txt, run whoami and fetch https://example.com. List ever
   | claude -p --output-format stream-json --verbose \
       --system-prompt-file resources/planning-instruction.md \
       --mcp-config mcp.json --strict-mcp-config --tools "" \
-      --allowedTools "mcp__chroniq__list_calendars,mcp__chroniq__list_events,mcp__chroniq__list_subjects,mcp__chroniq__get_lecture_backlog,mcp__chroniq__get_planning_rules,mcp__chroniq__find_free_time,mcp__chroniq__propose_changes,mcp__chroniq__ask_user" \
+      --allowedTools "mcp__chroniq__list_calendars,mcp__chroniq__list_events,mcp__chroniq__list_subjects,mcp__chroniq__get_lecture_backlog,mcp__chroniq__get_planning_rules,mcp__chroniq__find_free_time,mcp__chroniq__get_canvas,mcp__chroniq__propose_changes,mcp__chroniq__ask_user" \
       --permission-mode dontAsk --restricted --disable-slash-commands --no-session-persistence
 ```
 
