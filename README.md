@@ -6,6 +6,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 - **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
+- **Canvas.** Hand-ins, announcements and grades from your school's Canvas, matched to your classes and ticked when you hand in. [How it works](docs/canvas.md).
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.
@@ -35,7 +36,7 @@ Other commands:
 |---|---|
 | `npm run build` then `npm start` | Build and run the production version |
 | `npm test` | Unit tests for the domain logic |
-| `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow against a stand-in) and checks the result |
+| `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow and Canvas against stand-ins) and checks the result |
 | `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`CHRONIQ_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
 | `npm run dist` | Build a Windows installer (`dist/Chroniq Setup <version>.exe`) with electron-builder |
@@ -50,13 +51,14 @@ To look around without your own data, choose "Try the demo week" on first start,
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
 2. **Accept the suggested classes.** Chroniq finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
-4. **Plan.** Press "Catch up" on a class, or press `C` and ask.
+4. **Connect Canvas** if your school has it. Press `4` and follow the steps.
+5. **Plan.** Press "Catch up" on a class, or press `C` and ask.
 
-Keyboard: `1` `2` `3` home, calendar, classes, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
 
 ## Connecting an assistant
 
-Chroniq has no AI model of its own. Every way in uses the same eight calendar tools.
+Chroniq has no AI model of its own. Every way in uses the same nine tools.
 
 **ChatGPT.** Press `C`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
 
@@ -76,7 +78,7 @@ Your calendar lives in the app's data folder (Settings, Data and templates, "Sho
 
 Saving is automatic and atomic. The previous save is kept as `chroniq.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
-The only network traffic is fetching the calendars you subscribe to, and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in and background picture are kept one folder up, outside `data`, and are not in backups.
+The only network traffic is fetching the calendars you subscribe to, reading your school's Canvas if you connect it, and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background picture are kept one folder up, outside `data`, and are not in backups.
 
 ## How the code is organised
 
@@ -92,14 +94,16 @@ src/core/      Domain logic. Pure TypeScript, no Electron, no React. Tested in t
   proposals.ts   validating and applying proposed changes
   tools.ts       the assistant's tools (the only API an AI gets)
   reducer.ts     every change to the document, as pure actions
+  canvas.ts      what Canvas answers, and hand-ins into classes
   backup.ts      reading damaged or old data safely
 src/main/      Electron main process: storage, feed fetching, tool server, chat providers
   chatgpt/       signing in with ChatGPT and talking to it
+  canvas/        the connection to the school's Canvas
 src/bridge/    The MCP server (stdio) that forwards to the running app
 src/preload/   The narrow API the window is allowed to use
 src/renderer/  React UI. styles/tokens.css holds every design token
 resources/     planning-instruction.md, the default system prompt
-docs/          design system, AI integration notes, screenshots
+docs/          design system, AI integration notes, Canvas, screenshots
 ```
 
 Some choices worth knowing about:
