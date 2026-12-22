@@ -45,8 +45,7 @@ const SHORTCUTS: [string, string][] = [
   ['← →', 'Previous and next'],
   ['D W M A', 'Day, week, month, list'],
   ['1 2 3 4', 'Home, calendar, classes, Canvas'],
-  ['C', 'Open or close the assistant'],
-  ['Ctrl+J', 'The same, also while typing'],
+  ['Ctrl+I', 'Open or close the assistant'],
   ['Ctrl+Shift+N', 'New conversation'],
   ['Ctrl+B', 'Open or close the side bar'],
   ['E', 'Arrange the home screen'],
@@ -203,7 +202,7 @@ export function App() {
       }
       if (mod && !e.altKey && !e.repeat) {
         const pressed = e.key.toLowerCase()
-        const chatKey = pressed === 'j' || (pressed === 'n' && e.shiftKey)
+        const chatKey = e.shiftKey ? pressed === 'n' : pressed === 'i'
         // Something to read steps aside for the chat. A form keeps the keyboard: what is typed in it would be lost.
         const reading = overlay && ['subject', 'day', 'keys'].includes(overlay.kind)
         if (chatKey && (!overlay || reading)) {
@@ -251,10 +250,6 @@ export function App() {
           return setView('month')
         case 'a':
           return setView('agenda')
-        case 'c':
-        case 'C':
-          e.preventDefault()
-          return e.repeat ? undefined : toggleChat()
         case 'e':
         case 'E':
           return screen === 'dashboard' && setEditing(!editing)

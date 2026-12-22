@@ -92,7 +92,7 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
             <Plus size={17} />
           </IconButton>
         )}
-        <button type="button" className={cx('btn ask', dockOpen ? 'glass' : 'primary', pending.length > 0 && 'has-dot')} aria-pressed={dockOpen} onClick={onToggleChat} title={dockOpen ? t('Close the assistant (C or Ctrl+J)') : t('Open the assistant (C or Ctrl+J)')}>
+        <button type="button" className={cx('btn ask', dockOpen ? 'glass' : 'primary', pending.length > 0 && 'has-dot')} aria-pressed={dockOpen} onClick={onToggleChat} title={dockOpen ? t('Close the assistant (Ctrl+I)') : t('Open the assistant (Ctrl+I)')}>
           <Sparkles size={15} /> {t('Ask')}
         </button>
       </div>

@@ -53,15 +53,15 @@ To look around without your own data, choose "Try the demo week" on first start,
 2. **Accept the suggested classes.** Chroniq finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
 4. **Connect Canvas** if your school has it. Press `4` and follow the steps.
-5. **Plan.** Press "Catch up" on a class, or press `C` and ask.
+5. **Plan.** Press "Catch up" on a class, or press `Ctrl+I` and ask.
 
-Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` or `Ctrl+J` open and close the assistant (`Ctrl+J` also while typing, `Esc` closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
 
 ## Connecting an assistant
 
 Chroniq has no AI model of its own. Every way in uses the same nine tools.
 
-**ChatGPT.** Press `C`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
+**ChatGPT.** Press `Ctrl+I`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
 
 **Claude Code or Codex.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, you can choose it in the model menu. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
 
