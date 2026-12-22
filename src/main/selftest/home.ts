@@ -246,6 +246,27 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   }
   dispatch({ type: 'widget/reset' })
 
+  // ---- Habits ----
+  dispatch({ type: 'widget/add', widget: widget('habits'), to: 0 })
+  await wait(600)
+  await js(`document.querySelector('.habits form input').focus()`)
+  await text('Selftest habit')
+  await enter()
+  const habit = () => getDoc().habits.find((h) => h.name === 'Selftest habit')
+  const day = () => js<string>(`[...document.querySelectorAll('.habits li')].find((li) => li.textContent.includes('Selftest habit')).lastElementChild.getAttribute('aria-checked')`)
+  const tickHabit = () => js(`[...document.querySelectorAll('.habits li')].find((li) => li.textContent.includes('Selftest habit')).lastElementChild.click()`)
+  check('typing and Enter adds a habit', !!habit() && (await day()) === 'false')
+  await tickHabit()
+  await wait(300)
+  check('its last circle is today', habit()?.days.join() === dayKey(Date.now(), getDoc().settings.timezone) && (await day()) === 'true', habit()?.days.join())
+  await tickHabit()
+  await wait(300)
+  check('and can be cleared again', habit()?.days.length === 0)
+  // In the field, Ctrl+Z is about the text.
+  await js(`document.activeElement.blur()`)
+  for (let i = 0; i < 3; i++) await key('Z', ['control'])
+  check('and undone', !habit())
+
   // ---- To do ----
   dispatch({ type: 'widget/add', widget: widget('todo'), to: 0 })
   await wait(600)

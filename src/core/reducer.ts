@@ -2,7 +2,7 @@
 // which makes undo a matter of keeping the previous document around.
 
 import type { CanvasAnnouncement } from './canvas'
-import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Note, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, Habit, LocalEvent, Note, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { setDone, setOverlay, setTodoDone } from './done'
@@ -47,6 +47,10 @@ export type Action =
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
   | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>> }
+  | { type: 'habit/add'; habit: Habit }
+  | { type: 'habit/update'; id: string; name: string }
+  | { type: 'habit/day'; id: string; day: string; done: boolean }
+  | { type: 'habit/remove'; id: string }
   | { type: 'note/tick'; id: string; line: number; ticked: boolean }
   | { type: 'note/remove'; id: string }
   /** The note becomes a to-do, and its place among the notes is gone. */
@@ -120,6 +124,10 @@ export function undoLabel(a: Action): string | null {
     case 'todo/plan': return 'To-do planned'
     case 'note/add': return 'Note saved'
     case 'note/update': return 'Note changed'
+    case 'habit/add': return 'Habit added'
+    case 'habit/update': return 'Habit changed'
+    case 'habit/day': return a.done ? 'Marked as done' : 'Marked as not done'
+    case 'habit/remove': return 'Habit removed'
     case 'note/tick': return a.ticked ? 'Marked as done' : 'Marked as not done'
     case 'note/remove': return 'Note deleted'
     case 'note/toTodo': return 'Note made into a to-do'
@@ -153,6 +161,8 @@ function setDeadlines(doc: Doc, subjectId: string, change: (list: Deadline[]) =>
 
 /** Finished to-dos older than this are dropped when a new one is written. */
 const KEEP_DONE = 30 * DAY
+/** Three years of a daily habit. */
+const HABIT_DAYS = 1100
 
 export function reduce(doc: Doc, a: Action): Doc {
   switch (a.type) {
@@ -263,6 +273,21 @@ export function reduce(doc: Doc, a: Action): Doc {
       return a.note.text.trim() ? { ...doc, notes: [...doc.notes, a.note] } : doc
     case 'note/update':
       return doc.notes.some((n) => n.id === a.id) ? { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n)) } : doc
+    case 'habit/add':
+      return a.habit.name.trim() ? { ...doc, habits: [...doc.habits, { ...a.habit, name: a.habit.name.trim() }] } : doc
+    case 'habit/update':
+      return a.name.trim() ? { ...doc, habits: doc.habits.map((h) => (h.id === a.id ? { ...h, name: a.name.trim() } : h)) } : doc
+    case 'habit/day':
+      return {
+        ...doc,
+        habits: doc.habits.map((h) => {
+          if (h.id !== a.id) return h
+          const others = h.days.filter((d) => d !== a.day)
+          return { ...h, days: a.done ? [...others, a.day].sort().slice(-HABIT_DAYS) : others }
+        })
+      }
+    case 'habit/remove':
+      return { ...doc, habits: doc.habits.filter((h) => h.id !== a.id) }
     case 'note/tick':
       return { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, text: tickLine(n.text, a.line, a.ticked) } : n)) }
     case 'note/remove':

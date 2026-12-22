@@ -241,6 +241,14 @@ export interface UiState {
   canvasOverdue: boolean
 }
 
+/** Something to do often. */
+export interface Habit {
+  id: ID
+  name: string
+  /** The days it was done, YYYY-MM-DD, oldest first. */
+  days: string[]
+}
+
 export type WidgetType =
   | 'countdown'
   | 'lectureProgress'
@@ -260,6 +268,7 @@ export type WidgetType =
   | 'calWeek'
   | 'calMonth'
   | 'todo'
+  | 'habits'
   | 'freeTime'
   | 'links'
 
@@ -379,6 +388,7 @@ export interface Doc {
   widgets: WidgetInstance[]
   todos: Todo[]
   notes: Note[]
+  habits: Habit[]
   views: SavedView[]
   settings: Settings
   rules: PlanningRules

@@ -24,6 +24,7 @@ import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, Segmented, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
 import { FreeTime } from './FreeTime'
+import { Habits, HabitsMeta } from './Habits'
 import { Links } from './Links'
 import { Empty, Meta, str, useConfig, type WidgetProps } from './parts'
 import { NotesWidget } from './NotesWidget'
@@ -757,6 +758,7 @@ export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): R
   focus: { render: () => <Focus />, Meta: FocusMeta },
   note: { render: (p) => <NotesWidget {...p} />, configurable: true },
   todo: { render: () => <TodoList />, Meta: TodoMeta },
+  habits: { render: () => <Habits />, Meta: HabitsMeta },
   freeTime: { render: () => <FreeTime /> },
   links: { render: (p) => <Links {...p} />, configurable: true }
 }

@@ -3,7 +3,7 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Pace document at all.
 
-import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
+import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, Habit, IcalTime, LocalEvent, Look, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { isAnnouncement } from './canvas'
 import { readClassIcon } from './class-icon'
@@ -248,6 +248,11 @@ function todo(v: unknown): Todo | null {
   return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined })
 }
 
+function habit(v: unknown): Habit | null {
+  if (!isObj(v) || !optStr(v.id) || !str(v.name).trim()) return null
+  return { id: str(v.id), name: str(v.name).trim(), days: [...new Set((Array.isArray(v.days) ? v.days : []).filter(isDayKey))].sort() }
+}
+
 function note(v: unknown): Note | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.text).trim()) return null
   return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined, showOn: isDayKey(v.showOn) ? v.showOn : undefined })
@@ -334,6 +339,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     widgets: preSummit && widgets.map((w) => w.type).join() === OLD_DEFAULT_WIDGETS ? base.widgets : widgets,
     todos: list(input.todos, todo),
     notes,
+    habits: list(input.habits, habit),
     views: list(input.views, (v) => savedView(v, calendarIds)),
     settings: compact({
       theme: preSummit ? DEFAULT_SETTINGS.theme : oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),

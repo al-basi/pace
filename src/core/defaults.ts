@@ -62,6 +62,7 @@ export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
   calWeek: [6, 3],
   calMonth: [3, 3],
   todo: [3, 3],
+  habits: [3, 3],
   freeTime: [3, 3],
   links: [3, 2]
 }
@@ -86,6 +87,7 @@ export const WIDGET_MIN: Record<WidgetType, [number, number]> = {
   calWeek: [3, 2],
   calMonth: [2, 2],
   todo: [2, 2],
+  habits: [2, 2],
   freeTime: [2, 1],
   links: [2, 1]
 }
@@ -118,6 +120,7 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     widgets: defaultWidgets(),
     todos: [],
     notes: [],
+    habits: [],
     views: [],
     settings: { ...DEFAULT_SETTINGS, timezone },
     rules: { ...DEFAULT_RULES },
@@ -194,6 +197,7 @@ export const WIDGET_CATALOG: { type: WidgetType; group: WidgetGroup; name: strin
   { type: 'agenda', group: 'day', name: 'Today', description: 'What is left of today, and tomorrow' },
   { type: 'nextLecture', group: 'day', name: 'Now', description: 'What is on, and what comes next' },
   { type: 'todo', group: 'day', name: 'To do', description: 'Write it down, tick it off, find time for it' },
+  { type: 'habits', group: 'day', name: 'Habits', description: 'Small things to do often, day by day' },
   { type: 'freeTime', group: 'day', name: 'Free time', description: 'The gaps today and the days after' },
   { type: 'links', group: 'day', name: 'Links', description: 'Pages you open every day', many: true },
   { type: 'note', group: 'day', name: 'Notes', description: 'The latest ones, from everything or one class', many: true },

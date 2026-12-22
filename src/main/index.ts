@@ -119,8 +119,8 @@ function dispatch(action: Action, internal = false): void {
   // Announcements were not asked for while the course was hidden.
   if (action.type === 'canvas/show' && action.on) void canvas.refresh()
   store.save(doc)
-  // A tick in a note stays where it was made, so there is nothing to tell. It can still be undone.
-  broadcast({ changed: action.type === 'note/tick' ? null : label })
+  // These ticks stay where they were made, so there is nothing to tell. They can still be undone.
+  broadcast({ changed: action.type === 'note/tick' || action.type === 'habit/day' ? null : label })
 }
 
 /** Settings that live outside the window. */

@@ -152,6 +152,8 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
     todo('Ask the study assistant about task 3b', 1, { subjectId: calculus.id }),
     todo('Pay the semester fee', 6, { doneAt: now })
   ]
+  const habit = (name: string, ...daysAgo: number[]) => ({ id: newId(), name, days: daysAgo.map((n) => addDays(today, -n)).sort() })
+  doc.habits = [habit('Walk outside', 0, 1, 3, 4, 5), habit('Read 20 pages', 1, 2, 4), habit('In bed by 23', 2, 3, 6)]
   const note = (text: string, hoursAgo: number, more: Partial<Note> = {}): Note => ({ id: newId(), text, createdAt: now - hoursAgo * HOUR, ...more })
   doc.notes = [
     note('Exam\nAll printed and handwritten aids are allowed. Bring the formula sheet. #exam', 60, { subjectId: calculus.id, pinned: true }),

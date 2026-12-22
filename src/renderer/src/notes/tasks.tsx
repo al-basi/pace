@@ -199,7 +199,7 @@ function plannedText(at: number, today: string, tz: string, hour12: boolean): st
 }
 
 /** Saves on Enter and on leaving. Esc puts the old words back. */
-function TitleField({ title, label, onCommit, onClose }: { title: string; label: string; onCommit(v: string): void; onClose(): void }) {
+export function TitleField({ title, label, onCommit, onClose }: { title: string; label: string; onCommit(v: string): void; onClose(): void }) {
   const [text, setText] = useState(title)
   const save = () => {
     if (text.trim() && text.trim() !== title) onCommit(text.trim())

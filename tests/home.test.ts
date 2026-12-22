@@ -151,3 +151,24 @@ describe('free time and links', () => {
     ])
   })
 })
+
+describe('habits', () => {
+  const doc = reduce(defaultDoc('2026-12-22'), { type: 'habit/add', habit: { id: 'h', name: ' Walk ', days: [] } })
+  const on = (d: typeof doc, day: string, done = true) => reduce(d, { type: 'habit/day', id: 'h', day, done })
+
+  it('keeps each day once, in order', () => {
+    const d = on(on(on(doc, '2026-12-22'), '2026-12-20'), '2026-12-22')
+    expect(d.habits).toEqual([{ id: 'h', name: 'Walk', days: ['2026-12-20', '2026-12-22'] }])
+    expect(on(d, '2026-12-20', false).habits[0].days).toEqual(['2026-12-22'])
+  })
+
+  it('has a name', () => {
+    expect(reduce(doc, { type: 'habit/add', habit: { id: 'x', name: '  ', days: [] } })).toBe(doc)
+    expect(reduce(doc, { type: 'habit/update', id: 'h', name: ' ' })).toBe(doc)
+  })
+
+  it('survives a backup, without what is not a day', () => {
+    const saved = { ...doc, habits: [{ id: 'h', name: 'Walk', days: ['2026-12-22', 'soon', '2026-12-20', '2026-12-22'] }, { id: 'y' }] }
+    expect(sanitizeDoc(JSON.parse(JSON.stringify(saved)), '2026-12-22').habits).toEqual([{ id: 'h', name: 'Walk', days: ['2026-12-20', '2026-12-22'] }])
+  })
+})
