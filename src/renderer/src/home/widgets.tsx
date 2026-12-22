@@ -406,7 +406,7 @@ function Deadlines() {
               <span>{d.s.name || d.s.code}</span>
             </button>
             <em className={cx(days < 2 && 'soon')}>{when}</em>
-            {!d.exam && <Check small checked={false} label={t('Mark {title} as handed in', { title: d.title })} onChange={() => dispatch({ type: 'subject/update', id: d.s.id, patch: { deadlines: d.s.deadlines.map((x) => (x.id === d.id ? { ...x, done: true } : x)) } })} />}
+            {!d.exam && <Check small checked={false} label={t('Mark {title} as handed in', { title: d.title })} onChange={() => dispatch({ type: 'deadline/update', subjectId: d.s.id, id: d.id, patch: { done: true } })} />}
           </li>
         )
       })}
