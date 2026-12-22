@@ -36,7 +36,8 @@ interface Api {
   dispatch(action: Action): void
   undo(): void
   redo(): void
-  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; toast?: string }) => void): void
+  /** `changed` names what the user just did, if it can be undone. */
+  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; changed?: string | null; toast?: string }) => void): void
   onFeeds(cb: (f: Feeds) => void): void
   onNotify(cb: (n: { kind: string; proposalId?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
@@ -185,16 +186,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     api.onState((s) => {
       setDoc(s.doc)
-      setLabels((prev) => {
-        // A new undo entry means the user just changed something: offer to undo it.
-        if (s.undo && !s.toast && s.undo !== prev.undo) toast(s.undo, { undo: true })
-        return { undo: s.undo, redo: s.redo }
-      })
+      setLabels({ undo: s.undo, redo: s.redo })
+      if (s.changed) toast(s.changed, { undo: true })
       if (s.toast) toast(s.toast)
     })
     api.onFeeds(setFeeds)
-    const tick = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(tick)
+    const refresh = () => setNow(Date.now())
+    const tick = window.setInterval(refresh, 30_000)
+    // Timers slow down while the window is hidden; it may be another day when the user comes back.
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(tick)
+      window.removeEventListener('focus', refresh)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

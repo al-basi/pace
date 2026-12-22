@@ -98,7 +98,7 @@ function dispatch(action: Action, internal = false): void {
   }
   if (action.type === 'settings/update' && action.patch.theme) nativeTheme.themeSource = doc.settings.theme
   store.save(doc)
-  broadcast()
+  broadcast({ changed: label })
 }
 
 function undo(): void {

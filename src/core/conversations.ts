@@ -65,6 +65,19 @@ export function findConversations(list: Conversation[], query = ''): Conversatio
     .sort((a, b) => lastAt(b) - lastAt(a))
 }
 
+/** Where a search hit is, when the title does not show it. */
+export function snippet(c: Conversation, query: string): string {
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w && !c.title.toLowerCase().includes(w))
+  if (!words.length) return ''
+  for (const m of c.messages) {
+    const at = m.text.toLowerCase().indexOf(words[0])
+    if (at < 0) continue
+    const from = at < 16 ? 0 : m.text.lastIndexOf(' ', at - 12) + 1
+    return `${from ? '…' : ''}${m.text.slice(from, from + 80).replace(/\s+/g, ' ').replace(/\*\*/g, '')}`
+  }
+  return ''
+}
+
 export type Age = 'Today' | 'Yesterday' | 'Last 7 days' | 'Earlier'
 
 export function ageOf(c: Conversation, now: number, tz: string): Age {
