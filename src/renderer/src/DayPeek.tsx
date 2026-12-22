@@ -4,17 +4,15 @@
 import { ClassMark } from './ClassMark'
 import { ArrowUpRight, MapPin, Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { parseQuickAdd } from '../../core/quickadd'
-import { addDays, atTime, dayStart, diffDays, fmtDayLong, fmtTime } from '../../core/time'
-import type { LocalEvent } from '../../core/types'
-import { newId } from '../../core/util'
-import { defaultCalendarId, setDone, useUi } from './app-context'
+import { addDays, dayStart, diffDays, fmtDayLong, fmtTime } from '../../core/time'
+import { setDone, useUi } from './app-context'
 import { t } from './i18n'
+import { QuickPreview, useQuickAdd } from './QuickAdd'
 import { useStore } from './store'
 import { Check, IconButton, colorVar, cx } from './ui'
 
 export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
-  const { doc, visible, tz, today, now, subjects, calendars, dispatch, toast } = useStore()
+  const { doc, visible, tz, today, now, subjects, calendars, dispatch } = useStore()
   const ui = useUi()
   const [text, setText] = useState('')
   const d0 = dayStart(day, tz)
@@ -24,18 +22,8 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
   const delta = diffDays(today, day)
   const relative = delta === 0 ? t('Today') : delta === 1 ? t('Tomorrow') : delta === -1 ? t('Yesterday') : delta > 0 ? t('in {n} days', { n: delta }) : t('{n} days ago', { n: -delta })
 
-  const add = () => {
-    const parsed = parseQuickAdd(text, day, doc.settings.defaultEventMinutes)
-    const calendarId = defaultCalendarId(doc)
-    if (!parsed) return
-    if (!calendarId) return toast('Add a calendar of your own first. Subscribed calendars are read-only.', { error: true })
-    // Text typed here belongs to this day unless it names another one.
-    const ev: LocalEvent = parsed.allDay
-      ? { id: newId(), calendarId, title: parsed.title, start: 0, end: 0, allDay: true, date: parsed.date, endDate: addDays(parsed.date, 1) }
-      : { id: newId(), calendarId, title: parsed.title, start: atTime(parsed.date, parsed.startMin!, tz), end: atTime(parsed.date, parsed.endMin!, tz) }
-    dispatch({ type: 'event/add', event: ev })
-    setText('')
-  }
+  // Text typed here belongs to this day unless it names another one.
+  const { draft, add } = useQuickAdd(text, day)
 
   return (
     <div className="scrim at-side" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -91,11 +79,12 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
           className="peek-add"
           onSubmit={(e) => {
             e.preventDefault()
-            add()
+            if (add()) setText('')
           }}
         >
           <Plus size={15} />
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Add: Review physics 14-16')} aria-label={t('Add an event to this day')} />
+          <input value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} placeholder={t('Add: Review physics 14-16')} aria-label={t('Add an event to this day')} />
+          {draft && <QuickPreview draft={draft} />}
         </form>
       </aside>
     </div>

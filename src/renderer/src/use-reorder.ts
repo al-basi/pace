@@ -76,10 +76,8 @@ export function useReorder(box: RefObject<HTMLElement>, ids: string[], onMove: (
       const p = place(el)
       el.style.transform = `translate(${at.x - origin.x - p.left}px, ${at.y - origin.y - p.top}px)`
     }
-    const tick = () => {
-      const b = list.getBoundingClientRect()
-      if (at.y < b.top + EDGE) list.scrollTop -= SPEED
-      else if (at.y > b.bottom - EDGE) list.scrollTop += SPEED
+    /** Makes room where the pointer is. */
+    const aim = () => {
       const to = now.findIndex((other) => {
         const p = node(other) && place(node(other)!)
         return p && at.x >= p.left && at.x <= p.left + p.width && at.y >= p.top && at.y <= p.top + p.height
@@ -88,6 +86,12 @@ export function useReorder(box: RefObject<HTMLElement>, ids: string[], onMove: (
         now = put(now, id, to)
         arrange(now)
       }
+    }
+    const tick = () => {
+      const b = list.getBoundingClientRect()
+      if (at.y < b.top + EDGE) list.scrollTop -= SPEED
+      else if (at.y > b.bottom - EDGE) list.scrollTop += SPEED
+      aim()
       carry()
       frame = requestAnimationFrame(tick)
     }
@@ -122,7 +126,12 @@ export function useReorder(box: RefObject<HTMLElement>, ids: string[], onMove: (
       el.style.transform = ''
       setHeld(null)
     }
-    const drop = () => end(true)
+    const drop = (ev: PointerEvent) => {
+      // The last movement may not have been drawn yet.
+      at = { x: ev.clientX, y: ev.clientY }
+      if (frame) aim()
+      end(true)
+    }
     const cancel = () => end(false)
     const escape = (ev: KeyboardEvent) => {
       if (ev.key !== 'Escape' || !frame) return

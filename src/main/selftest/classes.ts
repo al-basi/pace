@@ -226,12 +226,11 @@ async function moving(driver: Driver): Promise<void> {
   await key('Left')
   check('and back', same(shown(), [a, b, c, ...rest]) && getDoc().subjects.length === shown().length + 1)
 
-  const slides = () => js<number>(`document.getAnimations().filter((a) => a.id === 'slide').length`)
+  // Watched from inside the page: on a busy computer a slide can be over before the test gets to ask.
   const nudge = async () => {
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Right' })
-    await wait(60)
-    const n = await slides()
-    await wait(400)
+    const most = js<number>(`new Promise((done) => { let most = 0; const watch = setInterval(() => (most = Math.max(most, document.getAnimations().filter((a) => a.id === 'slide').length)), 5); setTimeout(() => (clearInterval(watch), done(most)), 700) })`)
+    await key('Right')
+    const n = await most
     await key('Left')
     return n
   }

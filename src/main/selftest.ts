@@ -11,9 +11,10 @@ import { classes } from './selftest/classes'
 import { data } from './selftest/data'
 import { createDriver, type Hooks } from './selftest/driver'
 import { home } from './selftest/home'
+import { quickadd } from './selftest/quickadd'
 import { shell } from './selftest/shell'
 
-const PARTS = { calendar, data, chat, home, shell, classes, canvas }
+const PARTS = { calendar, quickadd, data, chat, home, shell, classes, canvas }
 
 /** `--part=classes,home` runs only those. */
 export async function runSelfTest(win: BrowserWindow, hooks: Hooks): Promise<boolean> {
