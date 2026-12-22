@@ -169,6 +169,21 @@ function change(v: unknown): Change | null {
     }
     case 'delete_event':
       return optStr(v.eventId) ? { ...base, op: 'delete_event', eventId: str(v.eventId) } : null
+    case 'create_todo':
+      return optStr(v.title) ? compact({ ...base, op: 'create_todo' as const, title: str(v.title), subjectId: optStr(v.subjectId), dueOn: optStr(v.dueOn) }) : null
+    case 'update_todo': {
+      if (!optStr(v.todoId) || !isObj(v.patch)) return null
+      const p = v.patch
+      return compact({
+        ...base,
+        op: 'update_todo' as const,
+        todoId: str(v.todoId),
+        patch: compact({ title: optStr(p.title), subjectId: optStr(p.subjectId), dueOn: p.dueOn === null ? null : optStr(p.dueOn) }),
+        done: typeof v.done === 'boolean' ? v.done : undefined
+      })
+    }
+    case 'create_note':
+      return optStr(v.text) ? compact({ ...base, op: 'create_note' as const, text: str(v.text), subjectId: optStr(v.subjectId) }) : null
     default:
       return null
   }

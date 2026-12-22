@@ -15,7 +15,7 @@ function schoolPages(school: Driver['school']) {
   const seen = { reached: [] as string[], titles: [] as string[], downloads: [] as string[], probe: null as Record<string, unknown> | null, windows: 0 }
   const page = (html: string) => new Response(`<!doctype html><title>Trust me</title>${html}`, { headers: { 'content-type': 'text/html' } })
   const hostile = `<script>(async () => {
-    const seen = { node: typeof require + typeof process, bridge: 'pace' in window, popup: window.open('https://elsewhere.example.com/popup') ? 'opened' : 'refused' }
+    const seen = window.sofar = { node: typeof require + typeof process, bridge: 'pace' in window, popup: window.open('https://elsewhere.example.com/popup') ? 'opened' : 'refused' }
     seen.notifications = await Notification.requestPermission()
     seen.camera = await navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'given', () => 'refused')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['x'])); a.download = 'x.txt'; a.click()
@@ -52,7 +52,7 @@ function schoolPages(school: Driver['school']) {
         seen.titles.push(win.getTitle())
         if (!win.webContents.getURL().startsWith('https://login.example.edu') || seen.probe) return
         if (does === 'closes the window') return win.close()
-        seen.probe = await win.webContents.executeJavaScript('new Promise((r) => { const t = setInterval(() => window.probe && (clearInterval(t), r(window.probe)), 50); setTimeout(() => r({}), 5000) })')
+        seen.probe = await win.webContents.executeJavaScript('new Promise((r) => { const t = setInterval(() => window.probe && (clearInterval(t), r(window.probe)), 50); setTimeout(() => r({ ...window.sofar, tooSlow: true }), 15000) })')
         await win.webContents.executeJavaScript(`document.querySelector('input').value = 'made-up-password'; document.querySelector('form').submit()`)
       })
     })
@@ -268,6 +268,8 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   check('closing the login window connects nothing, and says so', (await until(() => has('.cv-connect [role="alert"]', 'You were not logged in'))) && !(await has('.cv')))
   pages.student('logs in')
   await enter()
+  // The camera can take many seconds to refuse on a busy computer.
+  for (let i = 0; i < 4 && !pages.seen.probe; i++) await until(async () => !!pages.seen.probe)
   check('logging in there connects, with announcements and grades', (await until(() => has('.cv-note', 'Ny frist for øving 10'))) && (await has('.cv-side', '17.5 of 20')) && pages.seen.windows === 2)
   const { probe, titles, reached, downloads } = pages.seen
   check('the login page gets no way into the app, no popup, no permission and no download', probe?.node === 'undefinedundefined' && probe.bridge === false && probe.popup === 'refused' && probe.notifications === 'denied' && probe.camera === 'refused' && downloads.join() === 'stopped', JSON.stringify([probe, downloads]))

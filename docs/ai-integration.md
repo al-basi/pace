@@ -15,7 +15,8 @@ Defined in `src/core/tools.ts` and used by both entrances.
 | `get_planning_rules` | The planning rules, current time and time zone |
 | `find_free_time` | Free slots after applying the rules |
 | `get_canvas` | Announcements and grades from the school's Canvas, marked as written by others. Only when the switch on the Canvas screen is on |
-| `propose_changes` | Files a proposal for the user to review |
+| `get_notes` | Open to-dos and notes, all or for one class or search |
+| `propose_changes` | Files a proposal for the user to review: events, calendars, to-dos and notes |
 | `ask_user` | Shows a question in the chat (built-in chat only) |
 
 There is no write tool. `propose_changes` validates the request (subscribed calendars are refused, times must make sense) and stores a proposal. Events only change when you accept in the app, and accepting is a single undo step. If you switch off "Ask before changing" in the chat, Pace accepts the chat's proposals for you at once. That is still one undo step, and it never applies to MCP clients. `tests/domain.test.ts` checks that the tool list is exactly this and that proposing leaves the document untouched.
@@ -57,7 +58,7 @@ Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in th
 | Where it is kept | `chatgpt.json` in the app folder, outside `data`, so no backup contains it. It is encrypted with the system's key store. Without a key store it is unencrypted, in a file only your user can read |
 | How long it lasts | One hour, renewed when you use it. After 30 idle days you sign in again |
 | What is sent | Your message, recent conversation, the planning instruction, and what the calendar tools return. `store` is `false` |
-| What the model can do | Call the nine tools above. The request offers nothing else |
+| What the model can do | Call the ten tools above. The request offers nothing else |
 | Models and intensity | The list comes from your account |
 | How to stop | Sign out in Settings, Assistant. You can also disconnect Pace in ChatGPT's settings |
 
@@ -75,7 +76,7 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 |---|---|
 | `--tools ""` | Removes every built-in tool: no shell, no file reading or writing, no web |
 | `--strict-mcp-config` + `--mcp-config` | The Pace server is the only MCP server; your other servers are ignored |
-| `--allowedTools mcp__pace__...` | Pre-approves exactly the nine tools above |
+| `--allowedTools mcp__pace__...` | Pre-approves exactly the ten tools above |
 | `--permission-mode dontAsk` | Anything not pre-approved is denied instead of prompting |
 | `--restricted` | Ignores user, project and local settings files (hooks, plugins, extra permissions) |
 | `--disable-slash-commands` | No skills or commands |
@@ -84,7 +85,7 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 
 It also runs in an empty temporary folder.
 
-**Verified** with Claude Code 2.1.302 on Windows, before `get_canvas` was added (it goes in by the same list). The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
+**Verified** with Claude Code 2.1.302 on Windows, before `get_canvas` and `get_notes` were added (they go in by the same list). The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
 
 ```
 tools: mcp__pace__ask_user, mcp__pace__find_free_time, mcp__pace__get_lecture_backlog,
@@ -104,7 +105,7 @@ echo "Read C:\some\file.txt, run whoami and fetch https://example.com. List ever
   | claude -p --output-format stream-json --verbose \
       --system-prompt-file resources/planning-instruction.md \
       --mcp-config mcp.json --strict-mcp-config --tools "" \
-      --allowedTools "mcp__pace__list_calendars,mcp__pace__list_events,mcp__pace__list_subjects,mcp__pace__get_lecture_backlog,mcp__pace__get_planning_rules,mcp__pace__find_free_time,mcp__pace__get_canvas,mcp__pace__propose_changes,mcp__pace__ask_user" \
+      --allowedTools "mcp__pace__list_calendars,mcp__pace__list_events,mcp__pace__list_subjects,mcp__pace__get_lecture_backlog,mcp__pace__get_planning_rules,mcp__pace__find_free_time,mcp__pace__get_canvas,mcp__pace__get_notes,mcp__pace__propose_changes,mcp__pace__ask_user" \
       --permission-mode dontAsk --restricted --disable-slash-commands --no-session-persistence
 ```
 

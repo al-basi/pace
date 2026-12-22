@@ -46,7 +46,7 @@ export interface ResponsesBody {
 export const calendarTools = (tools: readonly ToolDef[]): CalendarNamespace => ({
   type: 'namespace',
   name: 'calendar',
-  description: 'Read the calendar and propose changes to it.',
+  description: 'Read the calendar, to-dos and notes, and propose changes to them.',
   tools: tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.inputSchema as Record<string, unknown>, strict: false }))
 })
 

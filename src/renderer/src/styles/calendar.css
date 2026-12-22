@@ -924,6 +924,10 @@ button.month-wk:hover {
   font-size: var(--text-sm);
 }
 
+.proposal-change:disabled {
+  opacity: 1;
+}
+
 .proposal-change svg {
   flex: none;
   color: var(--muted);

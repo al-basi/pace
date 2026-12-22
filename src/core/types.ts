@@ -303,7 +303,26 @@ export interface CreateCalendarChange extends ChangeBase {
   name: string
   color?: string
 }
-export type Change = CreateEventChange | UpdateEventChange | DeleteEventChange | CreateCalendarChange
+export interface CreateTodoChange extends ChangeBase {
+  op: 'create_todo'
+  title: string
+  subjectId?: ID
+  /** YYYY-MM-DD */
+  dueOn?: string
+}
+export interface UpdateTodoChange extends ChangeBase {
+  op: 'update_todo'
+  todoId: ID
+  /** `dueOn: null` takes the day away. */
+  patch: { title?: string; subjectId?: ID; dueOn?: string | null }
+  done?: boolean
+}
+export interface CreateNoteChange extends ChangeBase {
+  op: 'create_note'
+  text: string
+  subjectId?: ID
+}
+export type Change = CreateEventChange | UpdateEventChange | DeleteEventChange | CreateCalendarChange | CreateTodoChange | UpdateTodoChange | CreateNoteChange
 
 export type ProposalStatus = 'pending' | 'accepted' | 'partial' | 'rejected' | 'undone'
 

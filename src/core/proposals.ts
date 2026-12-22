@@ -1,7 +1,8 @@
 // Proposals are the only way the assistant can change anything. This module
 // validates what the assistant asks for and applies the parts the user accepts.
 
-import type { Calendar, Change, CreateEventChange, Doc, LocalEvent, Proposal, Subject, UpdateEventChange } from './types'
+import { setTodoDone } from './done'
+import type { Calendar, Change, CreateEventChange, Doc, LocalEvent, Proposal, Subject, Todo, UpdateEventChange, UpdateTodoChange } from './types'
 import { localEventTimes } from './occurrences'
 import { addDays, dayKey, diffDays, parseLocalIso } from './time'
 import { isHexColor, newId, pickColor } from './util'
@@ -21,6 +22,10 @@ export interface RawChange {
   event_id?: string
   name?: string
   color?: string
+  todo_id?: string
+  due?: string
+  done?: boolean
+  text?: string
 }
 
 export interface NormalizeResult {
@@ -34,7 +39,7 @@ export function findCalendar(calendars: Calendar[], ref: string): Calendar | und
   return calendars.find((c) => c.id === ref) ?? calendars.find((c) => sameName(c.name, ref))
 }
 
-function findSubjectRef(subjects: Subject[], ref: string | undefined): Subject | undefined {
+export function findSubjectRef(subjects: Subject[], ref: string | undefined): Subject | undefined {
   if (!ref) return undefined
   return subjects.find((s) => s.id === ref) ?? subjects.find((s) => sameName(s.code, ref)) ?? subjects.find((s) => sameName(s.name, ref))
 }
@@ -54,6 +59,11 @@ export function normalizeChanges(raw: unknown, doc: Doc): NormalizeResult {
   if (!Array.isArray(raw)) return { changes, errors: ['"changes" must be a list.'] }
   const newCalendars = new Set<string>()
   const implicit: string[] = []
+  const linkTo = (item: RawChange, at: string): { subjectId?: string } => {
+    const subject = findSubjectRef(doc.subjects, item.subject)
+    if (item.subject && !subject) errors.push(`${at}: unknown subject "${item.subject}" (kept without a subject).`)
+    return subject ? { subjectId: subject.id } : {}
+  }
 
   raw.forEach((item: RawChange, i) => {
     const at = `Change ${i + 1}`
@@ -149,8 +159,40 @@ export function normalizeChanges(raw: unknown, doc: Doc): NormalizeResult {
         changes.push({ ...base, op: 'delete_event', eventId: ev.id })
         return
       }
+      case 'create_todo': {
+        const title = String(item.title ?? '').trim()
+        const dueOn = dueDay(item.due)
+        if (!title) return void errors.push(`${at}: a to-do needs a title.`)
+        if (dueOn === undefined) return void errors.push(`${at}: due must be a date like 2026-11-16.`)
+        changes.push({ ...base, op: 'create_todo', title, ...linkTo(item, at), ...(dueOn ? { dueOn } : {}) })
+        return
+      }
+      case 'update_todo': {
+        const todo = doc.todos.find((x) => x.id === item.todo_id)
+        if (!todo) return void errors.push(`${at}: no to-do with id "${item.todo_id}". Hand-ins and deadlines are not to-dos and cannot be changed here.`)
+        const patch: UpdateTodoChange['patch'] = {}
+        const title = String(item.title ?? '').trim()
+        if (title && title !== todo.title) patch.title = title
+        if (item.due !== undefined) {
+          const dueOn = dueDay(item.due)
+          if (dueOn === undefined) return void errors.push(`${at}: due must be a date like 2026-11-16, or empty to remove it.`)
+          if (dueOn !== (todo.dueOn ?? null)) patch.dueOn = dueOn
+        }
+        const { subjectId } = linkTo(item, at)
+        if (subjectId && subjectId !== todo.subjectId) patch.subjectId = subjectId
+        const done = typeof item.done === 'boolean' && item.done !== !!todo.doneAt ? item.done : undefined
+        if (!Object.keys(patch).length && done === undefined) return void errors.push(`${at}: nothing to change.`)
+        changes.push({ ...base, op: 'update_todo', todoId: todo.id, patch, ...(done === undefined ? {} : { done }) })
+        return
+      }
+      case 'create_note': {
+        const text = String(item.text ?? '').trim()
+        if (!text) return void errors.push(`${at}: a note needs a text.`)
+        changes.push({ ...base, op: 'create_note', text, ...linkTo(item, at) })
+        return
+      }
       default:
-        errors.push(`${at}: unknown op "${item.op}". Use create_event, update_event, delete_event or create_calendar.`)
+        errors.push(`${at}: unknown op "${item.op}". Use create_event, update_event, delete_event, create_calendar, create_todo, update_todo or create_note.`)
     }
   })
 
@@ -158,6 +200,18 @@ export function normalizeChanges(raw: unknown, doc: Doc): NormalizeResult {
   const created = implicit.map((name): Change => ({ id: newId(), status: 'pending', op: 'create_calendar', name }))
   return { changes: [...created, ...changes], errors }
 }
+
+/** null = no day, undefined = not a day. */
+function dueDay(due: unknown): string | null | undefined {
+  const text = String(due ?? '').trim()
+  if (!text) return null
+  const day = text.slice(0, 10)
+  const at = Date.parse(`${day}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(at || 0).toISOString().slice(0, 10) === day ? day : undefined
+}
+
+/** Whether a change can be seen in the calendar. */
+export const inCalendar = (c: Change): boolean => c.op === 'create_event' || c.op === 'update_event' || c.op === 'delete_event'
 
 /** The event a create/update change would produce, for drawing it before it exists. */
 export function previewEvent(change: Change, doc: Doc): (LocalEvent & { calendarName: string }) | null {
@@ -195,6 +249,10 @@ function patched(ev: LocalEvent, patch: UpdateEventChange['patch'], tz: string):
   return { ...ev, ...rest, date, endDate: addDays(date, length) }
 }
 
+function patchedTodo({ dueOn, ...todo }: Todo, { dueOn: due = dueOn, ...patch }: UpdateTodoChange['patch']): Todo {
+  return { ...todo, ...patch, ...(due ? { dueOn: due } : {}) }
+}
+
 export function proposalStatus(changes: Change[]): Proposal['status'] {
   if (changes.some((c) => c.status === 'pending')) return 'pending'
   const accepted = changes.filter((c) => c.status === 'accepted').length
@@ -210,6 +268,9 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
   const rejectSet = new Set(reject)
   let calendars = doc.calendars
   let events = doc.events
+  let todos = doc.todos
+  let notes = doc.notes
+  const ticked: { id: string; done: boolean }[] = []
   const ensureCalendar = (ref: string, color?: string): string | null => {
     const found = findCalendar(calendars, ref)
     if (found) return found.kind === 'local' ? found.id : null
@@ -241,6 +302,14 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
       events = events.map((e) => (e.id === ch.eventId ? { ...patched(e, ch.patch, doc.settings.timezone), ...(target ? { calendarId: target } : {}) } : e))
     } else if (ch.op === 'delete_event') {
       events = events.filter((e) => e.id !== ch.eventId)
+    } else if (ch.op === 'create_todo') {
+      todos = [...todos, { id: newId(), title: ch.title, createdAt: now, ...(ch.subjectId ? { subjectId: ch.subjectId } : {}), ...(ch.dueOn ? { dueOn: ch.dueOn } : {}) }]
+    } else if (ch.op === 'update_todo') {
+      if (!todos.some((x) => x.id === ch.todoId)) return { ...ch, status: 'rejected' }
+      todos = todos.map((x) => (x.id === ch.todoId ? patchedTodo(x, ch.patch) : x))
+      if (ch.done !== undefined) ticked.push({ id: ch.todoId, done: ch.done })
+    } else if (ch.op === 'create_note') {
+      notes = [...notes, { id: newId(), text: ch.text, createdAt: now, ...(ch.subjectId ? { subjectId: ch.subjectId } : {}) }]
     }
     return { ...ch, status: 'accepted' }
   })
@@ -256,5 +325,6 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
   }
   const status = proposalStatus(changes)
   const updated: Proposal = { ...proposal, changes, status, ...(status !== 'pending' ? { resolvedAt: now } : {}) }
-  return { ...doc, calendars, events, proposals: doc.proposals.map((p) => (p.id === proposalId ? updated : p)) }
+  const next: Doc = { ...doc, calendars, events, todos, notes, proposals: doc.proposals.map((p) => (p.id === proposalId ? updated : p)) }
+  return ticked.reduce((d, x) => setTodoDone(d, x.id, x.done, now), next)
 }

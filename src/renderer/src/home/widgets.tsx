@@ -12,7 +12,7 @@ import { freeSlots } from '../../../core/freetime'
 import { leftToday, openDeadlines } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
-import type { SubjectStats } from '../../../core/subjects'
+import { shortTitle, type SubjectStats } from '../../../core/subjects'
 import type { WidgetInstance } from '../../../core/types'
 import { clamp } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
@@ -71,7 +71,8 @@ function Agenda() {
 function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
   const { tz, doc, subjects, dispatch } = useStore()
   const ui = useUi()
-  const code = o.subjectId ? subjects.get(o.subjectId)?.code : undefined
+  const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
+  const code = subject?.code
   const sub = [code && !o.title.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
   const time = o.allDay ? t('day') : fmtTime(o.start, tz, doc.settings.hour12)
   return (
@@ -79,7 +80,7 @@ function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
       <time>{time}</time>
       <i className="dot" />
       <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-        <b>{o.title}</b>
+        <b title={o.title}>{shortTitle(o.title, subject)}</b>
         <span>
           <i className="if-narrow">{time} </i>
           {sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}
@@ -665,7 +666,7 @@ function useHourRange(days: string[], list: ViewOcc[]): [number, number] {
 }
 
 function Timeline({ day, list, range: [from, to], labels }: { day: string; list: ViewOcc[]; range: [number, number]; labels?: boolean }) {
-  const { tz, now, today, doc } = useStore()
+  const { subjects, tz, now, today, doc } = useStore()
   const ui = useUi()
   const d0 = dayStart(day, tz)
   const d1 = dayStart(addDays(day, 1), tz)
@@ -691,7 +692,7 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
         const bottom = pct(at.bottom)
         return (
           <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%`, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(span / cols) * 100}% - 4px)` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-            <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}` : o.title}</span>
+            <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${shortTitle(o.title, o.subjectId ? subjects.get(o.subjectId) : undefined)}` : o.title}</span>
           </button>
         )
       })}

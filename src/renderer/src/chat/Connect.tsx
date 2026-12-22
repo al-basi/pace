@@ -37,7 +37,7 @@ export function Connect({ view }: { view: ChatGptView }) {
   return (
     <div className="connect" aria-live="polite">
       <h3>{planOff ? t('One permission is missing') : session.state === 'expired' ? t('Sign in again') : t('Use your ChatGPT plan')}</h3>
-      <p>{notice ? t(notice.text) : planOff ? t('You are signed in, but Pace may not use your plan yet.') : t('Your messages, and the calendar details needed to answer them, are sent to OpenAI.')}</p>
+      <p>{notice ? t(notice.text) : planOff ? t('You are signed in, but Pace may not use your plan yet.') : t('Your messages, and what is needed from your calendar, to-dos and notes to answer them, are sent to OpenAI.')}</p>
       <ProblemButton action={planOff ? 'enablePlan' : notice?.action === 'newAccount' ? 'newAccount' : 'signIn'} />
       {saved.length > 0 && !planOff && notice?.action !== 'newAccount' && (
         <button type="button" className="btn quiet" onClick={ACTIONS.newAccount.run}>

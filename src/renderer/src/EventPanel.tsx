@@ -335,7 +335,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   return (
     <>
       <header className="panel-head">
-        <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} />
+        <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} label={occ.category !== 'lecture' ? undefined : occ.done ? t('Reviewed') : t('Mark as reviewed')} />
         <h3 className="panel-title">{occ.title}</h3>
         <IconButton label={t('Close')} onClick={onClose}>
           <X size={16} />
@@ -348,8 +348,8 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             <MapPin size={13} /> {occ.location}
           </p>
         )}
-        <p className="panel-meta">
-          <Lock size={13} /> {t('From {name}. Subscribed events cannot be edited, but you can add your own notes below.', { name: calendars.get(occ.calendarId)?.name ?? '' })}
+        <p className="panel-meta" title={t('From a calendar you subscribe to, so it is edited there')}>
+          <Lock size={13} aria-label={t('Read only')} /> {calendars.get(occ.calendarId)?.name}
         </p>
         {occ.description && <p className="panel-desc">{occ.description}</p>}
         <div className="panel-grid">
@@ -358,8 +358,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           <span>{t('Type')}</span>
           <TypeSelect value={overlay?.category ?? 'auto'} onChange={(v) => set({ category: v === 'auto' ? undefined : (v as Category) })} />
         </div>
-        <CommitTextarea value={overlay?.note ?? ''} placeholder={t('Your notes for this event')} rows={3} onCommit={(v) => set({ note: v.trim() || undefined })} aria-label={t('Notes')} />
-        {occ.category === 'lecture' && <p className="hint">{occ.done ? t('Reviewed. This lecture counts toward your progress.') : t('Tick the circle when you have gone through this lecture.')}</p>}
+        <CommitTextarea value={overlay?.note ?? ''} placeholder={t('Your notes')} rows={3} onCommit={(v) => set({ note: v.trim() || undefined })} aria-label={t('Notes')} />
       </div>
     </>
   )

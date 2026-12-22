@@ -37,6 +37,19 @@ export async function chat({ dispatch, getDoc, openAi, win, js, key, has, until,
   check('undo in the chat takes it back', getDoc().events.length === events)
   await press('.changes button', 'Discard')
 
+  const had = { todos: getDoc().todos.length, notes: getDoc().notes.length }
+  openAi.replies.push(
+    { call: [{ name: 'propose_changes', args: { rationale: 'As you asked.', changes: [{ op: 'create_todo', title: 'Buy a calculator', due: monday }, { op: 'create_note', text: 'The lab is in the basement' }] } }] },
+    { say: 'One to-do and one note.' }
+  )
+  await send('Remember the lab, and that I need a calculator')
+  check('the assistant can suggest a to-do and a note', (await has('.changes', 'Buy a calculator')) && (await has('.changes', 'The lab is in the basement')) && getDoc().notes.length === had.notes)
+  await press('.changes button', 'Accept')
+  check('accepting saves both', getDoc().todos.some((x) => x.title === 'Buy a calculator' && x.dueOn === monday) && getDoc().notes.length === had.notes + 1)
+  await press('.changes button', 'Undo')
+  check('and one undo takes both back', getDoc().todos.length === had.todos && getDoc().notes.length === had.notes)
+  await press('.changes button', 'Discard')
+
   dispatch({ type: 'settings/update', patch: { reviewChanges: false } })
   openAi.replies.push({ call: [propose('Go for a run')] }, { say: 'Added.' })
   await send('Add a run')

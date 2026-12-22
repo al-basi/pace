@@ -2,9 +2,11 @@
 // proposal is pending. In the views the suggestions light up and everything
 // else steps back; "Current" flips to the calendar as it is now, to compare.
 
-import { CalendarPlus, Check as CheckIcon, ChevronDown, MessageSquare, MoveRight, Sparkles, Trash2, X } from 'lucide-react'
+import { CalendarPlus, Check as CheckIcon, ChevronDown, ListTodo, MessageSquare, MoveRight, Pencil, Sparkles, StickyNote, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
+import { noteParts } from '../../core/notes'
+import { inCalendar } from '../../core/proposals'
 import type { Change, Doc, Proposal } from '../../core/types'
 import { useUi } from './app-context'
 import { plural, t } from './i18n'
@@ -30,12 +32,25 @@ export function proposalDay(p: Proposal, doc: Doc, tz: string): string | null {
   return null
 }
 
-export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean): { icon: 'add' | 'move' | 'delete' | 'calendar'; title: string; detail: string; color?: string; day?: string } {
+export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean): { icon: keyof typeof ICONS; title: string; detail: string; color?: string; day?: string } {
   const when = (start: number, end: number) => `${fmtDayShort(dayKey(start, tz))}, ${fmtTime(start, tz, hour12)}–${fmtTime(end, tz, hour12)}`
   if (ch.op === 'create_calendar') return { icon: 'calendar', title: t('New calendar “{name}”', { name: ch.name }), detail: t('Created when you accept an event in it'), color: ch.color }
   if (ch.op === 'create_event') {
     const subject = doc.subjects.find((s) => s.id === ch.subjectId)
     return { icon: 'add', title: ch.title, detail: when(ch.start, ch.end), color: subject?.color, day: dayKey(ch.start, tz) }
+  }
+  if (ch.op === 'create_todo' || ch.op === 'update_todo' || ch.op === 'create_note') {
+    const todo = ch.op === 'update_todo' ? doc.todos.find((x) => x.id === ch.todoId) : undefined
+    const subject = doc.subjects.find((s) => s.id === (ch.op === 'update_todo' ? (ch.patch.subjectId ?? todo?.subjectId) : ch.subjectId))
+    const base = { detail: subject?.code || subject?.name || '', color: subject?.color }
+    if (ch.op === 'create_note') {
+      const { title, body } = noteParts(ch.text)
+      return { ...base, icon: 'note', title: title ?? body }
+    }
+    if (ch.op === 'create_todo') return { ...base, icon: 'todo', title: ch.title, detail: ch.dueOn ? fmtDayShort(ch.dueOn) : base.detail }
+    const due = ch.patch.dueOn
+    const detail = ch.done ? t('Done') : ch.done === false ? t('Open again') : due ? fmtDayShort(due) : due === null ? t('No day') : base.detail
+    return { ...base, icon: ch.done ? 'done' : 'edit', title: ch.patch.title ?? todo?.title ?? t('A to-do that no longer exists'), detail }
   }
   const ev = doc.events.find((e) => e.id === ch.eventId)
   const color = doc.subjects.find((s) => s.id === ev?.subjectId)?.color ?? doc.calendars.find((c) => c.id === ev?.calendarId)?.color
@@ -52,7 +67,7 @@ export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean
   }
 }
 
-const ICONS = { add: CalendarPlus, move: MoveRight, delete: Trash2, calendar: CalendarPlus }
+const ICONS = { add: CalendarPlus, move: MoveRight, delete: Trash2, calendar: CalendarPlus, todo: ListTodo, edit: Pencil, done: CheckIcon, note: StickyNote }
 
 export function ProposalBar() {
   const { doc, pending, tz, dispatch, compare, setCompare } = useStore()
@@ -78,14 +93,16 @@ export function ProposalBar() {
                 <strong>{t('{n} from {who}', { n: plural(todo.filter((c) => c.op !== 'create_calendar').length, 'suggestion', 'suggestions'), who: sourceName(p.source) })}</strong>
                 {p.rationale && !open && !inChat && <span>{p.rationale}</span>}
               </button>
-              <div className="segmented compare" role="radiogroup" aria-label={t('Compare')}>
-                <button type="button" role="radio" aria-checked={!compare} onClick={() => setCompare(false)}>
-                  {t('Suggested')}
-                </button>
-                <button type="button" role="radio" aria-checked={compare} onClick={() => setCompare(true)} title={t('See the calendar as it is now')}>
-                  {t('Current')}
-                </button>
-              </div>
+              {todo.some(inCalendar) && (
+                <div className="segmented compare" role="radiogroup" aria-label={t('Compare')}>
+                  <button type="button" role="radio" aria-checked={!compare} onClick={() => setCompare(false)}>
+                    {t('Suggested')}
+                  </button>
+                  <button type="button" role="radio" aria-checked={compare} onClick={() => setCompare(true)} title={t('See the calendar as it is now')}>
+                    {t('Current')}
+                  </button>
+                </div>
+              )}
               {!inChat && (
                 <>
                   <button type="button" className="btn spark" onClick={() => resolve(todo.map((c) => c.id), [])}>

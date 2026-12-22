@@ -59,7 +59,7 @@ Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` to
 
 ## Connecting an assistant
 
-Pace has no AI model of its own. Every way in uses the same nine tools.
+Pace has no AI model of its own. Every way in uses the same ten tools.
 
 **ChatGPT.** Press `Ctrl+I`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
 

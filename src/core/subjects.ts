@@ -43,6 +43,20 @@ export function classifyText(text: string): Category {
   return 'other'
 }
 
+/** "MATH2100 Calculus 3 - Lecture" says the class twice. Where room is short, the code is enough and "Lecture" has to show. */
+export function shortTitle(title: string, subject: Pick<Subject, 'code' | 'name'> | undefined): string {
+  const flat = (s: string) => s.replace(/[–—]/g, '-').toLowerCase()
+  const name = flat(subject?.name.trim() ?? '')
+  const text = flat(title)
+  if (!subject?.code || name.length < 4 || text.length !== title.length || hasWord(name, subject.code)) return title
+  const at = text.indexOf(name)
+  const end = at + name.length
+  if (at < 0 || /[\p{L}\p{N}]/u.test((text[at - 1] ?? '') + (text[end] ?? ''))) return title
+  const before = title.slice(0, at).replace(/[\s\-–—:,|·(]+$/, '')
+  const after = title.slice(end).replace(/^[\s\-–—:,|·)]+/, '')
+  return after && hasWord(`${before} ${after}`, subject.code) ? `${before} ${after}`.trim().replace(/^\(([^)]*)\)/, '$1') : title
+}
+
 export function defaultRule(code: string): SubjectRule {
   return { calendarIds: [], match: code ? [code] : [], lectureWords: [], excludeWords: [], countUnlabeled: false }
 }

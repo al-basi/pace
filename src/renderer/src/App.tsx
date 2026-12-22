@@ -1,6 +1,7 @@
 import { Canvas } from './canvas/Canvas'
 import { CalendarPlus, FlaskConical, Rss } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { inCalendar } from '../../core/proposals'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
@@ -301,7 +302,7 @@ export function App() {
     closeOverlay()
   }
   // While a proposal is on screen, everything that is not part of it steps back.
-  const proposing = pending.length > 0 && !compare
+  const proposing = !compare && pending.some((p) => p.changes.some((c) => c.status === 'pending' && inCalendar(c)))
   const closeLook = useCallback(() => setLookOpen(false), [])
 
   return (

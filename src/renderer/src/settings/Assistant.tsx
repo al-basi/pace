@@ -191,7 +191,7 @@ function OtherApps() {
     else toast(res.error ?? t('Could not write the config.'), { error: true })
   }
   return (
-    <Group title={t('Plan from another app')} note={t('It can read your calendar and suggest changes. You still accept them here.')}>
+    <Group title={t('Plan from another app')} note={t('It can read your calendar, to-dos and notes, and suggest changes. You still accept them here.')}>
       <Row label="Claude Desktop">
         <CopyButton text={info.claudeDesktopJson} label={t('Copy the Claude Desktop configuration')} />
         <button type="button" className="btn small" onClick={() => void add()} title={t('Your other servers are kept, and so is a copy of the old file')}>

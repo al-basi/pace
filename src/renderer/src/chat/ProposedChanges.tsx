@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { describeChange } from '../ProposalBar'
 import { api, useStore } from '../store'
 
-const VERBS = { create_event: 'Add', update_event: 'Move', delete_event: 'Remove', create_calendar: 'Calendar' } as const
+const VERBS = { create_event: 'Add', update_event: 'Move', delete_event: 'Remove', create_calendar: 'Calendar', create_todo: 'To-do', update_todo: 'To-do', create_note: 'Note' } as const
 const SHOWN = 6
 
 export function ProposedChanges({ p }: { p: Proposal }) {

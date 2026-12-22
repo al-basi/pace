@@ -3,6 +3,7 @@
 import { Check as CheckIcon, MapPin, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { foldColumns, isBar, moveSpan, packColumns, shiftClock, type Folded, type Packed, type Span } from '../../../core/calendar-layout'
+import { shortTitle } from '../../../core/subjects'
 import { MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
 import { clamp } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
@@ -25,6 +26,8 @@ const MIN_COLUMN = 56
 const NARROW = 88
 /** Below this width there is room for when it starts, not for when it ends. */
 const SHORT_TIME = 116
+/** Wide enough for the whole title. */
+const ROOMY = 280
 /** Room for "+4" beside events that are folded away. Matches .ev-more in calendar.css. */
 const STRIP = 30
 const LINE = 17.5
@@ -295,6 +298,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
   const showPlace = showTime && lines > 3 && !!o.location
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
   const past = o.end < now && doc.settings.dimPast && !o.ghost
+  const title = width < ROOMY ? shortTitle(o.title, subject) : o.title
   const share = (part: number) => `calc((100% - ${seg.folded ? STRIP : 0}px) * ${part / seg.cols}`
   const style = {
     ...colorVar(o.color),
@@ -313,7 +317,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       role="button"
       tabIndex={0}
       aria-label={`${o.title}, ${time}${o.done ? ', ' + t('done') : ''}${o.ghost ? ', ' + t('proposed') : ''}`}
-      title={compact || width < SHORT_TIME ? `${o.title}, ${time}` : undefined}
+      title={compact || width < SHORT_TIME || title !== o.title ? `${o.title}, ${time}` : undefined}
       className={cx('ev', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
       style={style}
       onPointerDown={(e) => onDrag(e, o, 'move')}
@@ -324,7 +328,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       <div className="ev-main">
         <span className="ev-title">
           {subject && <ClassMark s={subject} plain />}
-          {o.title}
+          {title}
         </span>
         {showTime && <span className="ev-time">{width < SHORT_TIME ? fmtTime(o.start, tz, doc.settings.hour12) : time}</span>}
         {showPlace && (

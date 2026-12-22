@@ -11,7 +11,7 @@ import { normalizeChanges } from '../src/core/proposals'
 import { parseQuickAdd } from '../src/core/quickadd'
 import { reduce, undoLabel } from '../src/core/reducer'
 import { examPace, streak } from '../src/core/stats'
-import { categorize, classifyText, defaultRule, findCourseCodes, hasWord, subjectStats, suggestSubjects } from '../src/core/subjects'
+import { categorize, classifyText, defaultRule, findCourseCodes, hasWord, shortTitle, subjectStats, suggestSubjects } from '../src/core/subjects'
 import { DAY, HOUR, MIN, atTime, dayKey, toLocalIso, weekdayOf } from '../src/core/time'
 import { TOOLS, ToolError, runTool, type ToolContext } from '../src/core/tools'
 import type { Doc, Feeds, Proposal, Subject } from '../src/core/types'
@@ -22,6 +22,17 @@ const NOW = Date.parse('2026-11-13T15:40:00Z')
 const subject = (code: string, extra: Partial<Subject> = {}): Subject => ({ id: 's-' + code, code, name: code, color: '#3D6BFF', deadlines: [], rule: defaultRule(code), ...extra })
 
 describe('subjects and lecture types', () => {
+  it('says a class once where room is short', () => {
+    const calc = { code: 'MATH2100', name: 'Calculus 3' }
+    expect(shortTitle('MATH2100 Calculus 3 - Lecture', calc)).toBe('MATH2100 Lecture')
+    expect(shortTitle('Calculus 3 (MATH2100) Lecture', calc)).toBe('MATH2100 Lecture')
+    expect(shortTitle('CS 101: Intro to Programming: Lab', { code: 'CS 101', name: 'Intro to Programming' })).toBe('CS 101 Lab')
+    expect(shortTitle('COMP2410 Nets - Services – Lecture', { code: 'COMP2410', name: 'Nets – Services' })).toBe('COMP2410 Lecture')
+    // Nothing would be left, or it is not the class's own name.
+    for (const title of ['MATH2100 Calculus 3', 'Calculus 3 lecture', 'MATH2100 Calculus 30 lecture', 'Review MATH2100: Laplace']) expect(shortTitle(title, calc)).toBe(title)
+    expect(shortTitle('Biology lecture', { code: '', name: 'Biology' })).toBe('Biology lecture')
+  })
+
   // Title shapes seen in NTNU timetable exports (TP / 1024) and hand-made calendars.
   const titles: [string, string][] = [
     ['MATH2100 Matematikk 3 - Forelesning', 'lecture'],
@@ -322,7 +333,74 @@ describe('assistant tools', () => {
   }
 
   it('offers no tool that writes directly', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_calendars', 'list_events', 'list_subjects', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'get_canvas', 'propose_changes', 'ask_user'])
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_calendars', 'list_events', 'list_subjects', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'get_canvas', 'get_notes', 'propose_changes', 'ask_user'])
+  })
+
+  it('reads open to-dos and notes, for one class or by words', () => {
+    const { ctx, doc } = setup()
+    type Out = { todos: { todo_id: string; title: string; due?: string; subject?: string }[]; notes: { text: string; subject?: string }[] }
+    const all = runTool('get_notes', {}, ctx) as Out
+    expect(all.todos.map((x) => x.todo_id)).toEqual(doc.todos.filter((x) => !x.doneAt).map((x) => x.id))
+    expect(all.notes).toHaveLength(doc.notes.length)
+    const code = all.notes.find((n) => n.subject)!.subject!
+    const one = runTool('get_notes', { subject: code.toLowerCase() }, ctx) as Out
+    expect(one.notes.length).toBeGreaterThan(0)
+    expect([...one.notes, ...one.todos].every((x) => x.subject === code)).toBe(true)
+    expect((runTool('get_notes', { search: 'LIBRARY books' }, ctx) as Out).todos.map((x) => x.title)).toEqual(['Return library books'])
+    expect(() => runTool('get_notes', { subject: 'Nope' }, ctx)).toThrow(ToolError)
+  })
+
+  it('suggests to-dos and notes, and changes nothing until they are accepted', () => {
+    const { ctx, doc, proposals } = setup()
+    const before = JSON.stringify(doc)
+    const open = doc.todos.find((x) => !x.doneAt && !x.eventId)!
+    const s = doc.subjects[0]
+    const res = runTool(
+      'propose_changes',
+      {
+        rationale: 'As asked.',
+        changes: [
+          { op: 'create_todo', title: 'Buy a calculator', due: '2026-11-20', subject: s.code },
+          { op: 'create_note', text: 'Room is locked\nUse the back door' },
+          { op: 'update_todo', todo_id: open.id, done: true },
+          { op: 'create_todo', title: 'Bad day', due: '2026-02-31' },
+          { op: 'create_todo', title: ' ' },
+          { op: 'create_note', text: '' },
+          { op: 'update_todo', todo_id: 'gone', done: true },
+          { op: 'update_todo', todo_id: open.id, done: false }
+        ]
+      },
+      ctx
+    ) as { changes_shown_to_user: number; skipped: string[] }
+    expect(res.changes_shown_to_user).toBe(3)
+    expect(res.skipped).toHaveLength(5)
+    expect(JSON.stringify(doc)).toBe(before)
+
+    const filed = reduce(doc, { type: 'proposal/add', proposal: proposals[0] })
+    const ids = proposals[0].changes.map((c) => c.id)
+    const next = reduce(filed, { type: 'proposal/resolve', proposalId: proposals[0].id, accept: ids.slice(0, 1).concat(ids[2]), reject: [ids[1]], at: NOW })
+    expect(next.todos.find((x) => x.title === 'Buy a calculator')).toMatchObject({ dueOn: '2026-11-20', subjectId: s.id, createdAt: NOW })
+    expect(next.todos.find((x) => x.id === open.id)!.doneAt).toBe(NOW)
+    expect(next.notes).toEqual(doc.notes)
+    expect(next.proposals.at(-1)!.status).toBe('partial')
+    expect(sanitizeDoc(JSON.parse(JSON.stringify(next)), '2026-11-13').proposals.at(-1)).toEqual(next.proposals.at(-1))
+  })
+
+  it('moves a to-do to another day, or to none, and ticks the event it was planned for', () => {
+    const { doc } = setup()
+    const event = doc.events[0]
+    const planned: Doc = { ...doc, todos: [{ id: 'a', title: 'Read', createdAt: NOW, dueOn: '2026-11-20', eventId: event.id }] }
+    const apply = (change: object) => {
+      const { changes, errors } = normalizeChanges([{ op: 'update_todo', todo_id: 'a', ...change }], planned)
+      expect(errors).toEqual([])
+      const p: Proposal = { id: 'p', createdAt: NOW, source: 'test', rationale: '', changes, status: 'pending' }
+      return reduce({ ...planned, proposals: [p] }, { type: 'proposal/resolve', proposalId: 'p', accept: changes.map((c) => c.id), reject: [], at: NOW })
+    }
+    expect(apply({ due: '2026-11-25' }).todos[0].dueOn).toBe('2026-11-25')
+    expect(apply({ due: '' }).todos[0]).not.toHaveProperty('dueOn')
+    expect(apply({ title: 'Read twice' }).todos[0]).toMatchObject({ title: 'Read twice', dueOn: '2026-11-20' })
+    const done = apply({ done: true })
+    expect([done.todos[0].doneAt, done.events[0].done]).toEqual([NOW, true])
   })
 
   it('lists events in local time and marks what is editable', () => {
