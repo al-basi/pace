@@ -206,12 +206,12 @@ let fakeSchool: ReturnType<typeof fakeCanvas> | null = null
 
 // Without a key store the files are protected by their owner-only permissions alone.
 const vault: Vault = {
-  seal: (text) => (safeStorage.isEncryptionAvailable() ? `sealed:${safeStorage.encryptString(text).toString('base64')}` : `plain:${text}`),
-  open: (sealed) => (sealed.startsWith('plain:') ? sealed.slice(6) : safeStorage.decryptString(Buffer.from(sealed.slice(7), 'base64')))
+  seal: async (text) => ((await safeStorage.isAsyncEncryptionAvailable()) ? `sealed:${(await safeStorage.encryptStringAsync(text)).toString('base64')}` : `plain:${text}`),
+  open: async (sealed) => (sealed.startsWith('plain:') ? sealed.slice(6) : (await safeStorage.decryptStringAsync(Buffer.from(sealed.slice(7), 'base64'))).result)
 }
 
-function openCanvas(): void {
-  canvas = openConnection({
+async function openCanvas(): Promise<void> {
+  canvas = await openConnection({
     file: join(app.getPath('userData'), 'canvas.json'),
     fetch: fakeSchool?.fetch ?? ((url, init) => fetch(url, init)),
     sleep: (ms) => new Promise((r) => setTimeout(r, fakeSchool ? 0 : ms)),
@@ -309,9 +309,9 @@ let chatGptApi: Pick<ApiDeps, 'fetch' | 'sleep'>
 /** Set only under --selftest and --screenshots, which must never reach OpenAI. */
 let fake: ReturnType<typeof fakeOpenAi> | null = null
 
-function openChatGpt(): void {
+async function openChatGpt(): Promise<void> {
   chatGptApi = { fetch: fake?.fetch ?? ((url, init) => fetch(url, init)), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }
-  chatGpt = openAccount({
+  chatGpt = await openAccount({
     file: join(app.getPath('userData'), 'chatgpt.json'),
     fetch: chatGptApi.fetch,
     vault,
@@ -633,6 +633,8 @@ function createWindow(): void {
     ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#FFFFFF', height: 34 } } : { trafficLightPosition: { x: 16, y: 17 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }
   })
+  // Run from the source code, Windows would show Electron's name and icon in the taskbar.
+  if (process.platform === 'win32' && !app.isPackaged) win.setAppDetails({ appId: 'app.pace.dev', appIconPath: iconFile(), relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`, relaunchDisplayName: 'Pace' })
   win.once('ready-to-show', () => !screenshotMode && win?.show())
   win.on('focus', () => {
     win?.flashFrame(false)
@@ -686,8 +688,7 @@ app.whenReady().then(async () => {
     fake = (await import('./chatgpt/fake')).fakeOpenAi()
     fakeSchool = (await import('./canvas/fake')).fakeCanvas(Date.now, doc.settings.timezone)
   }
-  openChatGpt()
-  openCanvas()
+  await Promise.all([openChatGpt(), openCanvas()])
   registerIpc()
 
   const launch = app.isPackaged ? { command: process.execPath, args: [] } : { command: process.execPath, args: [app.getAppPath()] }

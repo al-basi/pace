@@ -4,7 +4,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeBackup, sanitizeDoc } from '../src/core/backup'
 import { applyCanvas, canvasHeadline, classFromCourse, classOf, feedLink, groupHandIns, newsSince, newsText, readPlanner, readSnapshot, schoolOrigin, starredAnnouncements, unreadAnnouncements, type CanvasSnapshot, type CanvasView } from '../src/core/canvas'
 import { blocksToText, readHtml } from '../src/core/canvas-html'
@@ -17,6 +17,7 @@ import { runTool } from '../src/core/tools'
 import type { Deadline, Doc, Subject } from '../src/core/types'
 import { travel } from '../src/core/undo'
 import { openConnection, type CanvasConnection } from '../src/main/canvas/connection'
+import type { Vault } from '../src/main/chatgpt/account'
 import { SCHOOL, fakeCanvas, type FakeFailure } from '../src/main/canvas/fake'
 import { Store } from '../src/main/store'
 
@@ -33,11 +34,11 @@ let news: (string | null)[]
 let student: (works: (cookies: string) => Promise<boolean>) => Promise<string | null>
 
 const file = () => join(dir, 'canvas.json')
-const box = { seal: (s: string) => 'sealed:' + Buffer.from(s).toString('base64'), open: (s: string): string | null => Buffer.from(s.slice(7), 'base64').toString() }
+const box: Vault = { seal: async (s) => 'sealed:' + Buffer.from(s).toString('base64'), open: async (s) => Buffer.from(s.slice(7), 'base64').toString() }
 const subject = (code: string, deadlines: Deadline[] = []): Subject => ({ id: `s-${code}`, code, name: code, color: '#3D6BFF', deadlines, rule: defaultRule(code) })
 
 /** The same wiring as the main process: apply after every snapshot and every change. */
-const open = (vault = box): CanvasConnection =>
+const open = (vault = box): Promise<CanvasConnection> =>
   openConnection({
     file: file(),
     vault,
@@ -62,7 +63,7 @@ const act = (a: Action) => void (doc = applyCanvas(reduce(doc, a), snapshot))
 const hide = (course: string) => act({ type: 'canvas/show', course, choice: 'hide', on: false })
 const login = (address = SCHOOL) => ({ kind: 'token' as const, address, token: school.token })
 const connected = async () => {
-  const c = open()
+  const c = await open()
   expect(await c.connect(login())).toBeNull()
   return c
 }
@@ -141,7 +142,7 @@ describe('connecting with a token', () => {
     ['huge', 'unexpected']
   ] as [FakeFailure, string][])('says what is wrong when Canvas is %s, and connects nothing', async (failure, code) => {
     school.failure = failure
-    const c = open()
+    const c = await open()
     expect(await c.connect(login())).toMatchObject({ code })
     expect(c.view()).toMatchObject({ connection: null, busy: false, snapshot: null })
     expect(school.requests.every((r) => new URL(r.url).origin === SCHOOL)).toBe(true)
@@ -149,7 +150,7 @@ describe('connecting with a token', () => {
 
   it('waits and goes on when Canvas asks it to slow down once', async () => {
     school.failure = 'busyOnce'
-    expect(await open().connect(login())).toBeNull()
+    expect(await (await open()).connect(login())).toBeNull()
   })
 
   it.each([
@@ -158,12 +159,12 @@ describe('connecting with a token', () => {
     [{ kind: 'token', address: SCHOOL, token: 'two\nlines-of-text' }, 'token'],
     [{ kind: 'feed', link: `${SCHOOL}/calendar` }, 'feedLink']
   ] as const)('asks nothing of Canvas when the form is wrong (%o)', async (bad, code) => {
-    expect(await open().connect(bad)).toMatchObject({ code })
+    expect(await (await open()).connect(bad)).toMatchObject({ code })
     expect(school.requests).toHaveLength(0)
   })
 
   it('never asks over anything but https', async () => {
-    await open().connect(login('http://school.example.edu/profile'))
+    await (await open()).connect(login('http://school.example.edu/profile'))
     expect(school.requests.length).toBeGreaterThan(0)
     expect(school.requests.every((r) => r.url.startsWith('https://'))).toBe(true)
   })
@@ -172,7 +173,7 @@ describe('connecting with a token', () => {
 describe('logging in on the school’s own pages', () => {
   const what = { kind: 'login' as const, address: SCHOOL }
   const loggedIn = async () => {
-    const c = open()
+    const c = await open()
     expect(await c.connect(what)).toBeNull()
     return c
   }
@@ -188,9 +189,9 @@ describe('logging in on the school’s own pages', () => {
 
   it('connects nothing when the window is closed or Canvas does not know the login', async () => {
     student = async () => null
-    expect(await open().connect(what)).toMatchObject({ code: 'loginStopped' })
+    expect(await (await open()).connect(what)).toMatchObject({ code: 'loginStopped' })
     student = async (works) => ((await works('canvas_session=somebody-else')) ? 'canvas_session=somebody-else' : null)
-    const c = open()
+    const c = await open()
     expect(await c.connect(what)).toMatchObject({ code: 'loginStopped' })
     expect(c.view().connection).toBeNull()
     expect(await c.connect({ kind: 'login', address: 'not an address' })).toMatchObject({ code: 'address' })
@@ -202,7 +203,7 @@ describe('logging in on the school’s own pages', () => {
     school.renews = true
     await c.refresh()
     expect(school.cookie).not.toBe(first)
-    const again = open()
+    const again = await open()
     await again.refresh()
     expect(again.view().problem).toBeNull()
     expect(school.requests.at(-1)!.cookie).toBe(school.cookie)
@@ -250,7 +251,7 @@ describe('the login stays here', () => {
 
   it.each(['login', 'token', 'feed'] as const)('keeps the %s out of the document, the window, backups, errors and readable files', async (kind) => {
     const secret = { login: school.cookie, token: school.token, feed: school.feedPath }[kind]
-    const c = open()
+    const c = await open()
     const failures: unknown[] = []
     const what = kind === 'token' ? login() : kind === 'login' ? { kind, address: SCHOOL } : { kind, link: SCHOOL + school.feedPath }
     school.failure = 'offline'
@@ -273,7 +274,7 @@ describe('the login stays here', () => {
 
   it('is connected after a restart, and forgets everything when disconnected', async () => {
     await connected()
-    const again = open()
+    const again = await open()
     expect(again.view()).toMatchObject({ connection: { kind: 'token', origin: SCHOOL }, problem: null })
     expect(again.view().snapshot!.handIns).toHaveLength(10)
     await again.refresh()
@@ -283,12 +284,26 @@ describe('the login stays here', () => {
     expect(again.view()).toEqual({ connection: null, busy: false, problem: null, snapshot: null })
     expect(JSON.parse(readFileSync(file(), 'utf8')).secret).toBeNull()
     expect(store.loadCanvas()).toBeNull()
-    expect(open().view().connection).toBeNull()
+    expect((await open()).view().connection).toBeNull()
+  })
+
+  it('stays disconnected when that happened while a new login was being encrypted', async () => {
+    let release = () => {}
+    let held = false
+    const slow: Vault = { ...box, seal: async (s) => (held && (await new Promise<void>((r) => (release = r))), box.seal(s)) }
+    const c = await open(slow)
+    held = true
+    const connecting = c.connect(login())
+    await vi.waitFor(() => expect(release.name).not.toBe('release'))
+    c.disconnect()
+    release()
+    await connecting
+    expect(c.view().connection?.origin ?? null).toBeNull()
   })
 
   it('asks to connect again when the file was sealed on another computer', async () => {
     await connected()
-    const c = open({ ...box, open: () => null })
+    const c = await open({ ...box, open: async () => null })
     expect(c.view()).toMatchObject({ connection: { origin: SCHOOL }, problem: { code: 'sealed' } })
     await c.refresh()
     expect(c.view().snapshot).not.toBeNull()
@@ -631,7 +646,7 @@ describe('the calendar feed', () => {
   const link = () => ({ kind: 'feed' as const, link: SCHOOL.replace('https', 'webcal') + school.feedPath })
 
   it('gives hand-ins with due time and course, and does not claim to know more', async () => {
-    const c = open()
+    const c = await open()
     expect(await c.connect(link())).toBeNull()
     const s = c.view().snapshot!
     expect(s).toMatchObject({ kind: 'feed', announcements: [], grades: [] })
@@ -646,7 +661,7 @@ describe('the calendar feed', () => {
 
   it('has a headline that counts what the list shows', async () => {
     set('MATH2100', () => [{ id: 'own', title: 'Read chapter 3', dueAt: clock + HOUR }])
-    const c = open()
+    const c = await open()
     expect(canvasHeadline(c.view(), doc, clock)).toEqual({ fact: 'Canvas.', next: 'Not connected yet.' })
     await c.connect(link())
     const listed = () => groupHandIns(c.view().snapshot!, doc, clock).flatMap((g) => (g.group === 'done' ? [] : g.rows))
@@ -670,7 +685,7 @@ describe('the calendar feed', () => {
   })
 
   it('drops the last hand-in of a course too when it is deleted', async () => {
-    const c = open()
+    const c = await open()
     expect(await c.connect(link())).toBeNull()
     expect(handIn(9007)).toBeDefined()
     school.handIns = school.handIns.filter((h) => h.course !== 103)
@@ -679,7 +694,7 @@ describe('the calendar feed', () => {
   })
 
   it('says so when the link is dead', async () => {
-    const c = open()
+    const c = await open()
     expect(await c.connect({ kind: 'feed', link: `${SCHOOL}/feeds/calendars/user_other.ics` })).toMatchObject({ code: 'feedGone' })
     school.failure = 'webPage'
     expect(await c.connect(link())).toMatchObject({ code: 'feedGone' })

@@ -42,9 +42,9 @@ interface AccountFile {
 
 /** Electron's safeStorage in the app, a stand-in under test. */
 export interface Vault {
-  seal(text: string): string
+  seal(text: string): Promise<string>
   /** null = cannot be read by this user on this computer. */
-  open(sealed: string): string | null
+  open(sealed: string): Promise<string | null>
 }
 
 export interface AccessGrant {
@@ -88,11 +88,11 @@ function load(file: string): AccountFile {
   return { version: 1, hostId: `urn:uuid:${randomUUID()}`, welcomed: false, registrations: [], session: null }
 }
 
-export function openAccount(deps: AccountDeps): ChatGptAccount {
+export async function openAccount(deps: AccountDeps): Promise<ChatGptAccount> {
   let file = load(deps.file)
   let session: ActiveSession | null = null
   try {
-    const text = file.session && deps.vault.open(file.session)
+    const text = file.session && (await deps.vault.open(file.session))
     session = text ? (JSON.parse(text) as ActiveSession) : null
   } catch {
     /* sealed on another computer: signed out, accounts kept */
@@ -122,14 +122,21 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
     }
   }
   const changed = () => deps.onChange(view())
-  const save = () => {
-    try {
-      file = { ...file, session: session && deps.vault.seal(JSON.stringify(session)) }
-      atomicWrite(deps.file, JSON.stringify(file, null, 1), 0o600)
-    } catch {
-      notice = problem('notSaved')
-    }
-  }
+  let written = Promise.resolve()
+  /** Settles when what is known now is on disk. One write at a time, so an older session never lands on a newer one. */
+  const save = (): Promise<void> =>
+    (written = written.then(async () => {
+      const current = session
+      try {
+        const sealed = current && (await deps.vault.seal(JSON.stringify(current)))
+        // Changed while it was being sealed: the save of that change is next in line.
+        if (session !== current) return
+        file = { ...file, session: sealed }
+        atomicWrite(deps.file, JSON.stringify(file, null, 1), 0o600)
+      } catch {
+        notice = problem('notSaved')
+      }
+    }))
 
   const refresh = async (): Promise<void> => {
     const from = session!
@@ -138,14 +145,14 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
       // Someone signed in or out meanwhile: their session stands.
       if (session !== from) return
       session = { ...from, tokens }
-      save()
+      await save()
     } catch (err) {
       const code = err instanceof OAuthError && err.reason === 'server' ? err.code! : null
       if (!code) throw new ChatProblem(problem(err instanceof OAuthError && err.reason === 'network' ? 'offline' : 'accessRejected'))
       if (!DEAD_REFRESH_CODES.includes(code)) throw new ChatProblem(problem(code === 'invalid_client' ? 'clientRejected' : 'accessRejected', `(${code})`))
       if (session === from) {
         session = { ...from, tokens: null }
-        save()
+        await save()
         changed()
       }
       throw new ChatProblem(problem('expired'))
@@ -164,7 +171,7 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
       if (!due) return { token: tokens.access, clientId: session.clientId }
       if (!tokens.refresh) {
         session = { ...session, tokens: null }
-        save()
+        await save()
         changed()
         throw new ChatProblem(problem('expired'))
       }
@@ -211,17 +218,18 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
     return { kind: 'return', clientId: reg.clientId, subject: reg.subject, email: reg.email, idTokenHint: session?.clientId === reg.clientId ? session.idToken : undefined, askConsent: choice.kind === 'enablePlan' }
   }
 
-  const commit = (r: SignInResult) => {
+  const commit = async (r: SignInResult): Promise<void> => {
     const previous = session
     const old = file.registrations.find((x) => x.clientId === r.clientId)
     unfinished = null
     session = { clientId: r.clientId, idToken: r.idToken, tokens: r.tokens }
     file = { ...file, registrations: [{ clientId: r.clientId, subject: r.subject, email: r.email, addedAt: old?.addedAt ?? deps.now() }, ...file.registrations.filter((x) => x.clientId !== r.clientId)] }
-    save()
+    const saved = save()
     deps.onSwitch()
     if (previous?.tokens?.refresh && previous.clientId !== r.clientId) void revoke(deps.fetch, previous.clientId, previous.tokens.refresh)
     if (!hasPlan()) notice = problem('planOff')
     loadModels()
+    await saved
   }
 
   const signIn = async (choice: SignInChoice): Promise<void> => {
@@ -230,12 +238,13 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
     const a = plan(choice)
     const secrets = attemptSecrets()
     busy = 'signingIn'
-    // OpenAI must see the same installation every time, so the ID is on disk before it is used.
-    save()
     changed()
     let timer: NodeJS.Timeout | undefined
     let close = () => {}
     try {
+      // OpenAI must see the same installation every time, so the ID is on disk before it is used.
+      await save()
+      if (mine.signal.aborted) return
       const loop = await listenForCallback(secrets.state)
       close = loop.close
       await deps.openBrowser(authorizeUrl(a, secrets, file.hostId, loop.redirectUri)).catch(() => {
@@ -249,7 +258,7 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
         })
       ])
       const result = await completeSignIn(deps.fetch, a, secrets, loop.redirectUri, params, deps.now)
-      if (!mine.signal.aborted) commit(result)
+      if (!mine.signal.aborted) await commit(result)
     } catch (err) {
       if (mine.signal.aborted) return
       if (err instanceof OAuthError && err.issued) unfinished = err.issued
@@ -276,7 +285,7 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
     const ending = session
     session = null
     catalog = { state: 'loading' }
-    save()
+    await save()
     const refreshToken = ending?.tokens?.refresh
     if (refreshToken && !(await revoke(deps.fetch, ending.clientId, refreshToken))) notice = problem('revokeUnconfirmed')
     busy = null
@@ -306,7 +315,7 @@ export function openAccount(deps: AccountDeps): ChatGptAccount {
           return changed()
         case 'welcomeSeen':
           file = { ...file, welcomed: true }
-          save()
+          await save()
           return changed()
       }
     }

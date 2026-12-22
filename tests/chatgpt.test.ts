@@ -4,10 +4,10 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseModels, selectModel, type ChatGptView } from '../src/core/chatgpt'
 import { TOOLS, ToolError } from '../src/core/tools'
-import { ChatProblem, openAccount, type ChatGptAccount } from '../src/main/chatgpt/account'
+import { ChatProblem, openAccount, type ChatGptAccount, type Vault } from '../src/main/chatgpt/account'
 import { fakeOpenAi } from '../src/main/chatgpt/fake'
 import { chatGptProvider } from '../src/main/chatgpt/provider'
 import { listModels } from '../src/main/chatgpt/responses'
@@ -21,10 +21,10 @@ let switches: number
 
 const file = () => join(dir, 'chatgpt.json')
 const sleep = async () => undefined
-const open = (vault = { seal: (s: string) => 'sealed:' + Buffer.from(s).toString('base64'), open: (s: string): string | null => Buffer.from(s.slice(7), 'base64').toString() }): ChatGptAccount =>
+const open = (vault: Vault = { seal: async (s) => 'sealed:' + Buffer.from(s).toString('base64'), open: async (s) => Buffer.from(s.slice(7), 'base64').toString() }): Promise<ChatGptAccount> =>
   openAccount({ file: file(), fetch: openAi.fetch, vault, openBrowser: openAi.openBrowser, listModels: (access) => listModels({ fetch: openAi.fetch, sleep, access }), now: () => clock, onChange: (v) => void views.push(v), onSwitch: () => void switches++ })
 const signedIn = async () => {
-  const account = open()
+  const account = await open()
   await account.run({ type: 'signIn', choice: { kind: 'continue' } })
   await account.models()
   return account
@@ -67,7 +67,7 @@ describe('signing in', () => {
   it('is still signed in after a restart, and the welcome shows only once', async () => {
     const account = await signedIn()
     await account.run({ type: 'welcomeSeen' })
-    const again = open()
+    const again = await open()
     await again.models()
     expect(again.view().session).toMatchObject({ state: 'ready', showWelcome: false, catalog: { state: 'loaded' } })
   })
@@ -79,7 +79,7 @@ describe('signing in', () => {
     ['badSignature', 'signInFailed']
   ] as const)('connects nothing when the browser answers with %s', async (outcome, expected) => {
     openAi.set.signIn = outcome
-    const account = open()
+    const account = await open()
     await account.run({ type: 'signIn', choice: { kind: 'continue' } })
     expect(account.view()).toMatchObject({ session: { state: 'signedOut' }, busy: null, saved: [], notice: { code: expected } })
     expect(await code(account.access())).toBe('notSignedIn')
@@ -105,7 +105,7 @@ describe('signing in', () => {
 
   it('signs in without the plan permission, and asks for it again on request', async () => {
     openAi.set.signIn = 'withoutPlan'
-    const account = open()
+    const account = await open()
     await account.run({ type: 'signIn', choice: { kind: 'continue' } })
     expect(account.view().session.state).toBe('planOff')
     expect(await code(account.access())).toBe('planOff')
@@ -117,7 +117,7 @@ describe('signing in', () => {
 
   it('finishes a registration whose last step failed instead of making another', async () => {
     openAi.set.exchange = 'fails'
-    const account = open()
+    const account = await open()
     await account.run({ type: 'signIn', choice: { kind: 'continue' } })
     expect(account.view().notice?.code).toBe('signInFailed')
     openAi.set.exchange = 'ok'
@@ -128,7 +128,7 @@ describe('signing in', () => {
 
   it('can be cancelled while the browser is open', async () => {
     openAi.set.signIn = 'never'
-    const account = open()
+    const account = await open()
     const run = account.run({ type: 'signIn', choice: { kind: 'continue' } })
     await expect.poll(() => openAi.authorize.length).toBe(1)
     expect(account.view().busy).toBe('signingIn')
@@ -149,7 +149,7 @@ describe('staying signed in', () => {
     const refreshes = openAi.token.filter((t) => t.get('grant_type') === 'refresh_token')
     expect(refreshes).toHaveLength(1)
     expect(refreshes[0].has('scope')).toBe(false)
-    expect((await open().access()).token).toBe(grants[0].token)
+    expect((await (await open()).access()).token).toBe(grants[0].token)
   })
 
   it('ends the session when the refresh token is dead, and keeps it when the network is', async () => {
@@ -169,7 +169,7 @@ describe('staying signed in', () => {
     expect(openAi.revoked).toHaveLength(1)
     expect(switches).toBe(2)
     expect(account.view()).toMatchObject({ session: { state: 'signedOut' }, saved: [{ label: 'student@example.com' }], notice: undefined })
-    expect(open().view().session.state).toBe('signedOut')
+    expect((await open()).view().session.state).toBe('signedOut')
     await account.run({ type: 'signIn', choice: { kind: 'continue' } })
     expect(openAi.authorize[1].has('id_token_hint')).toBe(false)
   })
@@ -188,7 +188,26 @@ describe('staying signed in', () => {
     await account.run({ type: 'signOut' })
     await pending
     expect(account.view().session.state).toBe('signedOut')
-    expect(open().view().session.state).toBe('signedOut')
+    expect((await open()).view().session.state).toBe('signedOut')
+  })
+
+  it('a sign-out while the login is still being encrypted leaves no login on disk', async () => {
+    const slow: Vault = { seal: async (s) => (await new Promise((r) => setTimeout(r, 40)), 'sealed:' + Buffer.from(s).toString('base64')), open: async (s) => Buffer.from(s.slice(7), 'base64').toString() }
+    const account = await open(slow)
+    await account.run({ type: 'signIn', choice: { kind: 'continue' } })
+    clock += HOUR
+    const pending = account.access().catch(() => null)
+    await vi.waitFor(() => expect(openAi.token.at(-1)!.get('grant_type')).toBe('refresh_token'))
+    await account.run({ type: 'signOut' })
+    await pending
+    expect(JSON.parse(readFileSync(file(), 'utf8')).session).toBeNull()
+    expect((await open()).view().session.state).toBe('signedOut')
+  })
+
+  it('says so when the login could not be encrypted, and stays signed in for now', async () => {
+    const account = await open({ seal: async () => Promise.reject(new Error('no key store')), open: async () => null })
+    await account.run({ type: 'signIn', choice: { kind: 'continue' } })
+    expect(account.view()).toMatchObject({ session: { state: 'ready' }, notice: { code: 'notSaved' } })
   })
 
   it('shows no token to the window and leaves none readable on disk', async () => {
@@ -202,7 +221,7 @@ describe('staying signed in', () => {
 
   it('starts signed out with its accounts when the file came from another computer', async () => {
     await signedIn()
-    const moved = open({ seal: (s) => s, open: () => null })
+    const moved = await open({ seal: async (s) => s, open: async () => null })
     expect(moved.view()).toMatchObject({ session: { state: 'signedOut' }, saved: [{ label: 'student@example.com' }] })
   })
 })

@@ -53,13 +53,13 @@ function load(file: string): ConnectionFile | null {
   }
 }
 
-export function openConnection(deps: ConnectionDeps): CanvasConnection {
+export async function openConnection(deps: ConnectionDeps): Promise<CanvasConnection> {
   let file = load(deps.file)
   let secret: string | null = null
   let problem: CanvasProblem | null = null
   if (file?.secret) {
     try {
-      secret = deps.vault.open(file.secret)
+      secret = await deps.vault.open(file.secret)
     } catch {
       /* sealed for another user or computer */
     }
@@ -104,8 +104,10 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
       const [next, renewed] = await ask(file.kind, file.origin, secret, signal)
       if (ended()) return
       if (renewed !== secret) {
+        const sealed = await deps.vault.seal(renewed)
+        if (ended()) return
         secret = renewed
-        file.secret = deps.vault.seal(renewed)
+        file.secret = sealed
         save(file)
       }
       const before = snapshot
@@ -143,7 +145,8 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
         if (!key) return canvasProblem('loginStopped')
         const [first, renewed] = await ask(login.kind, origin, key, signal)
         if (signal.aborted) return null
-        const next: ConnectionFile = { version: 1, origin, kind: login.kind, secret: deps.vault.seal(renewed) }
+        const next: ConnectionFile = { version: 1, origin, kind: login.kind, secret: await deps.vault.seal(renewed) }
+        if (signal.aborted) return null
         if (!save(next)) return canvasProblem('notSaved')
         if (file && file.origin !== origin) deps.onNewSchool()
         file = next
@@ -171,9 +174,12 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
       if (deps.now() - lastTry >= wait * MIN) await self.refresh()
     },
     disconnect() {
-      if (!file) return
       stop.abort()
       stop = new AbortController()
+      if (!file) {
+        busy = false
+        return changed()
+      }
       const over = { ...file, secret: null }
       // A file that cannot be written must not keep the login either.
       if (!save(over)) rmSync(deps.file, { force: true })
