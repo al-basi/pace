@@ -22,7 +22,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 ## Install and run
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 22.12 or newer to install Electron.
 
 ```bash
 git clone <this repository>

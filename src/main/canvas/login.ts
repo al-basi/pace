@@ -40,7 +40,7 @@ export async function logIn(origin: string, works: (cookies: string) => Promise<
   win.on('page-title-updated', (e) => e.preventDefault())
   page.on('did-navigate', (_e, url) => win.setTitle(new URL(url).host))
   // Electron otherwise hands over the first certificate on the computer.
-  const noCertificate = (e: Electron.Event, wc: Electron.WebContents, _url: string, _list: Electron.Certificate[], answer: () => void) => {
+  const noCertificate = (e: Electron.Event, wc: Electron.WebContents | null, _url: string, _list: Electron.Certificate[], answer: () => void) => {
     if (wc !== page) return
     e.preventDefault()
     answer()

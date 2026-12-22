@@ -58,6 +58,7 @@ class GridMotion {
   private tiles = new Map<string, Tile>()
   private held: { id: string; x: number; y: number } | null = null
   private size = ''
+  private scrolled = 0
 
   constructor(private grid: RefObject<HTMLElement>) {}
 
@@ -90,6 +91,11 @@ class GridMotion {
     return this.held?.id === id ? { x: this.held.x - tile.x, y: this.held.y - tile.y, scale: HELD_SCALE, opacity: 1 } : shiftOf(tile)
   }
 
+  /** Call while rendering, when the page is still as it was. */
+  look(): void {
+    this.scrolled = this.grid.current?.parentElement?.scrollTop ?? 0
+  }
+
   /** Call after every render, before the browser paints. */
   settle(): void {
     const grid = this.grid.current
@@ -102,13 +108,15 @@ class GridMotion {
     this.size = size
 
     const now = [...grid.querySelectorAll<HTMLElement>('[data-widget]')].map((el) => ({ id: el.dataset.widget!, el, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }))
+    // A page that got shorter may have been scrolled back, and took everything on it along.
+    const slipped = scroller.scrollTop - this.scrolled
     const added: Tile[] = []
     const next = new Map<string, Tile>()
     for (const { id, ...at } of now) {
       const old = this.tiles.get(id)
       const was = old && shiftOf(old)
       // What is on screen stays where it is: the same spot, seen from the new place.
-      const from = old && was && (old.x !== at.x || old.y !== at.y) ? { ...was, x: old.x + was.x - at.x, y: old.y + was.y - at.y } : null
+      const from = old && was && (old.x !== at.x || old.y !== at.y || slipped) ? { ...was, x: old.x + was.x - at.x, y: old.y + was.y - at.y + slipped } : null
       const tile: Tile = Object.assign(old ?? { from: HOME, to: HOME, run: null }, at)
       next.set(id, tile)
       if (this.held?.id === id) this.follow(tile, this.held)
@@ -123,14 +131,15 @@ class GridMotion {
         if (tile.el === document.activeElement) this.reveal(tile, scroller)
       }
     }
-    for (const [id, tile] of this.tiles) if (!next.has(id)) this.remove(grid, id, tile)
+    for (const [id, tile] of this.tiles) if (!next.has(id)) this.remove(grid, id, tile, slipped)
     this.tiles = next
     if (!first && added.length === 1) this.reveal(added[0], scroller)
   }
 
   /** The page has already dropped it. It is put back for as long as it takes to shrink away. */
-  private remove(grid: HTMLElement, id: string, tile: Tile): void {
+  private remove(grid: HTMLElement, id: string, tile: Tile, slipped: number): void {
     const from = this.where(id, tile)
+    from.y += slipped
     if (this.held?.id === id) this.held = null
     const { el } = tile
     if (still()) return
@@ -152,6 +161,7 @@ class GridMotion {
 
 export function useGridMotion(grid: RefObject<HTMLElement>): Pick<GridMotion, 'hold' | 'letGo'> {
   const motion = useMemo(() => new GridMotion(grid), [grid])
+  motion.look()
   useLayoutEffect(() => motion.settle())
   return motion
 }

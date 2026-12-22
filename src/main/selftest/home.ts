@@ -142,26 +142,43 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   await wait(500)
   await js(`document.documentElement.style.setProperty('--slow', '3000ms')`)
   const start = await boxOf(a)
-  const { jump, far } = await js<{ jump: number; far: number }>(`new Promise((done) => {
-    const el = document.querySelector('${tile(a)}'), at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top] }
-    const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
-    let was = at(), jump = 0, far = 0, then = document.timeline.currentTime
-    const began = then, first = was
-    const step = () => {
-      const is = at(), now = document.timeline.currentTime
-      // A late frame covers more ground, so what counts is ground beyond what the slide covers at its
-      // fastest, 2 px a millisecond. Timed by the clock the slide itself runs on.
-      jump = Math.max(jump, apart(is, was) - 2 * (now - then))
-      then = now
-      far = Math.max(far, apart(is, first))
-      was = is
-      now - began < 1500 ? requestAnimationFrame(step) : done({ jump, far })
-    }
-    step()
-    window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 })
-    setTimeout(() => window.pace.undo(), 350)
-  })`)
-  check('a change in the middle of a move does not jump', far > 100 && jump < 15, `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`)
+  /** Follows a tile on screen, frame by frame: how far it got, and the most it moved beyond what its slide covers. */
+  const follow = (change: string) =>
+    js<{ jump: number; far: number }>(`new Promise((done) => {
+      const el = document.querySelector('${tile(a)}'), at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top] }
+      const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+      let was = at(), jump = 0, far = 0, then = document.timeline.currentTime
+      const began = then, first = was
+      const step = () => {
+        const is = at(), now = document.timeline.currentTime
+        // A late frame covers more ground, so what counts is ground beyond what the slide covers at its
+        // fastest, 2 px a millisecond. Timed by the clock the slide itself runs on.
+        jump = Math.max(jump, apart(is, was) - 2 * (now - then))
+        then = now
+        far = Math.max(far, apart(is, first))
+        was = is
+        now - began < 1500 ? requestAnimationFrame(step) : done({ jump, far })
+      }
+      step()
+      ${change}
+    })`)
+  const told = ({ jump, far }: { jump: number; far: number }) => `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`
+  // The page scrolls along with a tile that has focus. That is another motion, so it is kept out of this.
+  await js(`document.activeElement.blur()`)
+  const turned = await follow(`window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 }); setTimeout(() => window.pace.undo(), 350)`)
+  check('a change in the middle of a move does not jump', turned.far > 100 && turned.jump < 15, told(turned))
+  await wait(3000)
+
+  // At the bottom of a page that gets shorter, the browser scrolls back at once.
+  dispatch({ type: 'widget/move', id: a, to: 6 })
+  await wait(3300)
+  const scrolled = () => js<number>(`document.querySelector('.home-scroll').scrollTop`)
+  await js(`document.querySelector('.home-scroll').scrollTo({ top: 99999, behavior: 'instant' })`)
+  await wait(100)
+  const low = await scrolled()
+  const shorter = await follow('window.pace.undo()')
+  check('nor does anything when the page gets shorter', low - (await scrolled()) > 50 && shorter.jump < 15, `${told(shorter)}, scrolled ${low - (await scrolled())} px`)
+  await js(`document.querySelector('.home-scroll').scrollTo({ top: 0, behavior: 'instant' })`)
   await js(`document.documentElement.style.removeProperty('--slow')`)
   await wait(3000)
   check('and ends where it belongs', ids().join() === order && Math.abs((await boxOf(a)).left - start.left) < 1)
