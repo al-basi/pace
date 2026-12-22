@@ -1,31 +1,39 @@
-import { ClassMark } from '../ClassMark'
 import { MapPin } from 'lucide-react'
-import { useMemo } from 'react'
-import { addDays, dayKey, dayStart, diffDays, fmtDayLong, fmtTime } from '../../../core/time'
+import { useMemo, useRef } from 'react'
+import { addDays, dayKey, dayStart, diffDays, fmtDayLong } from '../../../core/time'
 import { setDone, useUi } from '../app-context'
+import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
+import { DueTick, dueWhen, tickDue, useDues, type Due } from './due'
+import { itemKeys } from './item-keys'
+import { whenText } from './lanes'
+import { useSlide } from './use-slide'
 
 const DAYS = 28
 
 export function AgendaView() {
   const { doc, visible, tz, today, subjects, calendars, dispatch } = useStore()
   const ui = useUi()
+  const dues = useDues()
+  const root = useRef<HTMLDivElement>(null)
   const first = doc.ui.date
+  const { hour12, dimPast } = doc.settings
+  useSlide(root, first)
 
   const groups = useMemo(() => {
     const from = dayStart(first, tz)
     const to = dayStart(addDays(first, DAYS), tz)
-    const map = new Map<string, ViewOcc[]>()
+    const map = new Map<string, { dues: Due[]; events: ViewOcc[] }>()
+    const on = (day: string) => map.get(day) ?? map.set(day, { dues: [], events: [] }).get(day)!
+    for (const d of dues) if (d.at >= from && d.at < to) on(d.day).dues.push(d)
     for (const o of visible) {
       if (o.start >= to || (o.end <= from && !(o.start === o.end && o.start >= from))) continue
-      const day = dayKey(Math.max(o.start, from), tz)
-      if (!map.has(day)) map.set(day, [])
-      map.get(day)!.push(o)
+      on(dayKey(Math.max(o.start, from), tz)).events.push(o)
     }
     return [...map.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
-  }, [visible, first, tz])
+  }, [visible, dues, first, tz])
 
   const relative = (day: string) => {
     const d = diffDays(today, day)
@@ -45,42 +53,63 @@ export function AgendaView() {
   }
 
   return (
-    <div className="agenda">
-      {groups.map(([day, list]) => (
-        <section key={day} className={cx('agenda-day', day === today && 'today', day < today && doc.settings.dimPast && 'past')}>
-          <header>
-            <button type="button" onClick={() => ui.goTo(day, 'day')}>
-              <h3>{fmtDayLong(day)}</h3>
-            </button>
-            <span>{relative(day)}</span>
-          </header>
-          <ul>
-            {list.map((o) => {
-              const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
-              return (
-                <li key={o.key} data-key={o.key} className={cx('agenda-row', o.done && 'done', o.ghost && 'ghost')} style={colorVar(o.color)}>
-                  {o.ghost ? <span className="agenda-ghost">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
-                  <button type="button" className="agenda-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-                    <span className="agenda-time">{o.allDay ? t('All day') : `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`}</span>
+    <div className="agenda" ref={root}>
+      <div className="slide">
+        {groups.map(([day, list]) => (
+          <section key={day} className={cx('agenda-day', day === today && 'today', day < today && dimPast && 'past')}>
+            <header>
+              <button type="button" onClick={() => ui.goTo(day, 'day')}>
+                <h3>{fmtDayLong(day)}</h3>
+              </button>
+              <span>{relative(day)}</span>
+            </header>
+            <ul>
+              {list.dues.map((d) => (
+                <li key={d.key} data-key={d.key} className={cx('agenda-row due-row', d.kind, d.done && 'done')} style={colorVar(d.subject.color)}>
+                  <DueTick d={d} />
+                  <button type="button" className="agenda-main" onClick={() => ui.openSubject(d.subject.id)} onKeyDown={itemKeys(() => ui.openSubject(d.subject.id), d.kind === 'handin' ? () => tickDue(dispatch, d) : undefined)}>
+                    <span className="agenda-time">{dueWhen(d, tz, hour12)}</span>
                     <span className="agenda-bar" />
                     <span className="agenda-title">
-                      {subject && <ClassMark s={subject} plain />}
-                      {o.title}
+                      <ClassMark s={d.subject} plain />
+                      {d.title}
                     </span>
-                    {o.location && (
-                      <span className="agenda-loc">
-                        <MapPin size={12} />
-                        {o.location}
-                      </span>
-                    )}
-                    <span className="agenda-cal">{subject?.code ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</span>
+                    <span className="agenda-cal">{d.subject.code}</span>
                   </button>
                 </li>
-              )
-            })}
-          </ul>
-        </section>
-      ))}
+              ))}
+              {list.events.map((o) => {
+                const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
+                return (
+                  <li key={o.key} data-key={o.key} className={cx('agenda-row', o.done && 'done', o.ghost && 'ghost')} style={colorVar(o.color)}>
+                    {o.ghost ? <span className="agenda-ghost">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
+                    <button
+                      type="button"
+                      className="agenda-main"
+                      onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
+                      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
+                    >
+                      <span className="agenda-time">{whenText(o, tz, hour12)}</span>
+                      <span className="agenda-bar" />
+                      <span className="agenda-title">
+                        {subject && <ClassMark s={subject} plain />}
+                        {o.title}
+                      </span>
+                      {o.location && (
+                        <span className="agenda-loc">
+                          <MapPin size={12} />
+                          {o.location}
+                        </span>
+                      )}
+                      <span className="agenda-cal">{subject?.code ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   )
 }

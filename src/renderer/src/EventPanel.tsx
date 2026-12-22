@@ -60,7 +60,7 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
 
   if (!occ) return null
   return (
-    <div ref={ref} className="panel" role="dialog" aria-label={t('Event details')} style={{ ...colorVar(occ.color), left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}>
+    <div ref={ref} className="panel" role="dialog" aria-label={t('Event details')} style={{ ...colorVar(occ.color), left: pos?.left ?? -9999, top: pos?.top ?? 0 }}>
       {occ.ghost ? <GhostBody occ={occ} onClose={onClose} /> : occ.source === 'local' ? <LocalBody occ={occ} onClose={onClose} /> : <FeedBody occ={occ} onClose={onClose} />}
     </div>
   )

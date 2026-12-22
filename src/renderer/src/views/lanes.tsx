@@ -1,0 +1,90 @@
+// Everything that is drawn on whole days: bars across them, exams and hand-ins,
+// and in the month every event. The all-day row and the month use the same pieces.
+
+import { daysOf, fitLanes, isBar, layLanes, type Lane, type Span } from '../../../core/calendar-layout'
+import { diffDays, fmtDayShort, fmtTime } from '../../../core/time'
+import { setDone, useUi } from '../app-context'
+import { t } from '../i18n'
+import { useStore, type ViewOcc } from '../store'
+import { colorVar, cx } from '../ui'
+import type { DayDragger } from './drag'
+import { DueChip, type Due } from './due'
+import { itemKeys } from './item-keys'
+
+export interface DayItem {
+  first: string
+  last: string
+  occ?: ViewOcc
+  due?: Due
+}
+
+/** "All day", "10:15–12:00" or "until Sun 10 Jan". */
+export function whenText(o: ViewOcc, tz: string, hour12: boolean): string {
+  const { first, last } = daysOf(o, tz)
+  const start = fmtTime(o.start, tz, hour12)
+  if (first !== last) return [o.allDay ? '' : start, t('until {day}', { day: fmtDayShort(last) })].filter(Boolean).join(' ')
+  return o.allDay ? t('All day') : `${start}–${fmtTime(o.end, tz, hour12)}`
+}
+
+/** What touches the days from `from` up to `to`, most important first: that is what stays visible when a day is full. */
+export function dayItems(events: ViewOcc[], dues: Due[], drag: DayDragger, { start: from, end: to }: Span, tz: string): DayItem[] {
+  const rank = (i: { occ: ViewOcc; first: string; last: string }) => (i.occ.key === drag.dragging ? 0 : i.first !== i.last ? 1 : i.occ.allDay ? 2 : 3)
+  const items = events.flatMap((occ) => {
+    const { start, end } = drag.now(occ)
+    if (start >= to || (end <= from && !(start === end && start >= from))) return []
+    return [{ occ, start, ...daysOf({ allDay: occ.allDay, start, end }, tz) }]
+  })
+  items.sort((a, b) => rank(a) - rank(b) || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0) || diffDays(b.first, b.last) - diffDays(a.first, a.last) || a.start - b.start)
+  return [...dues.map((due) => ({ first: due.day, last: due.day, due })), ...items]
+}
+
+export function DayLanes({ items, days, rows, drag }: { items: DayItem[]; days: string[]; rows: number; drag: DayDragger }) {
+  const ui = useUi()
+  const { shown, hidden } = fitLanes(layLanes(items, days), days.length, rows)
+  // In the order you read them, so Tab goes day by day.
+  shown.sort((a, b) => a.from - b.from || a.lane - b.lane)
+  return (
+    <>
+      {shown.map((l) => {
+        const place = { gridColumn: `${l.from + 1} / ${l.to + 2}`, gridRow: l.lane + 1 }
+        return l.item.due ? <DueChip key={l.item.due.key} d={l.item.due} place={place} /> : <EventChip key={l.item.occ!.key} occ={l.item.occ!} lane={l} place={place} drag={drag} />
+      })}
+      {hidden.map(
+        (n, i) =>
+          n > 0 && (
+            <button key={days[i]} type="button" className="lane-more" style={{ gridColumn: i + 1, gridRow: rows }} onClick={() => ui.openDay(days[i])}>
+              {t('{n} more', { n })}
+            </button>
+          )
+      )}
+    </>
+  )
+}
+
+function EventChip({ occ: o, lane, place, drag }: { occ: ViewOcc; lane: Lane<DayItem>; place: React.CSSProperties; drag: DayDragger }) {
+  const { doc, tz, affected, dispatch } = useStore()
+  const ui = useUi()
+  const leaving = o.eventId && affected.get(o.eventId)
+  const label = [o.title, whenText(o, tz, doc.settings.hour12), o.done && t('done'), o.ghost && t('proposed')].filter(Boolean).join(', ')
+  const stretch = isBar(o) && o.source === 'local'
+  return (
+    <div
+      data-key={o.key}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      title={label}
+      className={cx('mchip', o.allDay && 'allday', o.done && 'done', o.ghost && 'ghost', o.source === 'feed' && 'readonly', drag.dragging === o.key && 'dragging', lane.before && 'before', lane.after && 'after', leaving && `leaving-${leaving}`)}
+      style={{ ...colorVar(o.color), ...place }}
+      onPointerDown={(e) => drag.start(e, o, 'move')}
+      // Without a pointer: a screen reader or another program that presses the button.
+      onClick={(e) => e.detail === 0 && e.target === e.currentTarget && ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
+      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
+    >
+      {!o.allDay && <span className="mchip-time">{fmtTime(o.start, tz, doc.settings.hour12)}</span>}
+      <span className="mchip-title">{o.title}</span>
+      {stretch && !lane.before && <span className="grip first" onPointerDown={(e) => drag.start(e, o, 'first')} />}
+      {stretch && !lane.after && <span className="grip last" onPointerDown={(e) => drag.start(e, o, 'last')} />}
+    </div>
+  )
+}

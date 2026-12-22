@@ -1,139 +1,114 @@
 // Week and day view: a time grid with drag to create, move and resize.
 
-import { ClassMark } from '../ClassMark'
 import { Check as CheckIcon, MapPin, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MIN, addDays, atTime, dayKey, dayStart, fmtTime, isoWeek, minutesOfDay, parseDayKey, weekdayOf, WEEKDAYS } from '../../../core/time'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { foldColumns, isBar, moveSpan, packColumns, shiftClock, type Folded, type Packed, type Span } from '../../../core/calendar-layout'
+import { MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
 import { clamp } from '../../../core/util'
-import { defaultCalendarId, newEvent, setDone, useUi } from '../app-context'
+import { setDone, useUi } from '../app-context'
+import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
-import { DueChip, useDueByDay } from './due'
+import { panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
+import { useDues } from './due'
+import { itemKeys } from './item-keys'
+import { DayLanes, dayItems } from './lanes'
+import { useSlide } from './use-slide'
 
 const SNAP = 15
 const MIN_HOUR_HEIGHT = 34
+/** The lowest a block is drawn, and the narrowest one that still says something. */
+const MIN_BLOCK = 19
+const MIN_COLUMN = 56
+/** Below this width a block shows its title only. */
+const NARROW = 88
+/** Below this width there is room for when it starts, not for when it ends. */
+const SHORT_TIME = 116
+/** Room for "+4" beside events that are folded away. Matches .ev-more in calendar.css. */
+const STRIP = 30
+const LINE = 17.5
+const ALL_DAY_ROWS = 5
 
+const snap = (minutes: number) => Math.round(minutes / SNAP) * SNAP
+
+/** The part of an event that falls on one day, in minutes from midnight. */
 interface Segment {
   occ: ViewOcc
-  /** Minutes from the top of the day column. */
   top: number
   bottom: number
-  col: number
-  cols: number
   startsHere: boolean
   endsHere: boolean
 }
 
-/** Side-by-side columns for overlapping events, like every calendar does it. */
-function pack(segments: Omit<Segment, 'col' | 'cols'>[]): Segment[] {
-  const sorted = [...segments].sort((a, b) => a.top - b.top || b.bottom - a.bottom)
-  const out: Segment[] = []
-  let cluster: Segment[] = []
-  let clusterEnd = -1
-  const flush = () => {
-    const cols = Math.max(0, ...cluster.map((s) => s.col)) + 1
-    for (const s of cluster) s.cols = cols
-    out.push(...cluster)
-    cluster = []
-  }
-  for (const s of sorted) {
-    if (cluster.length && s.top >= clusterEnd) flush()
-    const taken = new Set(cluster.filter((c) => c.bottom > s.top).map((c) => c.col))
-    let col = 0
-    while (taken.has(col)) col++
-    cluster.push({ ...s, col, cols: 1 })
-    clusterEnd = Math.max(clusterEnd, Math.max(s.bottom, s.top + 20))
-  }
-  if (cluster.length) flush()
-  return out
+function segmentOn(day: string, occ: ViewOcc, { start, end }: Span, tz: string): Segment | null {
+  const d0 = dayStart(day, tz)
+  const d1 = dayStart(addDays(day, 1), tz)
+  if (start >= d1 || (end <= d0 && !(start === end && start >= d0))) return null
+  const startsHere = start >= d0
+  const endsHere = end <= d1
+  const top = startsHere ? minutesOfDay(start, tz) : 0
+  const bottom = endsHere && end !== d1 ? minutesOfDay(end, tz) : 24 * 60
+  return { occ, top, bottom: Math.max(bottom, top), startsHere, endsHere }
 }
 
-interface Drag {
+interface GridDrag extends Press, Span {
   mode: 'move' | 'resize' | 'create'
   occ?: ViewOcc
-  x: number
-  y: number
-  origStart: number
-  origEnd: number
-  start: number
-  end: number
-  moved: boolean
+  /** Where it was grabbed. */
   day: string
+  minute: number
   rect?: DOMRect
-  /** Read-only events can be clicked but never start moving. */
-  locked?: boolean
 }
 
 export function TimeGrid({ days }: { days: string[] }) {
-  const { doc, visible, affected, now, tz, today, dispatch, toast } = useStore()
+  const { doc, visible, affected, now, tz, today } = useStore()
   const ui = useUi()
-  const due = useDueByDay()
+  const dues = useDues()
+  const create = useCreate()
+  const dayDrag = useDayDrag()
   const { settings } = doc
+  const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const dragRef = useRef<Drag | null>(null)
-  dragRef.current = drag
+  useSlide(rootRef, days[0])
 
   const from = dayStart(days[0], tz)
   const to = dayStart(addDays(days[days.length - 1], 1), tz)
 
-  const { allDay, timed, firstHour, lastHour } = useMemo(() => {
-    const inView = visible.filter((o) => o.end > from && o.start < to || (o.start === o.end && o.start >= from && o.start < to))
-    const allDay = inView.filter((o) => o.allDay)
-    const timed = inView.filter((o) => !o.allDay)
+  const { bars, timed, firstHour, lastHour } = useMemo(() => {
+    const inView = visible.filter((o) => (o.end > from && o.start < to) || (o.start === o.end && o.start >= from && o.start < to))
+    const timed = inView.filter((o) => !isBar(o))
     // Show the configured hours, stretched to include anything that falls outside them.
     let first = settings.dayStartHour
     let last = settings.dayEndHour
     for (const o of timed) {
-      const sameDay = dayKey(o.start, tz) === dayKey(o.end - 1, tz)
+      const sameDay = dayKey(o.start, tz) === dayKey(Math.max(o.start, o.end - 1), tz)
       if (!sameDay) {
         first = 0
         last = 24
         break
       }
       first = Math.min(first, Math.floor(minutesOfDay(o.start, tz) / 60))
-      last = Math.max(last, Math.ceil((minutesOfDay(o.end - 1, tz) + 1) / 60))
+      last = Math.max(last, Math.ceil((minutesOfDay(Math.max(o.start, o.end - 1), tz) + 1) / 60))
     }
-    return { allDay, timed, firstHour: clamp(first, 0, 23), lastHour: clamp(last, first + 1, 24) }
+    return { bars: inView.filter(isBar), timed, firstHour: clamp(first, 0, 23), lastHour: clamp(last, first + 1, 24) }
   }, [visible, from, to, tz, settings.dayStartHour, settings.dayEndHour])
 
   // The whole day fits the window; below a readable height it scrolls instead.
-  const [room, setRoom] = useState(0)
+  const [room, setRoom] = useState({ height: 0, column: 0 })
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const measure = () => setRoom(el.clientHeight)
+    const measure = () => setRoom({ height: el.clientHeight, column: bodyRef.current?.querySelector('.tg-col')?.clientWidth ?? 0 })
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
-  const hourH = Math.max(MIN_HOUR_HEIGHT, (room - 1) / (lastHour - firstHour))
+  }, [days.length])
+  const hourH = Math.max(MIN_HOUR_HEIGHT, (room.height - 1) / (lastHour - firstHour))
   const px = hourH / 60
   const offset = firstHour * 60
-
-  const preview = (o: ViewOcc): { start: number; end: number } => (drag && drag.occ?.key === o.key && drag.moved ? { start: drag.start, end: drag.end } : o)
-
-  const columns = useMemo(() => {
-    return days.map((day) => {
-      const d0 = dayStart(day, tz)
-      const d1 = dayStart(addDays(day, 1), tz)
-      const segs = timed
-        .map((occ) => ({ occ, ...preview(occ) }))
-        .filter((x) => (x.end > d0 && x.start < d1) || (x.start === x.end && x.start >= d0 && x.start < d1))
-        .map(({ occ, start, end }) => {
-          const startsHere = start >= d0
-          const endsHere = end <= d1
-          const top = startsHere ? minutesOfDay(start, tz) : 0
-          const bottom = endsHere ? (end === d1 ? 24 * 60 : minutesOfDay(end, tz)) : 24 * 60
-          return { occ, top, bottom: Math.max(bottom, top), startsHere, endsHere }
-        })
-      return pack(segs)
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days.join(), timed, tz, drag?.start, drag?.end, drag?.moved])
 
   // Start the day around now (or the first event) rather than at the top.
   useLayoutEffect(() => {
@@ -142,142 +117,109 @@ export function TimeGrid({ days }: { days: string[] }) {
     const target = days.includes(today) ? minutesOfDay(now, tz) - 120 : 8 * 60 - 30
     el.scrollTop = Math.max(0, (target - offset) * px)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days[0], days.length, room > 0])
+  }, [days[0], days.length, room.height > 0])
 
   // ---- Dragging -------------------------------------------------------------
 
-  const colWidth = () => bodyRef.current?.querySelector('.tg-col')?.getBoundingClientRect().width ?? 120
+  /** The day and time under the pointer. Read from the page, so scrolling during a drag is counted too. */
+  const under = (e: { clientX: number; clientY: number }): { day: string; minute: number } => {
+    const cols = [...bodyRef.current!.querySelectorAll<HTMLElement>('.tg-col')]
+    const { top } = cols[0].getBoundingClientRect()
+    const i = cols.findIndex((c) => e.clientX < c.getBoundingClientRect().right)
+    return { day: days[i < 0 ? days.length - 1 : i], minute: (e.clientY - top) / px + offset }
+  }
 
-  useEffect(() => {
-    if (!drag) return
-    // Where the drag stands for a pointer position. Used on every move and once
-    // more on release, so a fast flick is not cut short by a pending render.
-    const at = (d: Drag, e: PointerEvent): Drag => {
-      if (d.locked) return d
-      const dy = e.clientY - d.y
-      const dx = e.clientX - d.x
-      if (!d.moved && Math.abs(dy) < 4 && Math.abs(dx) < 4) return d
-      const dMin = Math.round(dy / px / SNAP) * SNAP
-      let start = d.origStart
-      let end = d.origEnd
-      if (d.mode === 'move') {
-        const dDays = Math.round(dx / colWidth())
-        const baseDay = dayKey(d.origStart, tz)
-        const idx = days.indexOf(baseDay)
-        // Step through the visible columns, so hidden weekends are skipped.
-        const day = idx < 0 ? addDays(baseDay, dDays) : days[clamp(idx + dDays, 0, days.length - 1)]
-        const duration = d.origEnd - d.origStart
-        const minutes = clamp(minutesOfDay(d.origStart, tz) + dMin, 0, 24 * 60 - SNAP)
-        start = atTime(day, minutes, tz)
-        end = start + duration
-      } else if (d.mode === 'resize') {
-        end = Math.max(d.origStart + SNAP * MIN, d.origEnd + dMin * MIN)
-      } else {
-        const anchor = d.origStart
-        const other = anchor + dMin * MIN
-        start = Math.min(anchor, other)
-        end = Math.max(anchor, other)
-        if (end - start < SNAP * MIN) end = start + SNAP * MIN
-      }
-      return { ...d, start, end, moved: true }
-    }
-    const move = (e: PointerEvent) => {
-      const d = dragRef.current
-      if (!d) return
-      const next = at(d, e)
-      if (next !== d) {
-        dragRef.current = next
-        setDrag(next)
-      }
-    }
-    const up = (e: PointerEvent) => {
-      const d = dragRef.current && at(dragRef.current, e)
-      setDrag(null)
-      if (!d) return
+  const [dropped, save] = useDropped()
+  const [drag, begin] = useDrag<GridDrag>(
+    (d, e) => {
+      if (d.occ && d.occ.source !== 'local') return d
+      const scroller = scrollRef.current!
+      const edge = scroller.getBoundingClientRect()
+      if (e.clientY > edge.bottom - 20) scroller.scrollTop += 12
+      else if (e.clientY < edge.top + 20) scroller.scrollTop -= 12
+      const at = under(e)
+      const by = snap(at.minute - d.minute)
+      let next: Span
       if (d.mode === 'create') {
-        const calendarId = defaultCalendarId(doc)
-        if (!calendarId) return toast('Add a calendar of your own first. Subscribed calendars are read-only.', { error: true })
-        const start = d.moved ? d.start : d.origStart
-        const end = d.moved ? d.end : d.origStart + settings.defaultEventMinutes * MIN
-        const ev = newEvent(calendarId, { start, end })
-        dispatch({ type: 'event/add', event: ev })
-        ui.openEvent(`l:${ev.id}`)
-        return
-      }
-      if (!d.occ) return
-      if (!d.moved) return ui.openEvent(d.occ.key, d.rect)
-      if (d.start === d.occ.start && d.end === d.occ.end) return
-      if (d.occ.ghost) dispatch({ type: 'proposal/editChange', proposalId: d.occ.ghost.proposalId, changeId: d.occ.ghost.changeId, start: d.start, end: d.end })
-      else if (d.occ.eventId) dispatch({ type: 'event/update', id: d.occ.eventId, patch: { start: d.start, end: d.end } })
+        const anchor = Math.floor(d.minute / SNAP) * SNAP
+        const other = clamp(anchor + by, 0, 24 * 60)
+        const first = Math.min(anchor, other)
+        next = { start: atTime(d.day, first, tz), end: atTime(d.day, Math.max(anchor, other, first + SNAP), tz) }
+      } else if (d.mode === 'resize') {
+        next = { start: d.occ!.start, end: Math.max(shiftClock(d.occ!.end, 0, by, tz), d.occ!.start + SNAP * MIN) }
+      } else next = moveSpan(d.occ!, diffDays(d.day, at.day), by, tz)
+      return next.start === d.start && next.end === d.end ? d : { ...d, ...next }
+    },
+    (d) => {
+      if (d.mode === 'create') return create({ start: d.start, end: d.moved ? d.end : d.start + settings.defaultEventMinutes * MIN })
+      if (!d.moved || d.occ!.source !== 'local') return ui.openEvent(d.occ!.key, d.rect)
+      save(d.occ!, d)
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setDrag(null)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('keydown', esc)
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('keydown', esc)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!drag])
+  )
 
   const startBlockDrag = (e: React.PointerEvent, occ: ViewOcc, mode: 'move' | 'resize') => {
     if (e.button !== 0) return
     e.stopPropagation()
     const rect = (e.currentTarget.closest('.ev') as HTMLElement).getBoundingClientRect()
-    setDrag({ mode, occ, x: e.clientX, y: e.clientY, origStart: occ.start, origEnd: occ.end, start: occ.start, end: occ.end, moved: false, day: dayKey(occ.start, tz), rect, locked: occ.source !== 'local' })
+    begin({ mode, occ, x: e.clientX, y: e.clientY, ...under(e), start: occ.start, end: occ.end, moved: false, rect })
   }
 
-  const startCreate = (e: React.PointerEvent, day: string) => {
-    if (e.button !== 0 || e.target !== e.currentTarget) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const minutes = clamp(Math.floor((e.clientY - rect.top) / px / SNAP) * SNAP + offset, 0, 24 * 60 - SNAP)
-    const start = atTime(day, minutes, tz)
-    setDrag({ mode: 'create', x: e.clientX, y: e.clientY, origStart: start, origEnd: start, start, end: start + settings.defaultEventMinutes * MIN, moved: false, day })
+  const startCreate = (e: React.PointerEvent) => {
+    // With the panel open this press closes it, and that is all it should do.
+    if (e.button !== 0 || e.target !== e.currentTarget || panelIsOpen()) return
+    const at = under(e)
+    const minute = clamp(at.minute, offset, 24 * 60 - 1)
+    const start = atTime(at.day, Math.floor(minute / SNAP) * SNAP, tz)
+    begin({ mode: 'create', x: e.clientX, y: e.clientY, day: at.day, minute, start, end: start, moved: false })
   }
+
+  const moving = drag?.moved && drag.occ?.source === 'local' ? drag : null
+
+  const columns = useMemo(() => {
+    const least = MIN_BLOCK / px
+    const fit = Math.max(2, Math.floor(room.column / MIN_COLUMN))
+    const keep = Math.max(1, Math.floor((room.column - STRIP) / MIN_COLUMN))
+    return days.map((day) => {
+      // What is being dragged floats above the rest, which stays put until it is dropped.
+      const blocks = timed.flatMap((occ) => (occ.key === moving?.occ?.key ? [] : segmentOn(day, occ, dropped(occ), tz) ?? []))
+      return foldColumns(packColumns(blocks, least), fit, keep, least)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days.join(), timed, tz, px, room.column, moving?.occ?.key, dropped])
 
   const hours: number[] = []
   for (let h = firstHour; h < lastHour; h++) hours.push(h)
   const nowMin = minutesOfDay(now, tz)
-  const week = isoWeek(days[0])
+  const week = weekNumber(days[0], settings.weekStart)
+  const items = dayItems(bars, dues.filter((d) => days.includes(d.day)), dayDrag, { start: from, end: to }, tz)
+  const closesPanel = useRef(false)
+
+  const block = (s: Segment & Omit<Packed<Segment>, keyof Segment> & { folded: boolean }, dragging: boolean) => (
+    <EventBlock key={s.occ.key + (s.startsHere ? '' : ':cont')} seg={s} offset={offset} px={px} column={room.column} bodyHeight={(lastHour - firstHour) * hourH} dragging={dragging} leaving={s.occ.eventId ? affected.get(s.occ.eventId) : undefined} onDrag={startBlockDrag} />
+  )
 
   return (
-    <div className={cx('tg', days.length === 1 && 'single')} style={{ '--days': days.length, '--hour-h': `${hourH}px` } as React.CSSProperties}>
+    <div className={cx('tg', days.length === 1 && 'single')} ref={rootRef} style={{ '--days': days.length, '--hour-h': `${hourH}px` } as React.CSSProperties}>
       <div className="tg-head">
         <div className="tg-gutter">{settings.showWeekNumbers && <span title={t('Week {n}', { n: week })}>{t('wk {n}', { n: week })}</span>}</div>
-        {days.map((day) => {
-          const { d } = parseDayKey(day)
-          return (
-            <div key={day} className={cx('tg-dayhead', day === today && 'today', day < today && settings.dimPast && 'past')}>
-              <span className="dow">{t(WEEKDAYS[weekdayOf(day)]).slice(0, 3)}</span>
-              <button type="button" className="daynum" onClick={() => ui.goTo(day, 'day')} title={t('Open this day')}>
-                {d}
-              </button>
-            </div>
-          )
-        })}
+        {days.map((day) => (
+          <div key={day} data-day={day} className={cx('tg-dayhead', day === today && 'today')}>
+            <span className="dow">{t(WEEKDAYS[weekdayOf(day)]).slice(0, 3)}</span>
+            <button type="button" className="daynum" onClick={() => ui.goTo(day, 'day')} title={t('Open this day')}>
+              {parseDayKey(day).d}
+            </button>
+          </div>
+        ))}
       </div>
 
-      {(allDay.length > 0 || days.some((d) => due.has(d))) && (
-        <div className="tg-allday">
-          <div className="tg-gutter" />
-          {days.map((day) => {
-            const d0 = dayStart(day, tz)
-            const d1 = dayStart(addDays(day, 1), tz)
-            return (
-              <div key={day} className="tg-allday-cell">
-                {due.get(day)?.map((d) => <DueChip key={d.id} d={d} />)}
-                {allDay
-                  .filter((o) => o.end > d0 && o.start < d1)
-                  .map((o) => (
-                    <button key={o.key} type="button" data-key={o.key} className={cx('chip', o.done && 'done')} style={colorVar(o.color)} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-                      {o.title}
-                    </button>
-                  ))}
-              </div>
-            )
-          })}
+      {items.length > 0 && (
+        <div className="tg-allday" onPointerDownCapture={() => (closesPanel.current = panelIsOpen())}>
+          {days.map((day, i) => (
+            <div key={day} data-day={day} className="tg-allday-cell" style={{ gridColumn: i + 2 }} onClick={() => !closesPanel.current && create({ start: 0, end: 0, allDay: true, date: day, endDate: addDays(day, 1) })} />
+          ))}
+          <div className="tg-lanes slide">
+            <DayLanes items={items} days={days} rows={ALL_DAY_ROWS} drag={dayDrag} />
+          </div>
         </div>
       )}
 
@@ -290,40 +232,79 @@ export function TimeGrid({ days }: { days: string[] }) {
               </div>
             ))}
           </div>
-          {days.map((day, i) => (
-            <div key={day} className={cx('tg-col', day === today && 'today', day < today && settings.dimPast && 'past')} onPointerDown={(e) => startCreate(e, day)}>
-              {columns[i].map((s) => (
-                <EventBlock key={s.occ.key + (s.startsHere ? '' : ':cont')} seg={s} offset={offset} px={px} dragging={!!drag?.moved && drag.occ?.key === s.occ.key} leaving={s.occ.eventId ? affected.get(s.occ.eventId) : undefined} onDrag={startBlockDrag} />
-              ))}
-              {drag?.mode === 'create' && drag.moved && drag.day === day && (
-                <div className="tg-draft" style={{ top: (minutesOfDay(drag.start, tz) - offset) * px, height: ((drag.end - drag.start) / MIN) * px }}>
-                  {fmtTime(drag.start, tz, settings.hour12)} to {fmtTime(drag.end, tz, settings.hour12)}
+          {days.map((day, i) => {
+            const floating = moving && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
+            const draft = drag?.mode === 'create' && drag.moved && drag.day === day ? drag : null
+            return (
+              <div key={day} data-day={day} className={cx('tg-col', day === today && 'today')} onPointerDown={startCreate}>
+                <div className="tg-events slide">
+                  {columns[i].shown.map((s) => block(s, false))}
+                  {columns[i].strips.map((s) => (
+                    <MoreStrip key={s.top} strip={s} offset={offset} px={px} onOpen={() => ui.openDay(day)} />
+                  ))}
+                  {floating && block({ ...floating, col: 0, cols: 1, span: 1, folded: false }, true)}
                 </div>
-              )}
-              {day === today && nowMin >= offset && nowMin <= lastHour * 60 && <div className="tg-now" style={{ top: (nowMin - offset) * px }} />}
-            </div>
-          ))}
+                {draft && (
+                  <div className="tg-draft" style={{ top: (minutesOfDay(draft.start, tz) - offset) * px, height: ((minutesOfDay(draft.end, tz) || 24 * 60) - minutesOfDay(draft.start, tz)) * px }}>
+                    {fmtTime(draft.start, tz, settings.hour12)}–{fmtTime(draft.end, tz, settings.hour12)}
+                  </div>
+                )}
+                {day === today && nowMin >= offset && nowMin <= lastHour * 60 && <div className="tg-now" style={{ top: (nowMin - offset) * px }} />}
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>
   )
 }
 
-function EventBlock({ seg, offset, px, dragging, leaving, onDrag }: { seg: Segment; offset: number; px: number; dragging: boolean; leaving?: 'move' | 'delete'; onDrag(e: React.PointerEvent, occ: ViewOcc, mode: 'move' | 'resize'): void }) {
+/** Stands for events that would be too narrow to read, and opens the day. */
+function MoreStrip({ strip, offset, px, onOpen }: { strip: Folded; offset: number; px: number; onOpen(): void }) {
+  const label = t('{n} more', { n: strip.count })
+  return (
+    <button type="button" className="ev-more" aria-label={label} title={label} style={{ top: (strip.top - offset) * px, height: (strip.bottom - strip.top) * px - 2 }} onClick={onOpen}>
+      +{strip.count}
+    </button>
+  )
+}
+
+interface BlockProps {
+  seg: Packed<Segment> & { folded: boolean }
+  offset: number
+  px: number
+  /** Width of the day, and height of all its hours. */
+  column: number
+  bodyHeight: number
+  dragging: boolean
+  leaving?: 'move' | 'delete'
+  onDrag(e: React.PointerEvent, occ: ViewOcc, mode: 'move' | 'resize'): void
+}
+
+function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, onDrag }: BlockProps) {
   const { doc, now, tz, subjects, dispatch } = useStore()
   const ui = useUi()
   const o = seg.occ
-  const height = Math.max((seg.bottom - seg.top) * px - 2, 19)
+  const height = Math.max((seg.bottom - seg.top) * px - 2, MIN_BLOCK)
+  const room = seg.folded ? column - STRIP : column
+  const width = (room * seg.span) / seg.cols
+  const narrow = width < NARROW
+  const lines = Math.max(1, Math.floor((height - 8) / LINE))
+  const compact = lines === 1
+  const showTime = !compact && !narrow
+  const showPlace = showTime && lines > 3 && !!o.location
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
   const past = o.end < now && doc.settings.dimPast && !o.ghost
-  const compact = height < 38
+  const share = (part: number) => `calc((100% - ${seg.folded ? STRIP : 0}px) * ${part / seg.cols}`
   const style = {
     ...colorVar(o.color),
-    top: (seg.top - offset) * px,
+    // A short event at the end of the day still has to be seen.
+    top: Math.min((seg.top - offset) * px, bodyHeight - height),
     height,
-    left: `calc(${(seg.col / seg.cols) * 100}% + 1px)`,
-    width: `calc(${100 / seg.cols}% - 3px)`
-  }
+    left: `${share(seg.col)} + 1px)`,
+    width: `${share(seg.span)} - 3px)`,
+    '--lines': narrow ? Math.max(1, Math.floor((height - 6) / 14)) : clamp(lines - Number(showTime) - Number(showPlace), 1, 3)
+  } as React.CSSProperties
   const time = `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`
   const resolve = (accept: boolean) => o.ghost && dispatch({ type: 'proposal/resolve', proposalId: o.ghost.proposalId, accept: accept ? [o.ghost.changeId] : [], reject: accept ? [] : [o.ghost.changeId], at: Date.now() })
   return (
@@ -332,24 +313,21 @@ function EventBlock({ seg, offset, px, dragging, leaving, onDrag }: { seg: Segme
       role="button"
       tabIndex={0}
       aria-label={`${o.title}, ${time}${o.done ? ', ' + t('done') : ''}${o.ghost ? ', ' + t('proposed') : ''}`}
-      className={cx('ev', o.done && 'done', past && 'past', compact && 'compact', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
+      title={compact || width < SHORT_TIME ? `${o.title}, ${time}` : undefined}
+      className={cx('ev', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
       style={style}
       onPointerDown={(e) => onDrag(e, o, 'move')}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())
-        if (e.key === ' ' && !o.ghost) {
-          e.preventDefault()
-          setDone(dispatch, o, !o.done)
-        }
-      }}
+      // Without a pointer: a screen reader or another program that presses the button.
+      onClick={(e) => e.detail === 0 && e.target === e.currentTarget && ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
+      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
     >
       <div className="ev-main">
         <span className="ev-title">
           {subject && <ClassMark s={subject} plain />}
           {o.title}
         </span>
-        {!compact && <span className="ev-time">{time}</span>}
-        {height > 82 && o.location && (
+        {showTime && <span className="ev-time">{width < SHORT_TIME ? fmtTime(o.start, tz, doc.settings.hour12) : time}</span>}
+        {showPlace && (
           <span className="ev-loc">
             <MapPin size={11} />
             {o.location}
@@ -366,7 +344,7 @@ function EventBlock({ seg, offset, px, dragging, leaving, onDrag }: { seg: Segme
           </button>
         </div>
       ) : (
-        <Check small checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
+        !narrow && <Check small checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
       )}
       {o.source === 'local' && seg.endsHere && <div className="ev-resize" onPointerDown={(e) => onDrag(e, o, 'resize')} />}
     </div>

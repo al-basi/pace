@@ -12,6 +12,10 @@ export async function calendar({ dispatch, getDoc, getFeeds, win, wait, js, drag
   const monday = addDays(startOfWeek(dayKey(now, tz), 1), 7)
   const sunday = addDays(monday, 6)
   dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: monday, dockOpen: false, sidebarOpen: false, viewId: null } })
+  // Fields save when they are left, and a page in a hidden window is not told that they were.
+  const devtools = win.webContents.debugger
+  devtools.attach()
+  await devtools.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   await wait(800)
 
   // Geometry of the time grid, read from the page.
@@ -23,9 +27,11 @@ export async function calendar({ dispatch, getDoc, getFeeds, win, wait, js, drag
   // 1. Drag on empty space creates an event.
   const x = sunCol.left + sunCol.width / 2
   await drag(x, yOf(sunCol.top, 10 * 60) + 2, x, yOf(sunCol.top, 11 * 60 + 30) + 2)
+  check('the details panel opens for the new event', await js<boolean>(`!!document.querySelector('.panel input.panel-title')`))
+  for (const ch of 'Selftest walk') win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+  await key('Enter')
   let created = getDoc().events[getDoc().events.length - 1]
   check('drag on empty space creates an event', getDoc().events.length === before + 1 && created.start === atTime(sunday, 600, tz) && created.end === atTime(sunday, 690, tz), `${new Date(created.start).toISOString()} to ${new Date(created.end).toISOString()}`)
-  check('the details panel opens for the new event', await js<boolean>(`!!document.querySelector('.panel input.panel-title')`))
   await key('Escape')
 
   // 2. Drag the block one hour later and one day earlier.
@@ -105,4 +111,5 @@ export async function calendar({ dispatch, getDoc, getFeeds, win, wait, js, drag
   const lunch = getDoc().events.find((e) => e.title === 'Selftest lunch')
   const tomorrow = addDays(dayKey(Date.now(), tz), 1)
   check('quick add understands plain text', !!lunch && lunch.start === atTime(tomorrow, 720, tz) && lunch.end === atTime(tomorrow, 780, tz))
+  devtools.detach()
 }

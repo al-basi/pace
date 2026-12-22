@@ -57,7 +57,7 @@ const SHORTCUTS: [string, string][] = [
 
 export function App() {
   const store = useStore()
-  const { doc, dispatch, tz, today, info, toast, pending, compare } = store
+  const { doc, dispatch, tz, today, info, toast, pending, compare, dropNewEvent } = store
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [panel, setPanel] = useState<{ key: string; anchor?: DOMRect } | null>(null)
   const [draft, setDraft] = useState<ChatDraft | null>(null)
@@ -114,6 +114,8 @@ export function App() {
     [dispatch]
   )
   const closePanel = useCallback(() => setPanel(null), [])
+  // A new event that nothing was written in goes away with its panel.
+  useEffect(() => dropNewEvent(panel?.key), [panel, dropNewEvent])
 
   // ---- One-time wiring ----
   useEffect(() => {

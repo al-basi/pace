@@ -46,25 +46,6 @@
   }
 
 }
-@container day (max-width: 92px) {
-  .ev {
-    padding: 4px 3px 2px 6px;
-  }
-
-  .ev > .check,
-  .ev-emoji,
-  .ev-time,
-  .ev-loc {
-    display: none;
-  }
-
-  .ev-title {
-    font-size: 11px;
-    letter-spacing: -0.02em;
-    -webkit-line-clamp: 3;
-  }
-
-}
 @media (max-width: 1180px) {
   .screen-calendar {
     position: relative;

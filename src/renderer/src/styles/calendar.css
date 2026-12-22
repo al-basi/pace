@@ -69,21 +69,38 @@
 }
 
 .tg-allday {
-  padding-bottom: 8px;
   flex: none;
 }
 
 .tg-allday-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 0 3px;
-  min-width: 0;
+  grid-row: 1;
+  cursor: cell;
 }
 
-.chip,
+/* Whole days: one row per lane, so a bar keeps its height over all of its days. */
+.tg-lanes,
+.month-items {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-auto-rows: 19px;
+  gap: 3px 0;
+  pointer-events: none;
+}
+
+.tg-lanes {
+  grid-area: 1 / 2 / 2 / -1;
+  padding-bottom: 8px;
+}
+
+.tg-lanes > *,
+.month-items > * {
+  pointer-events: auto;
+}
+
 .due,
 .mchip {
+  position: relative;
+  margin: 0 4px;
   font-size: var(--text-xs);
   line-height: 19px;
   padding: 0 7px;
@@ -94,23 +111,101 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  flex: none;
-  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
 }
 
+/* An outline and a circle: something to hand in. Filled and outlined: an exam. */
 .due {
-  background: none;
+  container: due / inline-size;
   color: var(--ink);
+  padding-left: 4px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 78%, var(--ink));
 }
 
-.due:hover {
+.due.handin {
+  background: none;
+}
+
+.due.exam {
+  padding-left: 7px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, var(--ink));
+}
+
+.due.handin:hover {
   background: var(--sunken);
 }
 
-.chip.done {
-  opacity: 0.6;
+.due > .check {
+  position: relative;
+  width: 13px;
+  height: 13px;
+}
+
+/* A bigger target than it looks. */
+.due > .check::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.due-exam-icon {
+  flex: none;
+  width: 22px;
+}
+
+.due > .due-exam-icon {
+  width: 14px;
+}
+
+.due-title,
+.mchip-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* What it is and whose it is stay longest when it gets tight. */
+@container due (max-width: 176px) {
+  .due > .due-exam-icon {
+    display: none;
+  }
+}
+
+@container due (max-width: 145px) {
+  .due-time {
+    display: none;
+  }
+}
+
+@container due (max-width: 115px) {
+  .due .class-mark {
+    display: none;
+  }
+}
+
+@container due (max-width: 90px) {
+  .due-code {
+    display: none;
+  }
+}
+
+.due.done {
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.due.done .due-title,
+.due-row.done .peek-title {
   text-decoration: line-through;
+  font-weight: 450;
+}
+
+.due-row.exam .agenda-title,
+.due-row.exam .peek-title {
+  font-weight: 700;
 }
 
 .tg-scroll {
@@ -138,7 +233,6 @@
 }
 
 .tg-col {
-  container: day / inline-size;
   position: relative;
   min-width: 0;
   border-left: 1px solid var(--line);
@@ -150,6 +244,16 @@
 
 .tg-col.today {
   background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.tg-events {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tg-events > * {
+  pointer-events: auto;
 }
 
 .tg-now {
@@ -210,10 +314,15 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, var(--ink));
 }
 
-.ev.dragging {
+.ev.dragging,
+.mchip.dragging {
   z-index: 6;
   box-shadow: 0 10px 28px rgb(0 0 0 / 35%);
   cursor: grabbing;
+}
+
+.ev.dragging {
+  opacity: 0.92;
   transition: none;
 }
 
@@ -228,7 +337,7 @@
   font-weight: 600;
   overflow: hidden;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: var(--lines);
   -webkit-box-orient: vertical;
 }
 
@@ -242,6 +351,42 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: var(--text-xs);
+}
+
+/* A few narrow blocks side by side: the title gets all the room there is. */
+.ev.narrow {
+  padding: 4px 3px 2px 6px;
+}
+
+.ev.narrow .ev-title {
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.ev.narrow.compact {
+  padding-top: 2px;
+}
+
+.ev-more {
+  position: absolute;
+  right: 2px;
+  width: 26px;
+  padding-top: 5px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.ev-more:hover {
+  background: var(--line-strong);
 }
 
 .ev-time,
@@ -417,6 +562,7 @@
 }
 
 .month-row {
+  grid-template-rows: minmax(0, 1fr);
   border-top: 1px solid var(--line);
   min-height: 0;
 }
@@ -434,13 +580,10 @@ button.month-wk:hover {
 }
 
 .month-cell {
+  grid-row: 1;
   border-left: 1px solid var(--line);
   padding: 7px 6px 3px;
   min-width: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   cursor: pointer;
 }
 
@@ -455,10 +598,6 @@ button.month-wk:hover {
 
 .month-cell.today {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
-
-.month-cell.drop {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .month-cell-head {
@@ -494,25 +633,51 @@ button.month-wk:hover {
   background: var(--sunken);
 }
 
-.mchip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
+.month-items {
+  grid-area: 1 / 2 / 2 / -1;
+  padding-top: 31px;
+  overflow: hidden;
+}
+
+/* A bar that goes on past the edge runs into it. */
+.mchip.before {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.mchip.after {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.mchip .grip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.mchip .grip.last {
+  inset: 0 0 0 auto;
+}
+
+.mchip .grip::after {
+  content: '';
+  position: absolute;
+  inset: 5px 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+}
+
+.mchip:hover .grip::after {
+  opacity: 0.6;
 }
 
 .mchip:hover {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 60%, var(--ink));
-}
-
-.mchip .check {
-  display: none;
-}
-
-.mchip-title {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .mchip.done {
@@ -524,15 +689,18 @@ button.month-wk:hover {
   font-weight: 450;
 }
 
-.month-more {
+.lane-more {
   font-size: var(--text-xs);
+  line-height: 19px;
   color: var(--muted);
+  margin: 0 4px;
   padding: 0 7px;
   text-align: left;
-  flex: none;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.month-more:hover {
+.lane-more:hover {
   color: var(--ink);
 }
 
@@ -606,7 +774,7 @@ button.month-wk:hover {
 }
 
 .agenda-time {
-  width: 96px;
+  width: 108px;
   flex: none;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
