@@ -10,7 +10,7 @@ import { t } from './i18n'
 import { QuickPreview, useQuickAdd } from './QuickAdd'
 import { useStore } from './store'
 import { Check, IconButton, colorVar, cx, useEscape } from './ui'
-import { DueTick, dueWhen, tickDue, useDues } from './views/due'
+import { DueTick, dueClass, dueColor, dueWhen, openDue, tickDue, useDues } from './views/due'
 import { itemKeys } from './views/item-keys'
 import { whenText } from './views/lanes'
 
@@ -24,7 +24,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
   const list = visible.filter((o) => (o.end > d0 && o.start < d1) || (o.start === o.end && o.start >= d0 && o.start < d1))
   const dues = useDues().filter((d) => d.day === day)
   // An exam is not something to tick off.
-  const tickable = [...dues.filter((d) => d.kind === 'handin'), ...list]
+  const tickable = [...dues.filter((d) => d.kind !== 'exam'), ...list]
   const done = tickable.filter((o) => o.done).length
   const delta = diffDays(today, day)
   const relative = delta === 0 ? t('Today') : delta === 1 ? t('Tomorrow') : delta === -1 ? t('Yesterday') : delta > 0 ? t('in {n} days', { n: delta }) : t('{n} days ago', { n: -delta })
@@ -58,16 +58,16 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
         </header>
         <ul className="peek-list">
           {dues.map((d) => (
-            <li key={d.key} data-key={d.key} className={cx('peek-row due-row', d.kind, d.done && 'done')} style={colorVar(d.subject.color)}>
+            <li key={d.key} data-key={d.key} className={cx('peek-row due-row', dueClass(d))} style={dueColor(d)}>
               <DueTick d={d} />
-              <button type="button" onClick={() => ui.openSubject(d.subject.id)} onKeyDown={itemKeys(() => ui.openSubject(d.subject.id), d.kind === 'handin' ? () => tickDue(dispatch, d) : undefined)}>
+              <button type="button" onClick={() => openDue(ui, d)} onKeyDown={itemKeys(() => openDue(ui, d), d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
                 <span className="peek-title">
-                  <ClassMark s={d.subject} plain />
+                  {d.subject && <ClassMark s={d.subject} plain />}
                   {d.title}
                 </span>
                 <span className="peek-meta">
                   {dueWhen(d, tz, doc.settings.hour12)}
-                  <em>{d.kind === 'exam' ? d.subject.name : d.subject.code}</em>
+                  {d.subject && <em>{d.kind === 'exam' ? d.subject.name : d.subject.code}</em>}
                 </span>
               </button>
             </li>

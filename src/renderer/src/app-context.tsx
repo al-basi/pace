@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react'
 import type { Action } from '../../core/reducer'
 import { addDays, addMonths } from '../../core/time'
+import { STUDY_PLAN } from '../../core/proposals'
 import type { Doc, LocalEvent, Occurrence, ViewKind } from '../../core/types'
 import { newId } from '../../core/util'
 
@@ -43,11 +44,11 @@ export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key'
 
 const LAST_CALENDAR = 'pace.lastCalendar'
 
-/** Where new events go: the calendar used last, else the first local one. */
+/** Where new events go: the calendar used last, else the first of the user's own that is not for study sessions. */
 export function defaultCalendarId(doc: Doc): string | null {
   const local = doc.calendars.filter((c) => c.kind === 'local')
   const last = localStorage.getItem(LAST_CALENDAR)
-  return (local.find((c) => c.id === last) ?? local.find((c) => c.visible) ?? local[0])?.id ?? null
+  return (local.find((c) => c.id === last) ?? local.find((c) => c.visible && c.name !== STUDY_PLAN) ?? local.find((c) => c.visible) ?? local[0])?.id ?? null
 }
 
 export function rememberCalendar(id: string): void {

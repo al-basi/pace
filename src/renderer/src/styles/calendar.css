@@ -117,7 +117,7 @@
   cursor: pointer;
 }
 
-/* An outline and a circle: something to hand in. Filled and outlined: an exam. */
+/* An outline and a circle: something to hand in, or in grey, to do. Filled and outlined: an exam. */
 .due {
   container: due / inline-size;
   color: var(--ink);
@@ -125,8 +125,13 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 78%, var(--ink));
 }
 
-.due.handin {
+.due.handin,
+.due.to-do {
   background: none;
+}
+
+.due.to-do {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .due.exam {
@@ -134,7 +139,8 @@
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, var(--ink));
 }
 
-.due.handin:hover {
+.due.handin:hover,
+.due.to-do:hover {
   background: var(--sunken);
 }
 

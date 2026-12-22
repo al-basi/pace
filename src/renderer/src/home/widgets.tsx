@@ -690,9 +690,10 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
       {lanes.map(({ occ: o, col, cols, span, ...at }) => {
         const top = pct(at.top)
         const bottom = pct(at.bottom)
+        const title = shortTitle(o.title, o.subjectId ? subjects.get(o.subjectId) : undefined)
         return (
           <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%`, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(span / cols) * 100}% - 4px)` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-            <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${shortTitle(o.title, o.subjectId ? subjects.get(o.subjectId) : undefined)}` : o.title}</span>
+            <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${title}` : title}</span>
           </button>
         )
       })}

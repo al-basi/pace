@@ -12,7 +12,7 @@ import { ColorField, Segmented, useEscape } from './ui'
 const SCENES: { value: Scene; label: string }[] = [
   { value: 'dawn', label: 'As it is' },
   { value: 'dusk', label: 'Dusk' },
-  { value: 'blue', label: 'Blue hour' },
+  { value: 'blue', label: 'Blue' },
   { value: 'night', label: 'Night' },
   { value: 'plain', label: 'Plain' }
 ]

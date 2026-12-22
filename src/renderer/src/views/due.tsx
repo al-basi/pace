@@ -1,12 +1,12 @@
-// Exams and hand-ins, shown on their day in every view. They are moments and not
-// blocks of time, so they sit on top of the day instead of among the hours.
+// Exams, hand-ins and to-dos with a day, shown on that day in every view. They are
+// not blocks of time, so they sit on top of the day instead of among the hours.
 
 import { useMemo } from 'react'
 import { GraduationCap } from 'lucide-react'
 import type { Action } from '../../../core/reducer'
-import { dayKey, fmtTime } from '../../../core/time'
+import { dayKey, dayStart, fmtTime } from '../../../core/time'
 import type { Subject } from '../../../core/types'
-import { useUi } from '../app-context'
+import { useUi, type Ui } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
@@ -15,17 +15,20 @@ import { itemKeys } from './item-keys'
 
 export interface Due {
   key: string
-  kind: 'exam' | 'handin'
-  /** The hand-in this is. Exams have none. */
-  deadlineId?: string
+  kind: 'exam' | 'handin' | 'todo'
+  /** The hand-in or to-do this is. Exams have none. */
+  id?: string
   title: string
   at: number
   day: string
   done: boolean
-  subject: Subject
+  /** Only a to-do can be without. */
+  subject?: Subject
 }
 
-/** Exams first, then by time. */
+const RANK = { exam: 0, handin: 1, todo: 2 }
+
+/** Exams first, then hand-ins by time, then to-dos. */
 export function useDues(): Due[] {
   const { doc, visible, activeView, tz } = useStore()
   return useMemo(() => {
@@ -39,17 +42,35 @@ export function useDues(): Due[] {
         const day = dayKey(s.examAt, tz)
         if (!booked.has(`${s.id} ${day}`)) out.push({ key: `x:${s.id}`, kind: 'exam', title: t('{code} exam', { code: s.code }), at: s.examAt, day, done: false, subject: s })
       }
-      for (const d of s.deadlines) out.push({ key: `d:${d.id}`, kind: 'handin', deadlineId: d.id, title: d.title, at: d.dueAt, day: dayKey(d.dueAt, tz), done: !!d.done, subject: s })
+      for (const d of s.deadlines) out.push({ key: `d:${d.id}`, kind: 'handin', id: d.id, title: d.title, at: d.dueAt, day: dayKey(d.dueAt, tz), done: !!d.done, subject: s })
     }
-    return out.sort((a, b) => Number(b.kind === 'exam') - Number(a.kind === 'exam') || a.at - b.at)
-  }, [doc.subjects, visible, activeView, tz])
+    for (const x of doc.todos) {
+      if (!x.dueOn) continue
+      // With time set aside on that day, the event is there already.
+      if (visible.some((o) => o.eventId && o.eventId === x.eventId && dayKey(o.start, tz) === x.dueOn)) continue
+      out.push({ key: `t:${x.id}`, kind: 'todo', id: x.id, title: x.title, at: dayStart(x.dueOn, tz), day: x.dueOn, done: !!x.doneAt, subject: doc.subjects.find((s) => s.id === x.subjectId) })
+    }
+    return out.sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.at - b.at)
+  }, [doc.subjects, doc.todos, visible, activeView, tz])
 }
 
 export function tickDue(dispatch: (a: Action) => void, d: Due): void {
-  if (d.deadlineId) dispatch({ type: 'deadline/update', subjectId: d.subject.id, id: d.deadlineId, patch: { done: d.done ? undefined : true } })
+  if (d.kind === 'todo') dispatch({ type: 'todo/done', id: d.id!, done: !d.done, at: Date.now() })
+  if (d.kind === 'handin') dispatch({ type: 'deadline/update', subjectId: d.subject!.id, id: d.id!, patch: { done: d.done ? undefined : true } })
 }
 
+/** A to-do opens among the to-dos, the rest on the page of its class. */
+export function openDue(ui: Ui, d: Due): void {
+  if (d.kind === 'todo') ui.openNotes(d.id!)
+  else ui.openSubject(d.subject!.id)
+}
+
+/** `.todo` is the widget on the home screen. */
+export const dueClass = (d: Due) => cx(d.kind === 'todo' ? 'to-do' : d.kind, d.done && 'done')
+export const dueColor = (d: Due) => colorVar(d.subject?.color ?? 'var(--muted)')
+
 export function dueWhen(d: Due, tz: string, hour12: boolean): string {
+  if (d.kind === 'todo') return t('To-do')
   const time = fmtTime(d.at, tz, hour12)
   return d.kind === 'exam' ? time : t('due {time}', { time })
 }
@@ -58,23 +79,23 @@ export function dueWhen(d: Due, tz: string, hour12: boolean): string {
 export function DueTick({ d, small }: { d: Due; small?: boolean }) {
   const { dispatch } = useStore()
   if (d.kind === 'exam') return <GraduationCap className="due-exam-icon" size={small ? 14 : 20} aria-hidden="true" />
-  return <Check small={small} checked={d.done} label={d.done ? t('Mark {title} as not handed in', { title: d.title }) : t('Mark {title} as handed in', { title: d.title })} onChange={() => tickDue(dispatch, d)} />
+  return <Check small={small} checked={d.done} label={d.kind === 'todo' ? undefined : d.done ? t('Mark {title} as not handed in', { title: d.title }) : t('Mark {title} as handed in', { title: d.title })} onChange={() => tickDue(dispatch, d)} />
 }
 
 export function DueChip({ d, place }: { d: Due; place?: React.CSSProperties }) {
   const { doc, tz, dispatch } = useStore()
   const ui = useUi()
   const time = fmtTime(d.at, tz, doc.settings.hour12)
-  const label = d.kind === 'exam' ? t('{title}, {time}', { title: d.title, time }) : t('{code}: {title}, due {time}', { code: d.subject.code, title: d.title, time })
-  const open = () => ui.openSubject(d.subject.id)
+  const label = d.kind === 'exam' ? t('{title}, {time}', { title: d.title, time }) : d.kind === 'todo' ? t('To-do: {title}', { title: d.title }) : t('{code}: {title}, due {time}', { code: d.subject!.code, title: d.title, time })
+  const open = () => openDue(ui, d)
   return (
-    <div data-key={d.key} role="button" tabIndex={0} aria-label={d.done ? `${label}, ${t('done')}` : label} title={label} className={cx('due', d.kind, d.done && 'done')} style={{ ...colorVar(d.subject.color), ...place }} onClick={open} onKeyDown={itemKeys(open, d.kind === 'handin' ? () => tickDue(dispatch, d) : undefined)}>
+    <div data-key={d.key} role="button" tabIndex={0} aria-label={d.done ? `${label}, ${t('done')}` : label} title={label} className={cx('due', dueClass(d))} style={{ ...dueColor(d), ...place }} onClick={open} onKeyDown={itemKeys(open, d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
       <DueTick d={d} small />
       <span className="due-title">
-        <ClassMark s={d.subject} plain />
+        {d.subject && <ClassMark s={d.subject} plain />}
         {d.kind === 'exam' ? (
           <>
-            <span className="due-code">{d.subject.code} </span>
+            <span className="due-code">{d.subject!.code} </span>
             {t('exam')}
           </>
         ) : (

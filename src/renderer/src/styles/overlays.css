@@ -41,6 +41,8 @@
 }
 
 .look-scenes button {
+  align-self: start;
+  white-space: nowrap;
   font-size: var(--text-xs);
 }
 

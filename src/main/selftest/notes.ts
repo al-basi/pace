@@ -65,4 +65,23 @@ export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, 
   await js('window.pace.undo()')
   await wait(300)
   check('and back again', !!thought() && !getDoc().todos.some((x) => x.title.startsWith('Selftest thought')))
+
+  // ---- To-dos in the calendar ----
+  const day = addDays(today, 1)
+  dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'day', date: day } })
+  await wait(500)
+  const chip = `.due.to-do[data-key="t:${errand()!.id}"]`
+  check(
+    'a to-do stands on its day in the calendar, on one line',
+    (await has(chip, 'charge the calculator')) && (await js<boolean>(`(() => { const [c, t] = ['${chip}', '${chip} .due-title'].map((s) => document.querySelector(s).getBoundingClientRect()); return c.height < 24 && t.top >= c.top - 1 && t.bottom <= c.bottom + 1 && t.width > 60 })()`))
+  )
+  await js(`document.querySelector('${chip} .check').click()`)
+  await wait(300)
+  check('and is ticked off there', !!errand()?.doneAt && (await has(`${chip}.done`)))
+  await js('window.pace.undo()')
+  await wait(300)
+  await js(`document.querySelector('${chip}').click()`)
+  await wait(500)
+  check('clicking it opens it among the to-dos', getDoc().ui.screen === 'notes' && !errand()?.doneAt && (await js<boolean>(`document.querySelector('.task-edit input')?.value === 'charge the calculator'`)))
+  await key('Escape')
 }

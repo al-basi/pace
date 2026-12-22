@@ -6,7 +6,7 @@ import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
-import { DueTick, dueWhen, tickDue, useDues, type Due } from './due'
+import { DueTick, dueClass, dueColor, dueWhen, openDue, tickDue, useDues, type Due } from './due'
 import { itemKeys } from './item-keys'
 import { whenText } from './lanes'
 import { useSlide } from './use-slide'
@@ -65,16 +65,16 @@ export function AgendaView() {
             </header>
             <ul>
               {list.dues.map((d) => (
-                <li key={d.key} data-key={d.key} className={cx('agenda-row due-row', d.kind, d.done && 'done')} style={colorVar(d.subject.color)}>
+                <li key={d.key} data-key={d.key} className={cx('agenda-row due-row', dueClass(d))} style={dueColor(d)}>
                   <DueTick d={d} />
-                  <button type="button" className="agenda-main" onClick={() => ui.openSubject(d.subject.id)} onKeyDown={itemKeys(() => ui.openSubject(d.subject.id), d.kind === 'handin' ? () => tickDue(dispatch, d) : undefined)}>
+                  <button type="button" className="agenda-main" onClick={() => openDue(ui, d)} onKeyDown={itemKeys(() => openDue(ui, d), d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
                     <span className="agenda-time">{dueWhen(d, tz, hour12)}</span>
                     <span className="agenda-bar" />
                     <span className="agenda-title">
-                      <ClassMark s={d.subject} plain />
+                      {d.subject && <ClassMark s={d.subject} plain />}
                       {d.title}
                     </span>
-                    <span className="agenda-cal">{d.subject.code}</span>
+                    {d.subject && <span className="agenda-cal">{d.subject.code}</span>}
                   </button>
                 </li>
               ))}
