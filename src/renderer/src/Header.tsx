@@ -54,7 +54,7 @@ export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boole
             <div className="scenes">
               <SceneSwitch />
             </div>
-            <button type="button" className="btn glass" aria-pressed={editing} onClick={() => onEdit(!editing)}>
+            <button type="button" className="btn glass" aria-pressed={editing} title={t('Arrange your widgets (E)')} onClick={() => onEdit(!editing)}>
               {editing ? t('Done') : t('Arrange')}
             </button>
           </>

@@ -26,7 +26,7 @@ interface Segment {
 }
 
 /** Side-by-side columns for overlapping events, like every calendar does it. */
-function pack(segments: Omit<Segment, 'col' | 'cols'>[]): Segment[] {
+export function pack(segments: Omit<Segment, 'col' | 'cols'>[]): Segment[] {
   const sorted = [...segments].sort((a, b) => a.top - b.top || b.bottom - a.bottom)
   const out: Segment[] = []
   let cluster: Segment[] = []

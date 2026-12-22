@@ -56,8 +56,36 @@ export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
   note: [3, 2],
   calDay: [3, 4],
   calWeek: [6, 3],
-  calMonth: [3, 3]
+  calMonth: [3, 3],
+  todo: [3, 3],
+  freeTime: [3, 3],
+  links: [3, 2]
 }
+
+/** The smallest a widget can be and still say something. */
+export const WIDGET_MIN: Record<WidgetType, [number, number]> = {
+  agenda: [2, 1],
+  nextLecture: [2, 1],
+  countdown: [2, 1],
+  examStatus: [2, 1],
+  lectureProgress: [2, 1],
+  backlog: [2, 1],
+  progress: [2, 1],
+  deadlines: [2, 1],
+  studyLoad: [2, 1],
+  weekLoad: [2, 1],
+  heatmap: [2, 1],
+  streak: [2, 1],
+  focus: [2, 1],
+  note: [2, 1],
+  calDay: [2, 2],
+  calWeek: [3, 2],
+  calMonth: [2, 2],
+  todo: [2, 2],
+  freeTime: [2, 1],
+  links: [2, 1]
+}
+export const WIDGET_MAX_ROWS = 8
 
 export const widget = (type: WidgetType, config: Record<string, unknown> = {}): WidgetInstance => ({
   id: newId(),
@@ -84,6 +112,7 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     subjects: [],
     overlays: {},
     widgets: defaultWidgets(),
+    todos: [],
     views: [],
     settings: { ...DEFAULT_SETTINGS, timezone },
     rules: { ...DEFAULT_RULES },
@@ -151,22 +180,27 @@ export function applyTemplate(doc: Doc, templateId: string): Doc {
   return { ...doc, calendars, widgets: t.widgets.map((type) => widget(type)), rules: { ...doc.rules, ...t.rules } }
 }
 
-export const WIDGET_CATALOG: { type: WidgetType; name: string; description: string }[] = [
-  { type: 'agenda', name: 'Today', description: 'What is left of today, with check-off.' },
-  { type: 'nextLecture', name: 'Now', description: 'What is on now, how long is left, and what comes next.' },
-  { type: 'countdown', name: 'Countdown', description: 'Days left to an exam or any date you choose.' },
-  { type: 'examStatus', name: 'Exam status', description: 'Per exam: days left, lectures left, and whether your pace gets you there.' },
-  { type: 'lectureProgress', name: 'Lectures', description: 'Reviewed, held and total lectures per class.' },
-  { type: 'backlog', name: 'Catch-up list', description: 'Unreviewed lectures, oldest first. Tick them off here.' },
-  { type: 'progress', name: 'Progress bar', description: 'Done versus planned for a calendar or class, this week or today.' },
-  { type: 'deadlines', name: 'To hand in', description: 'Hand-ins and exams coming up.' },
-  { type: 'studyLoad', name: 'Study time this week', description: 'Planned study hours against the free time you have left.' },
-  { type: 'weekLoad', name: 'Hours this week', description: 'Hours per day, split into teaching, study and everything else.' },
-  { type: 'heatmap', name: 'Study heatmap', description: 'Study time per day over the last weeks.' },
-  { type: 'streak', name: 'Streak', description: 'Days in a row you reviewed or studied something.' },
-  { type: 'focus', name: 'Focus', description: 'A pomodoro timer. Finished rounds count as study time.' },
-  { type: 'note', name: 'Note', description: 'A sticky note for whatever you need to remember.' },
-  { type: 'calDay', name: 'Day', description: 'Today as a compact timeline.' },
-  { type: 'calWeek', name: 'This week', description: 'The whole week, compact.' },
-  { type: 'calMonth', name: 'Month', description: 'A small month with a dot on busy days.' }
+export type WidgetGroup = 'day' | 'calendar' | 'classes' | 'study'
+/** `many` = more than one of them makes sense, because each is set up on its own. */
+export const WIDGET_CATALOG: { type: WidgetType; group: WidgetGroup; name: string; description: string; many?: true }[] = [
+  { type: 'agenda', group: 'day', name: 'Today', description: 'What is left of today, and tomorrow' },
+  { type: 'nextLecture', group: 'day', name: 'Now', description: 'What is on, and what comes next' },
+  { type: 'todo', group: 'day', name: 'To do', description: 'Write it down, tick it off, find time for it' },
+  { type: 'freeTime', group: 'day', name: 'Free time', description: 'The gaps today and the days after' },
+  { type: 'links', group: 'day', name: 'Links', description: 'Pages you open every day', many: true },
+  { type: 'note', group: 'day', name: 'Note', description: 'Anything you need to remember', many: true },
+  { type: 'calWeek', group: 'calendar', name: 'This week', description: 'The whole week, small' },
+  { type: 'calDay', group: 'calendar', name: 'Day', description: 'Today, hour by hour' },
+  { type: 'calMonth', group: 'calendar', name: 'Month', description: 'A dot on busy days' },
+  { type: 'deadlines', group: 'classes', name: 'To hand in', description: 'Hand-ins and exams coming up' },
+  { type: 'lectureProgress', group: 'classes', name: 'Lectures', description: 'Reviewed, held and total per class' },
+  { type: 'backlog', group: 'classes', name: 'Catch-up list', description: 'Unreviewed lectures, oldest first' },
+  { type: 'examStatus', group: 'classes', name: 'Exam status', description: 'Whether your pace gets you there' },
+  { type: 'countdown', group: 'classes', name: 'Countdown', description: 'Days left to an exam or any date', many: true },
+  { type: 'focus', group: 'study', name: 'Focus', description: 'A timer that counts as study time' },
+  { type: 'weekLoad', group: 'study', name: 'Hours this week', description: 'Teaching, study and the rest, per day' },
+  { type: 'studyLoad', group: 'study', name: 'Study time', description: 'Planned and done against free time' },
+  { type: 'heatmap', group: 'study', name: 'Study heatmap', description: 'Study time per day, week by week' },
+  { type: 'streak', group: 'study', name: 'Streak', description: 'Days in a row you got something done' },
+  { type: 'progress', group: 'study', name: 'Progress', description: 'Done of planned, for a calendar or class', many: true }
 ]

@@ -47,7 +47,7 @@ const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 
 // ---- State, undo and broadcasting -------------------------------------------------
 
-type SliceKey = 'calendars' | 'events' | 'subjects' | 'overlays' | 'widgets' | 'proposals' | 'rules'
+type SliceKey = 'calendars' | 'events' | 'subjects' | 'overlays' | 'widgets' | 'todos' | 'proposals' | 'rules'
 interface UndoEntry {
   label: string
   undo(d: Doc): Doc
@@ -55,7 +55,7 @@ interface UndoEntry {
 }
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
-const BASE_SLICES: SliceKey[] = ['calendars', 'events', 'subjects', 'overlays', 'widgets']
+const BASE_SLICES: SliceKey[] = ['calendars', 'events', 'subjects', 'overlays', 'widgets', 'todos']
 
 function pick(d: Doc, keys: SliceKey[]): Partial<Doc> {
   const out: Partial<Doc> = {}

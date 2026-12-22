@@ -49,6 +49,11 @@ export function subtract(window: Interval, busy: Interval[]): Interval[] {
   return out
 }
 
+/** Free time for anything, not just studying: the same waking hours, but days off count and no buffer is kept. */
+export function openTime(input: FreeTimeInput): FreeSlot[] {
+  return freeSlots({ ...input, rules: { ...input.rules, daysOff: [], bufferMinutes: 0 } })
+}
+
 export function freeSlots(input: FreeTimeInput): FreeSlot[] {
   const { rules, tz } = input
   const earliest = parseHHMM(rules.earliestStart, 8 * 60)

@@ -3,11 +3,11 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Chroniq document at all.
 
-import type { Calendar, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
+import type { Calendar, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
-import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_SIZES, defaultDoc } from './defaults'
+import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_MAX_ROWS, WIDGET_MIN, WIDGET_SIZES, defaultDoc } from './defaults'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
 import { isHexColor } from './util'
@@ -199,13 +199,19 @@ function widgetInstance(w: unknown): WidgetInstance | null {
   if (!isObj(w) || !optStr(w.id) || !WIDGET_TYPES.has(str(w.type))) return null
   const type = w.type as WidgetInstance['type']
   const [dw, dh] = WIDGET_SIZES[type]
+  const [minW, minH] = WIDGET_MIN[type]
   return compact({
     id: str(w.id),
     type,
     config: isObj(w.config) ? w.config : {},
-    w: Math.round(range(w.w, 2, GRID_COLUMNS, dw)),
-    h: Math.round(range(w.h, 1, 8, dh))
+    w: Math.max(minW, Math.round(range(w.w, 1, GRID_COLUMNS, dw))),
+    h: Math.max(minH, Math.round(range(w.h, 1, WIDGET_MAX_ROWS, dh)))
   })
+}
+
+function todo(v: unknown): Todo | null {
+  if (!isObj(v) || !optStr(v.id) || !str(v.title).trim()) return null
+  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId) })
 }
 
 function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {
@@ -272,6 +278,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     subjects: list(input.subjects, subject),
     overlays,
     widgets: preSummit && widgets.map((w) => w.type).join() === OLD_DEFAULT_WIDGETS ? base.widgets : widgets,
+    todos: list(input.todos, todo),
     views: list(input.views, (v) => savedView(v, calendarIds)),
     settings: compact({
       theme: preSummit ? DEFAULT_SETTINGS.theme : oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),

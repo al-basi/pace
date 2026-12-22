@@ -46,6 +46,7 @@ const SHORTCUTS: [string, string][] = [
   ['D W M A', 'Day, week, month, list'],
   ['1 2 3 4', 'Home, calendar, classes, Canvas'],
   ['C', 'Open the assistant'],
+  ['E', 'Arrange the home screen'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
   ['Ctrl+,', 'Settings'],
@@ -210,6 +211,9 @@ export function App() {
         case 'c':
           e.preventDefault()
           return ui.askAssistant('')
+        case 'e':
+        case 'E':
+          return screen === 'dashboard' && setEditing(!editing)
         case '?':
           return setOverlay({ kind: 'keys' })
       }
@@ -242,7 +246,7 @@ export function App() {
         <div className="stage">
           <Header editing={editing} onEdit={setEditing} />
           <main className={cx('screen', `screen-${screen}`)} key={screen}>
-            {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
+            {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
             {screen === 'classes' && <Classes />}
             {screen === 'canvas' && <Canvas />}
             {screen === 'calendar' && (
