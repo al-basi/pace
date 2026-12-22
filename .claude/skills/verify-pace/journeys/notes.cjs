@@ -1,0 +1,23 @@
+// Write a to-do and a note, tick the to-do off, find the note again.
+module.exports = async ({ doc, key, type, has, press, check, shot, js }) => {
+  await key('5')
+  check('the field is ready to write in', await js(`document.activeElement.matches('.capture textarea')`))
+  await type('- verify the calculator tomorrow')
+  check('the line is read as due tomorrow', await has('.capture-read', 'Tomorrow'))
+  await key('Enter')
+  const todo = async () => (await doc()).todos.find((x) => x.title === 'verify the calculator')
+  check('a line with a dash is a to-do with a day', !!(await todo())?.dueOn)
+  await type('Verify thought #verifytopic')
+  await key('Enter')
+  check('a line without one is a note', (await doc()).notes.some((n) => n.text === 'Verify thought #verifytopic'))
+  check('the topic can be chosen', await has('.notes-filter', '#verifytopic'))
+  await shot('1-written')
+  await js(`[...document.querySelectorAll('.notes li')].find((e) => e.textContent.includes('verify the calculator')).querySelector('.check').setAttribute('data-verify', '')`)
+  await press('[data-verify]')
+  check('ticking it is saved', !!(await todo())?.doneAt)
+  await key('k', 'control')
+  await type('verify thought')
+  check('search finds the note', await has('.find .quick-option', 'Verify thought'))
+  await shot('2-found')
+  await key('Escape')
+}

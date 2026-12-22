@@ -48,6 +48,7 @@ Other commands:
 | `npm run build` then `npm start` | Build and run the production version |
 | `npm test` | Unit tests for the domain logic |
 | `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow and Canvas against stand-ins) and checks the result |
+| `node .claude/skills/verify-pace/check.cjs` | Builds and runs every check side by side, in two to three minutes. The folder also explains how to drive the app from a script |
 | `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`PACE_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
 | `npm run dist` | Build a Windows installer (`dist/Pace-Setup-<version>.exe`) with electron-builder |

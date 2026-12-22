@@ -1,0 +1,21 @@
+// Arrange the home screen: take a widget away, bring it back.
+module.exports = async ({ key, has, press, check, shot, js, wait }) => {
+  await key('1')
+  const before = await js(`document.querySelectorAll('[data-widget]').length`)
+  check('widgets are shown', before > 3, String(before))
+  await key('e')
+  check('the tray with more widgets opens', await has('.tray'))
+  await shot('1-arranging')
+  await js(`document.querySelector('[data-widget]').focus()`)
+  await key('Delete')
+  await wait(500)
+  check('Delete takes the widget in focus away', (await js(`document.querySelectorAll('[data-widget]').length`)) === before - 1)
+  await js(`document.activeElement.blur()`)
+  await key('z', 'control')
+  await wait(500)
+  check('undo brings it back', (await js(`document.querySelectorAll('[data-widget]').length`)) === before)
+  await press('.tray .btn', 'Done')
+  await wait(400)
+  check('Done closes the tray', !(await has('.tray')))
+  await shot('2-done')
+}

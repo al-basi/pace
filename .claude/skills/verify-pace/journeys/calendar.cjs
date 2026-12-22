@@ -1,0 +1,28 @@
+// Quick add, drag an event, change its length, undo.
+module.exports = async ({ doc, key, type, has, js, rect, drag, check, shot, wait }) => {
+  await key('2')
+  await key('w')
+  await key('n')
+  await type('Verify walk tomorrow 10-11:30')
+  check('the preview says when', await has('.quick-when', '10:00–11:30'))
+  await shot('1-preview')
+  await key('Enter')
+  await wait(600)
+  const made = async () => (await doc()).events.find((e) => e.title === 'Verify walk')
+  const first = await made()
+  check('the event is saved with its length', first?.end - first?.start === 90 * 60000)
+  const block = `[data-key="l:${first.id}"]`
+  const hour = await js(`document.querySelector('.tg-hours div').getBoundingClientRect().height`)
+  let r = await rect(block)
+  await drag(r.left + 20, r.top + 12, r.left + 20, r.top + 12 + hour)
+  check('dragging moves it an hour', (await made()).start - first.start === 3600000)
+  r = await rect(block)
+  await drag(r.left + 20, r.top + r.height - 3, r.left + 20, r.top + r.height - 3 + hour / 2)
+  check('dragging the bottom edge makes it longer', (await made()).end - (await made()).start === 120 * 60000)
+  await shot('2-moved')
+  await key('z', 'control')
+  await key('z', 'control')
+  check('two undos bring back the first time', (await made()).start === first.start && (await made()).end === first.end)
+  await key('z', 'control')
+  check('the third takes the event away', !(await made()))
+}
