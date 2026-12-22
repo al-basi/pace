@@ -1,14 +1,16 @@
 // Everything about how the window looks, changed live.
 
+import { ImagePlus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { DEFAULT_LOOK, DEFAULT_SETTINGS } from '../../core/defaults'
 import type { Look, Scene } from '../../core/types'
 import { t } from './i18n'
+import { pictures } from './pictures'
 import { api, useStore } from './store'
-import { ColorField, Segmented } from './ui'
+import { ColorField, Segmented, useEscape } from './ui'
 
 const SCENES: { value: Scene; label: string }[] = [
-  { value: 'dawn', label: 'Dawn' },
+  { value: 'dawn', label: 'As it is' },
   { value: 'dusk', label: 'Dusk' },
   { value: 'blue', label: 'Blue hour' },
   { value: 'night', label: 'Night' },
@@ -16,7 +18,7 @@ const SCENES: { value: Scene; label: string }[] = [
 ]
 const ACCENTS = ['#FFD79A', '#FC734D', '#FF8FB1', '#B9A7FF', '#7CC7FF', '#0297DE', '#7FE3B0', '#FFFFFF']
 
-export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPicture(dataUrl: string): void }) {
+export function LookPanel({ ownPicture, onClose, onOwnPicture }: { ownPicture: string | null; onClose(): void; onOwnPicture(dataUrl: string): void }) {
   const { doc, dispatch, toast } = useStore()
   const { look, accent, theme } = doc.settings
   const ref = useRef<HTMLDivElement>(null)
@@ -28,21 +30,19 @@ export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPic
       const el = e.target as HTMLElement
       if (!ref.current?.contains(el) && !el.closest('.look-btn')) onClose()
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', away)
-      document.removeEventListener('keydown', esc)
-    }
+    return () => document.removeEventListener('mousedown', away)
   }, [onClose])
+  useEscape(onClose)
 
+  /** Untinted, so what is chosen is what is shown. */
+  const show = (picture: Look['picture']) => set({ picture, scene: 'dawn' })
   const pick = async () => {
     const res = await api.pickPicture()
     if (res.error) toast(res.error, { error: true })
     if (!res.dataUrl) return
     onOwnPicture(res.dataUrl)
-    set({ picture: 'own', scene: look.scene === 'plain' ? 'dawn' : look.scene })
+    show('own')
   }
 
   const slider = (label: string, key: 'blur' | 'tint' | 'corners', min: number, max: number) => (
@@ -54,6 +54,19 @@ export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPic
 
   return (
     <div className="look" role="dialog" aria-label={t('Look')} ref={ref}>
+      <div className="look-pictures" role="group" aria-label={t('Picture')}>
+        {pictures.map((p) => (
+          <button key={p.id} type="button" aria-pressed={look.scene !== 'plain' && look.picture === p.id} aria-label={t(p.name)} title={t(p.name)} style={{ backgroundImage: `url("${p.small}")` }} onClick={() => show(p.id)} />
+        ))}
+        <button type="button" aria-pressed={look.scene !== 'plain' && look.picture === 'own'} aria-label={t('My own picture')} title={t('My own picture')} style={ownPicture ? { backgroundImage: `url("${ownPicture}")` } : undefined} onClick={() => (ownPicture ? show('own') : void pick())}>
+          {!ownPicture && <ImagePlus size={18} />}
+        </button>
+      </div>
+      {ownPicture && look.picture === 'own' && (
+        <button type="button" className="btn small quiet" onClick={() => void pick()}>
+          {t('Choose another picture')}
+        </button>
+      )}
       <div className="look-scenes">
         {SCENES.map((s) => (
           <button key={s.value} type="button" aria-pressed={look.scene === s.value} onClick={() => set({ scene: s.value })}>
@@ -61,16 +74,6 @@ export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPic
             {t(s.label)}
           </button>
         ))}
-      </div>
-      <div className="look-row">
-        <button type="button" className="btn small" onClick={() => void pick()}>
-          {t('Use my own picture')}
-        </button>
-        {look.picture === 'own' && (
-          <button type="button" className="btn small quiet" onClick={() => set({ picture: 'default' })}>
-            {t('Use the mountain')}
-          </button>
-        )}
       </div>
       <ColorField live value={accent} swatches={ACCENTS} onChange={(c) => dispatch({ type: 'settings/update', patch: { accent: c } })} />
       {slider(t('Blur'), 'blur', 0, 40)}

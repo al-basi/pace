@@ -20,8 +20,8 @@ The swatch button in the left strip opens the look panel. The choices are saved 
 
 | Choice | Variable | Values |
 |---|---|---|
-| Scene | `.scene-*` on the backdrop | Dawn, Dusk, Blue hour, Night, Plain |
-| Picture | `--picture` | Built in, or your own (stored as `background.jpg` in the app folder) |
+| Scene | `.scene-*` on the backdrop | As it is, Dusk, Blue hour, Night, Plain |
+| Picture | `--picture` | One from `src/core/pictures.ts`, or your own (stored as `background.jpg` in the app folder) |
 | Colour | `--spark`, `--spark-ink` | Any; the ink is chosen for contrast |
 | Blur, Solid, Corners | `--blur`, `--tint`, `--r` | Sliders |
 | Theme | `data-theme` | Dark, light, system |

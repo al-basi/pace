@@ -23,7 +23,7 @@ import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
 import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
-import defaultPicture from './assets/default-picture.jpg'
+import { pictureUrl } from './pictures'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
 import { TimeGrid } from './views/TimeGrid'
@@ -82,10 +82,10 @@ export function App() {
   }, [])
   const dark = doc.settings.theme === 'dark' || (doc.settings.theme === 'system' && systemDark)
   useEffect(() => {
-    if (look.picture === 'own' && !ownPicture) void api.ownPicture().then(setOwnPicture)
-  }, [look.picture, ownPicture])
+    if ((look.picture === 'own' || lookOpen) && !ownPicture) void api.ownPicture().then(setOwnPicture)
+  }, [look.picture, lookOpen, ownPicture])
   // A picture that has gone missing falls back to the built-in one.
-  const picture = (look.picture === 'own' && ownPicture) || defaultPicture
+  const picture = look.picture === 'own' ? (ownPicture ?? pictureUrl('default')) : pictureUrl(look.picture)
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
@@ -314,7 +314,7 @@ export function App() {
           </div>
         </div>
       </div>
-      {lookOpen && <LookPanel onClose={closeLook} onOwnPicture={setOwnPicture} />}
+      {lookOpen && <LookPanel ownPicture={ownPicture} onClose={closeLook} onOwnPicture={setOwnPicture} />}
 
       {overlay?.kind === 'subject' && <SubjectPage id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'day' && <DayPeek day={overlay.day} onClose={closeOverlay} />}

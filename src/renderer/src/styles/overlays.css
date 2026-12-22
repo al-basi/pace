@@ -15,9 +15,28 @@
   animation: view-in var(--fast) var(--ease);
 }
 
-.look-scenes {
+.look-pictures {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.look-pictures button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 8 / 5;
+  border-radius: var(--r-sm);
+  background: var(--field) center 40% / cover;
+}
+
+.look-pictures [aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.look-scenes {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
 }
 
@@ -27,7 +46,7 @@
 
 .look-thumb {
   display: block;
-  height: 56px;
+  height: 34px;
   margin-bottom: 4px;
   border-radius: var(--r-sm);
 }

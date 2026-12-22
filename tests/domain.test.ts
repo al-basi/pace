@@ -506,6 +506,10 @@ describe('repeat, views and layout', () => {
     expect(at(['note', 'agenda']).widgets.map((w) => w.type)).toEqual(['note', 'agenda'])
   })
 
+  it('falls back to the mountain when a picture is no longer in the app', () => {
+    expect(sanitizeDoc({ settings: { look: { picture: 'gone' } } }, '2026-11-13').settings.look.picture).toBe('default')
+  })
+
   it('keeps the look the user chose and repairs values out of range', () => {
     const saved = { settings: { theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own', blur: 999, tint: 70, corners: 4 } }, ui: { screen: 'classes', dockOpen: true } }
     const doc = sanitizeDoc(saved, '2026-11-13')

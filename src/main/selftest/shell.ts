@@ -1,6 +1,7 @@
 // What works on every screen: the rail, the side bar, shortcuts.
 
 import { DAY } from '../../core/time'
+import { PICTURES } from '../../core/pictures'
 import type { Driver } from './driver'
 
 export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait }: Driver): Promise<void> {
@@ -24,6 +25,25 @@ export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has
     await key('Escape')
     return scenes === 5
   })()))
+
+  // ---- The background ----
+  const shownPicture = () => js<string>(`getComputedStyle(document.querySelector('#root > .backdrop')).backgroundImage`)
+  const start = getDoc().settings.look
+  dispatch({ type: 'settings/update', patch: { look: { ...start, scene: 'plain' } } })
+  await press('.look-btn')
+  const names = await js<string[]>(`[...document.querySelectorAll('.look-pictures button')].map((b) => b.getAttribute('aria-label'))`)
+  const seen = new Set<string>()
+  for (const [i, { id }] of PICTURES.entries()) {
+    await js(`document.querySelectorAll('.look-pictures button')[${i}].click()`)
+    await wait(150)
+    const file = (await shownPicture()).slice(5, -2)
+    if (getDoc().settings.look.picture === id && getDoc().settings.look.scene === 'dawn' && (await js<boolean>(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth >= 2400); i.onerror = () => r(false); i.src = ${JSON.stringify(file)} })`))) seen.add(file)
+  }
+  check('every picture can be chosen, loads, and is shown as it is', seen.size === PICTURES.length && names.length === PICTURES.length + 1 && new Set(names).size === names.length, names.join(', '))
+  check('and has a small copy to choose it by', await js<boolean>(`Promise.all([...document.querySelectorAll('.look-pictures button')].slice(0, ${PICTURES.length}).map((b) => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth <= 320); i.onerror = () => r(false); i.src = getComputedStyle(b).backgroundImage.slice(5, -2) }))).then((all) => all.every(Boolean))`))
+  await key('Escape')
+  check('Esc closes the look panel', await gone('.look'))
+  dispatch({ type: 'settings/update', patch: { look: start } })
 
   // ---- The chat opens and closes ----
   const ask = await rectOf('.ask')

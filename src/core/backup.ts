@@ -7,6 +7,7 @@ import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessa
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
+import { PICTURE_IDS } from './pictures'
 import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_MAX_ROWS, WIDGET_MIN, WIDGET_SIZES, defaultDoc } from './defaults'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
@@ -243,7 +244,7 @@ function look(v: unknown): Look {
   const l = isObj(v) ? v : {}
   return {
     scene: oneOf(l.scene, ['dawn', 'dusk', 'blue', 'night', 'plain'] as const, DEFAULT_LOOK.scene),
-    picture: oneOf(l.picture, ['default', 'own'] as const, DEFAULT_LOOK.picture),
+    picture: oneOf(l.picture, [...PICTURE_IDS, 'own'] as const, DEFAULT_LOOK.picture),
     blur: Math.round(range(l.blur, 0, 40, DEFAULT_LOOK.blur)),
     tint: Math.round(range(l.tint, 30, 95, DEFAULT_LOOK.tint)),
     corners: Math.round(range(l.corners, 0, 28, DEFAULT_LOOK.corners))

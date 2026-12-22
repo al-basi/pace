@@ -3,6 +3,7 @@
 
 import type { Glyph } from './class-icon'
 import type { ProblemAction } from './chatgpt'
+import type { PictureId } from './pictures'
 
 export type ID = string
 
@@ -161,7 +162,7 @@ export type Scene = 'dawn' | 'dusk' | 'blue' | 'night' | 'plain'
 export interface Look {
   scene: Scene
   /** Which picture the scene colours. The user's own picture is a file beside the document, not part of it. */
-  picture: 'default' | 'own'
+  picture: PictureId | 'own'
   /** Blur behind the panels, in px. */
   blur: number
   /** How solid the panels are, in percent. */
