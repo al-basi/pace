@@ -123,7 +123,8 @@ export function useDayDrag() {
     const from = dayAt(e.clientX, e.clientY)
     if (e.button !== 0 || !from) return
     e.stopPropagation()
-    begin({ occ, mode, from, to: from, x: e.clientX, y: e.clientY, moved: false, rect: e.currentTarget.closest('[data-key]')!.getBoundingClientRect() })
+    // From where it is shown: the last drag may not have come back from the document yet.
+    begin({ occ: { ...occ, ...dropped(occ) }, mode, from, to: from, x: e.clientX, y: e.clientY, moved: false, rect: e.currentTarget.closest('[data-key]')!.getBoundingClientRect() })
   }
   // Only a to-do has a day of the user's own choosing. The school decides when an exam or a hand-in is.
   const [heldDue, setHeldDue] = useState<{ key: string; day: string } | null>(null)

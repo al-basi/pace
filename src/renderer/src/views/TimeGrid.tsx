@@ -164,7 +164,9 @@ export function TimeGrid({ days }: { days: string[] }) {
     if (e.button !== 0) return
     e.stopPropagation()
     const rect = (e.currentTarget.closest('.ev') as HTMLElement).getBoundingClientRect()
-    begin({ mode, occ, x: e.clientX, y: e.clientY, ...under(e), start: occ.start, end: occ.end, moved: false, rect })
+    // From where it is shown: the last drag may not have come back from the document yet.
+    const shown = { ...occ, ...dropped(occ) }
+    begin({ mode, occ: shown, x: e.clientX, y: e.clientY, ...under(e), start: shown.start, end: shown.end, moved: false, rect })
   }
 
   const startCreate = (e: React.PointerEvent) => {

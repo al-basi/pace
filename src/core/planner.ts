@@ -125,7 +125,7 @@ export function planStudySessions(input: PlanInput): PlanResult {
   if (!queue.length) rationale = 'You have no unreviewed lectures to plan. Nice.'
   else if (!placed) rationale = 'No free time fits a session under your planning rules this week. Loosen the rules or pick another week.'
   else {
-    rationale = `Planned ${placed} review ${placed === 1 ? 'session' : 'sessions'}, lighter on your busiest days, subjects with the nearest exam first. ${plan.summary()}`
+    rationale = `Planned ${placed} review ${placed === 1 ? 'session' : 'sessions'}, lighter on your busiest days, classes with the nearest exam first. ${plan.summary()}`
     if (unplaced) rationale += ` ${unplaced} more did not fit under your rules.`
   }
   return { changes: session(doc, made), rationale, placed, unplaced }

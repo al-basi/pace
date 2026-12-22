@@ -155,8 +155,23 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   check('its end can be dragged a day further', event(trip).date === day(2) && event(trip).endDate === day(6))
   bar = await box(trip)
   await drag(bar.left + 3, bar.top + 9, bar.left + 3 + 5 * wide, bar.top + 9)
-  check('its start stops at the last day', event(trip).date === day(5) && event(trip).endDate === day(6))
+  check('its start stops at the last day', event(trip).date === day(5) && event(trip).endDate === day(6), `${event(trip).date} to ${event(trip).endDate}, dragged from ${Math.round(bar.left)} with days ${Math.round(wide)} wide`)
   await key('Z', ['control'])
+
+  // Two quick drags while the window has not heard of the first one yet, as on a busy computer.
+  const send = win.webContents.send
+  win.webContents.send = (...args) => void setTimeout(() => send.apply(win.webContents, args), 2000)
+  const twice = allDay('Twice', day(0), day(2))
+  await wait(2500)
+  bar = await box(twice)
+  await drag(bar.right - 3, bar.top + 9, bar.right - 3 + wide, bar.top + 9)
+  bar = await box(twice)
+  await drag(bar.left + 3, bar.top + 9, bar.left + 3 + wide, bar.top + 9)
+  check('a second drag builds on the first, also before that is saved', event(twice).date === day(1) && event(twice).endDate === day(3), `${event(twice).date} to ${event(twice).endDate}`)
+  win.webContents.send = send
+  await wait(2200)
+  dispatch({ type: 'event/remove', id: twice })
+
   bar = await box(trip)
   await click(...middle(bar))
   check('a click on the bar opens it', await panel())

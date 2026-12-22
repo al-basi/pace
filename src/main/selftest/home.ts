@@ -165,7 +165,7 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   const told = ({ jump, far }: { jump: number; far: number }) => `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`
   // The page scrolls along with a tile that has focus. That is another motion, so it is kept out of this.
   await js(`document.activeElement.blur()`)
-  const turned = await follow(`window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 }); setTimeout(() => window.pace.undo(), 350)`)
+  const turned = await follow(`window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 }); const back = setInterval(() => { if (apart(at(), first) > 150) { clearInterval(back); window.pace.undo() } }, 10)`)
   check('a change in the middle of a move does not jump', turned.far > 100 && turned.jump < 15, told(turned))
   await wait(3000)
 
