@@ -241,7 +241,6 @@ export function App() {
         }
       }
       if (e.key === 'Escape' && editing && !overlay && !panel) return setEditing(false)
-      if (e.key === 'Escape' && overlay && (overlay.kind === 'subject' || overlay.kind === 'day') && !panel) return setOverlay(null)
       if (typing || mod || e.altKey || overlay || panel) return
       const setView = (v: ViewKind) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: v } })
       switch (e.key) {

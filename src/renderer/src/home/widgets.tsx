@@ -9,17 +9,17 @@ import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type Re
 import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
 import { freeSlots } from '../../../core/freetime'
-import { planStudySessions } from '../../../core/planner'
 import { leftToday, openDeadlines } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
 import type { SubjectStats } from '../../../core/subjects'
 import type { WidgetInstance } from '../../../core/types'
-import { clamp, newId } from '../../../core/util'
+import { clamp } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
 import { DateField } from '../fields'
 import { plural, t } from '../i18n'
 import { MiniMonth } from '../MiniMonth'
+import { usePlanner } from '../planning'
 import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, Segmented, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
@@ -30,22 +30,6 @@ import { NotesWidget } from './NotesWidget'
 import { TodoList, TodoMeta } from './Todo'
 
 export const widgetName = (type: string) => WIDGET_CATALOG.find((w) => w.type === type)?.name ?? type
-
-/** Runs the built-in planner and files the result as a proposal. */
-export function usePlanner() {
-  const { doc, all, tz, today, dispatch, toast } = useStore()
-  const ui = useUi()
-  return (opts: { nextWeek?: boolean; limit?: number; subjectIds?: string[] } = {}) => {
-    const now = Date.now()
-    const weekStart = startOfWeek(today, doc.settings.weekStart)
-    const first = opts.nextWeek ? addDays(weekStart, 7) : today
-    const end = addDays(opts.nextWeek ? first : weekStart, 7)
-    const plan = planStudySessions({ doc, occurrences: all, from: dayStart(first, tz), to: dayStart(end, tz), now, limit: opts.limit, subjectIds: opts.subjectIds })
-    if (!plan.changes.length) return toast(plan.rationale, { error: plan.unplaced > 0 })
-    dispatch({ type: 'proposal/add', proposal: { id: newId(), createdAt: now, source: 'autoplan', rationale: plan.rationale, changes: plan.changes, status: 'pending' } })
-    ui.goTo(first, 'week')
-  }
-}
 
 // ---- Today ----------------------------------------------------------------------
 
@@ -317,7 +301,7 @@ function Backlog() {
       </ul>
       <div className="w-actions">
         <span>{plural(items.length, 'lecture', 'lectures')}</span>
-        <button type="button" className="btn small" onClick={() => plan()} title={t('Fit review sessions into the free time left this week, following your planning rules')}>
+        <button type="button" className="btn small" onClick={() => plan.review()} title={t('Fit review sessions into the free time left this week, following your planning rules')}>
           <Wand2 size={13} /> {t('Plan them')}
         </button>
       </div>

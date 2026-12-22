@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { selectModel } from '../../../core/chatgpt'
 import { currentConversation, findConversations, isAnswering, isOver } from '../../../core/conversations'
 import type { ChatMessage } from '../../../core/types'
-import { usePlanner } from '../home/widgets'
+import { usePlanner } from '../planning'
 import { t } from '../i18n'
 import { api, useChatGpt, useStore, type ProviderStatus } from '../store'
 import { IconButton, Switch } from '../ui'
@@ -252,7 +252,7 @@ function CleanPage({ ready, canSend, onSend, onOpen, onAll }: { ready: boolean; 
             </button>
           ))
         ) : (
-          <button type="button" onClick={() => plan()}>
+          <button type="button" onClick={() => plan.review()}>
             {t('Plan my week without AI')}
           </button>
         )}

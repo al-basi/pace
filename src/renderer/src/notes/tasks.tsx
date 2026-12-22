@@ -4,14 +4,15 @@ import { CalendarPlus, FileUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openTime } from '../../../core/freetime'
 import type { Task } from '../../../core/notes'
-import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtTime, weekdayOf } from '../../../core/time'
-import type { Subject, Todo } from '../../../core/types'
+import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
+import type { Deadline, Subject, Todo } from '../../../core/types'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
-import { DateField } from '../fields'
+import { DateField, MomentField } from '../fields'
 import { t } from '../i18n'
+import { usePlanner } from '../planning'
 import { useStore } from '../store'
-import { Check, IconButton, colorVar, cx } from '../ui'
+import { Check, IconButton, Menu, colorVar, cx } from '../ui'
 
 const QUARTER = 15 * MIN
 
@@ -62,6 +63,9 @@ function useFindTime() {
   }
 }
 
+/** The focus goes somewhere else in the app, not to another window. */
+export const leaves = (e: React.FocusEvent) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus()
+
 interface RowProps {
   task: Task
   /** The list already says which class it is. */
@@ -73,20 +77,50 @@ interface RowProps {
 
 export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} {...rest} /> : <HandInRow task={task} {...rest} />)
 
-function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, hideDay }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
-  const { today, dispatch } = useStore()
-  const ui = useUi()
+function HandInRow({ task: { deadline: d, subject: s, day }, hideClass }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
+  const { doc, tz, today, dispatch } = useStore()
+  const plan = usePlanner()
+  const [editing, setEditing] = useState(false)
+  const update = (patch: Partial<Pick<Deadline, 'title' | 'dueAt' | 'done'>>) => dispatch({ type: 'deadline/update', subjectId: s.id, id: d.id, patch })
+  const time = fmtTime(d.dueAt, tz, doc.settings.hour12)
+  const check = <Check small checked={!!d.done} onChange={(done) => update({ done })} label={d.done ? t('Mark {title} as not handed in', { title: d.title }) : t('Mark {title} as handed in', { title: d.title })} />
+  const remove = (
+    <IconButton label={t('Remove {name}', { name: d.title })} className="on-hover" onClick={() => dispatch({ type: 'deadline/remove', subjectId: s.id, id: d.id })}>
+      <X size={14} />
+    </IconButton>
+  )
+  if (editing)
+    return (
+      <li className="editing" onBlur={(e) => leaves(e) && setEditing(false)}>
+        {check}
+        <div className="task-edit">
+          <TitleField title={d.title} label={t('Hand-in')} onCommit={(title) => update({ title })} onClose={() => setEditing(false)} />
+          <div>
+            <MomentField value={d.dueAt} onCommit={(dueAt) => dueAt && update({ dueAt })} defaultTime="23:59" label={t('Due')} />
+          </div>
+        </div>
+        {remove}
+      </li>
+    )
   return (
-    <li>
-      <Check small checked={false} onChange={() => dispatch({ type: 'deadline/update', subjectId: s.id, id: d.id, patch: { done: true } })} label={t('Mark {title} as handed in', { title: d.title })} />
-      <button type="button" className="row-main" onClick={() => ui.openSubject(s.id)}>
+    <li className={cx(d.done && 'done')}>
+      {check}
+      <button type="button" className="row-main" title={t('Edit')} onClick={() => setEditing(true)}>
         <b>
           <FileUp size={14} aria-label={t('Hand-in')} />
           {d.title}
         </b>
       </button>
       {!hideClass && <ClassTag s={s} />}
-      {!hideDay && <span className={cx('todo-when', day < today && 'late')}>{dayText(day, today)}</span>}
+      <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
+        {day === today ? time : dayText(day, today)}
+      </span>
+      {d.dueAt > Date.now() && (
+        <Menu className="on-hover" label={t('Set time aside for {title}', { title: d.title })} items={[60, 120, 240, 480].map((min) => ({ label: t('{time} of work', { time: fmtDuration(min) }), onSelect: () => plan.handIn(s, d, min) }))}>
+          <CalendarPlus size={15} />
+        </Menu>
+      )}
+      {remove}
     </li>
   )
 }
@@ -114,10 +148,10 @@ function TodoRow({ todo, subject, day, hideClass, hideDay, open }: { todo: Todo;
 
   if (editing)
     return (
-      <li ref={row} className="editing" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && setEditing(false)}>
+      <li ref={row} className="editing" onBlur={(e) => leaves(e) && setEditing(false)}>
         {check}
         <div className="task-edit">
-          <TitleField title={todo.title} onCommit={(title) => update({ title })} onClose={() => setEditing(false)} />
+          <TitleField title={todo.title} label={t('To-do')} onCommit={(title) => update({ title })} onClose={() => setEditing(false)} />
           <div>
             <ClassSelect value={todo.subjectId} onChange={(subjectId) => update({ subjectId })} />
             <DateField value={todo.dueOn ?? ''} clearable onCommit={(v) => update({ dueOn: v || undefined })} aria-label={t('Due')} />
@@ -165,7 +199,7 @@ function plannedText(at: number, today: string, tz: string, hour12: boolean): st
 }
 
 /** Saves on Enter and on leaving. Esc puts the old words back. */
-function TitleField({ title, onCommit, onClose }: { title: string; onCommit(v: string): void; onClose(): void }) {
+function TitleField({ title, label, onCommit, onClose }: { title: string; label: string; onCommit(v: string): void; onClose(): void }) {
   const [text, setText] = useState(title)
   const save = () => {
     if (text.trim() && text.trim() !== title) onCommit(text.trim())
@@ -175,7 +209,7 @@ function TitleField({ title, onCommit, onClose }: { title: string; onCommit(v: s
       autoFocus
       className="row-edit"
       value={text}
-      aria-label={t('To-do')}
+      aria-label={label}
       onChange={(e) => setText(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => {

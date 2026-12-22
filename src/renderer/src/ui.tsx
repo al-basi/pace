@@ -1,7 +1,7 @@
 // Small shared building blocks.
 
 import { Check as CheckIcon, MoreHorizontal, X } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { SWATCHES, isHexColor } from '../../core/util'
 import { t } from './i18n'
 import { api, useStore } from './store'
@@ -200,18 +200,47 @@ export interface MenuItem {
   checked?: boolean
 }
 
-export function Menu({ items, label, children, buttonClass }: { items: MenuItem[]; label: string; children?: ReactNode; buttonClass?: string }) {
+export function Menu({ items, label, children, buttonClass, className }: { items: MenuItem[]; label: string; children?: ReactNode; buttonClass?: string; className?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const button = () => ref.current?.querySelector('button')
+  // Above everything, so no panel cuts it off. Under its button, or over it when there is no room.
+  useLayoutEffect(() => {
+    if (!open) return
+    const el = menu.current!
+    ;(el as HTMLElement & { showPopover(): void }).showPopover()
+    const at = button()!.getBoundingClientRect()
+    const below = at.bottom + 4
+    el.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - el.offsetWidth)}px`
+    el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 ? Math.max(8, at.top - 4 - el.offsetHeight) : below}px`
+    el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+  }, [open])
   useEffect(() => {
     if (!open) return
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const close = (e: Event) => !(e.type === 'mousedown' && ref.current?.contains(e.target as Node)) && setOpen(false)
+    const moves = ['scroll', 'resize'] as const
     document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    for (const m of moves) window.addEventListener(m, close, true)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      for (const m of moves) window.removeEventListener(m, close, true)
+    }
   }, [open])
-  useEscape(() => setOpen(false), open)
+  useEscape(() => {
+    setOpen(false)
+    button()?.focus()
+  }, open)
+  const arrows = (e: React.KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (e.key === 'Tab') setOpen(false)
+    if (!step) return
+    e.preventDefault()
+    const all = [...menu.current!.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus()
+  }
   return (
-    <div className="menu-wrap" ref={ref}>
+    <div className={cx('menu-wrap', className)} ref={ref}>
       {buttonClass ? (
         <button type="button" className={cx(buttonClass, open && 'open')} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {children}
@@ -222,7 +251,7 @@ export function Menu({ items, label, children, buttonClass }: { items: MenuItem[
         </IconButton>
       )}
       {open && (
-        <div className="menu" role="menu">
+        <div ref={menu} className="menu" role="menu" onKeyDown={arrows} {...{ popover: 'manual' }}>
           {items.map((it) => (
             <button
               key={it.label}

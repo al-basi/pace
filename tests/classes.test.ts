@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { attention } from '../src/core/attention'
 import { findEmoji, readClassIcon, searchGlyphs } from '../src/core/class-icon'
 import { defaultDoc } from '../src/core/defaults'
 import { planPicture } from '../src/core/icon-picture'
 import { reduce, undoLabel, type Action } from '../src/core/reducer'
-import { defaultRule, type SubjectStats } from '../src/core/subjects'
-import { DAY, HOUR } from '../src/core/time'
-import type { Deadline, Doc, Occurrence, Subject } from '../src/core/types'
+import { defaultRule } from '../src/core/subjects'
+import type { Deadline, Doc, Subject } from '../src/core/types'
 import { indexAmong } from '../src/core/util'
 
-const tz = 'Europe/Oslo'
-const NOW = Date.UTC(2026, 9, 6, 10)
 const subject = (patch: Partial<Subject> = {}): Subject => ({ id: 's', code: 'MATH2100', name: 'Matematikk 3', color: '#3D6BFF', deadlines: [], rule: defaultRule('MATH2100'), ...patch })
 const deadline = (id: string, dueAt: number, patch: Partial<Deadline> = {}): Deadline => ({ id, title: `Øving ${id}`, dueAt, ...patch })
 const docWith = (...subjects: Subject[]): Doc => ({ ...defaultDoc('2026-10-06'), subjects })
@@ -42,26 +38,6 @@ describe('hand-ins', () => {
   it('say what undo takes back', () => {
     const update = (patch: Partial<Deadline>) => undoLabel({ type: 'deadline/update', subjectId: 's', id: '1', patch })
     expect([update({ done: true }), update({ done: false }), update({ title: 'x' })]).toEqual(['Marked as handed in', 'Marked as not handed in', 'Hand-in changed'])
-  })
-})
-
-describe('what a class needs', () => {
-  const stats = (backlog = 0, total = 10): SubjectStats => ({ subjectId: 's', total, held: 5, reviewed: 5 - backlog, backlog: Array<Occurrence>(backlog).fill({} as Occurrence), upcoming: [] })
-  const kind = (s: Partial<Subject>, st = stats()) => attention(subject(s), st, NOW, tz).kind
-
-  it('puts what cannot wait first', () => {
-    const late = deadline('1', NOW - HOUR)
-    expect(kind({ deadlines: [late], examAt: NOW + DAY }, stats(3))).toBe('exam')
-    expect(kind({ deadlines: [late], examAt: NOW + 2 * DAY }, stats(3))).toBe('overdue')
-    expect(kind({ deadlines: [deadline('1', NOW + 3 * DAY)], examAt: NOW + 5 * DAY }, stats(3))).toBe('due')
-    expect(kind({ deadlines: [deadline('1', NOW + 6 * DAY)], examAt: NOW + 5 * DAY }, stats(3))).toBe('exam')
-    expect(kind({ deadlines: [deadline('1', NOW + 6 * DAY)] }, stats(3))).toBe('catchUp')
-    expect(kind({ deadlines: [deadline('1', NOW + 6 * DAY)] })).toBe('due')
-  })
-
-  it('does not nag about what is done or over', () => {
-    expect(kind({ deadlines: [deadline('1', NOW - DAY, { done: true })], examAt: NOW - 2 * DAY })).toBe('clear')
-    expect(kind({}, stats(0, 0))).toBe('empty')
   })
 })
 

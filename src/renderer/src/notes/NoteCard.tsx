@@ -9,7 +9,7 @@ import { newId } from '../../../core/util'
 import { t } from '../i18n'
 import { api, useStore } from '../store'
 import { IconButton, cx } from '../ui'
-import { ClassSelect, ClassTag } from './tasks'
+import { ClassSelect, ClassTag, leaves } from './tasks'
 
 export function NoteText({ text }: { text: string }) {
   const { title, body } = noteParts(text)
@@ -45,7 +45,7 @@ export function NoteCard({ note, showClass, open }: { note: Note; showClass?: bo
 
   if (editing)
     return (
-      <article ref={card} className="note editing" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && setEditing(false)}>
+      <article ref={card} className="note editing" onBlur={(e) => leaves(e) && setEditing(false)}>
         <NoteField text={note.text} onCommit={(text) => (text.trim() ? dispatch({ type: 'note/update', id: note.id, patch: { text } }) : remove())} onClose={() => setEditing(false)} />
         <ClassSelect value={note.subjectId} onChange={(subjectId) => dispatch({ type: 'note/update', id: note.id, patch: { subjectId } })} />
       </article>

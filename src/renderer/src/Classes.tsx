@@ -1,26 +1,28 @@
-// One column per class: what it is, the one thing it needs, when it meets, and
-// what is left to review and to hand in.
+// One column per class: when it meets, what is left to review and to do, and
+// what was written down about it.
 
-import { Check as CheckIcon, CircleAlert, FileUp, GraduationCap, GripVertical, History, Plus, SearchX } from 'lucide-react'
+import { GraduationCap, GripVertical, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { attention, type Attention } from '../../core/attention'
-import { whenDay } from '../../core/headline'
+import { noteGroups, noteParts, taskGroups } from '../../core/notes'
 import { WEEKDAYS, addDays, dayKey, diffDays, fmtDayShort, fmtTime, minutesOfDay, startOfWeek, weekdayOf } from '../../core/time'
-import type { Deadline, Occurrence, Subject } from '../../core/types'
+import type { Occurrence, Subject } from '../../core/types'
 import { indexAmong } from '../../core/util'
 import { useUi } from './app-context'
 import { ClassMark } from './ClassMark'
 import { AddHandIn } from './HandIns'
-import { LectureBar, usePlanner } from './home/widgets'
+import { LectureBar } from './home/widgets'
 import { t } from './i18n'
+import { TaskRow } from './notes/tasks'
+import { usePlanner } from './planning'
 import { useStore } from './store'
-import { Check, colorVar, cx } from './ui'
+import { colorVar, cx } from './ui'
 import { useReorder } from './use-reorder'
 
 const WHAT: Record<string, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study', other: 'Event' }
 
-/** Hand-ins shown before "more". */
-const FIRST = 3
+/** Shown before "more". */
+const FIRST = 4
+const NOTES = 3
 
 export function Classes() {
   const { doc, dispatch } = useStore()
@@ -82,8 +84,6 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
         )}
       </header>
 
-      <Needs a={attention(s, st, now, tz)} />
-
       <div className="class-week">
         {meets.length > 0 && <WeekStrip meets={meets} />}
         {next ? (
@@ -110,7 +110,7 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
             <div>
               <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.held })}</span>
               {st.backlog.length > 0 && (
-                <button type="button" className="btn small" onClick={() => plan({ subjectIds: [s.id] })} title={t('Fit review sessions into the free time left this week')}>
+                <button type="button" className="btn small" onClick={() => plan.review({ subjectIds: [s.id] })} title={t('Fit review sessions into the free time left this week')}>
                   {t('Catch up {n}', { n: st.backlog.length })}
                 </button>
               )}
@@ -119,7 +119,7 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
         )}
       </div>
 
-      <ToHandIn s={s} />
+      <ToDo s={s} />
 
       <footer>
         {s.examAt && examDays !== null ? (
@@ -141,30 +141,6 @@ function dayName(at: number, today: string, tz: string): string {
   const day = dayKey(at, tz)
   const days = diffDays(today, day)
   return days === 0 ? t('today') : days === 1 ? t('tomorrow') : fmtDayShort(day)
-}
-
-/** What the class needs, in one short sentence. */
-function Needs({ a }: { a: Attention }) {
-  const { now, tz } = useStore()
-  const when = (at: number) => t(whenDay(at, now, tz))
-  const [Icon, text] =
-    a.kind === 'overdue'
-      ? [CircleAlert, a.count > 1 ? t('{n} hand-ins are overdue', { n: a.count }) : t('Overdue: {title}', { title: a.title })]
-      : a.kind === 'due'
-        ? [FileUp, t('Due {when}: {title}', { title: a.title, when: when(a.dueAt) })]
-        : a.kind === 'exam'
-          ? [GraduationCap, t('Exam {when}', { when: when(a.at) })]
-          : a.kind === 'catchUp'
-            ? [History, a.count > 1 ? t('{n} lectures to catch up on', { n: a.count }) : t('One lecture to catch up on')]
-            : a.kind === 'clear'
-              ? [CheckIcon, t('All caught up')]
-              : [SearchX, t('Nothing in the calendar yet')]
-  return (
-    <p className={cx('class-needs', `needs-${a.kind}`)}>
-      <Icon size={16} />
-      <span>{text}</span>
-    </p>
-  )
 }
 
 /** This week in small: the pattern of a class is as easy to recognise as its colour. */
@@ -199,30 +175,21 @@ function WeekStrip({ meets }: { meets: Occurrence[] }) {
   )
 }
 
-function ToHandIn({ s }: { s: Subject }) {
-  const { doc, now, tz, today, dispatch } = useStore()
+/** What there is to do for the class, then the latest of what was written down about it. */
+function ToDo({ s }: { s: Subject }) {
+  const { doc, tz, today } = useStore()
   const ui = useUi()
   const [adding, setAdding] = useState(false)
   const [everything, setEverything] = useState(false)
   const add = useRef<HTMLButtonElement>(null)
-  const { hour12 } = doc.settings
-  const open = s.deadlines.filter((d) => !d.done).sort((a, b) => a.dueAt - b.dueAt)
+  const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => (g.id === 'done' ? [] : g.tasks))
   // One more takes no more room than the button that hides it.
-  const long = open.length > FIRST + 1
-  const visible = long && !everything ? open.slice(0, FIRST) : open
-
-  const due = (d: Deadline) => {
-    const day = dayKey(d.dueAt, tz)
-    if (d.dueAt < now) return t('Overdue, {day}', { day: fmtDayShort(day) })
-    const time = fmtTime(d.dueAt, tz, hour12)
-    const days = diffDays(today, day)
-    return days === 0 ? t('Today, {time}', { time }) : days === 1 ? t('Tomorrow, {time}', { time }) : `${fmtDayShort(day)}, ${time}`
-  }
-
+  const long = tasks.length > FIRST + 1
+  const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), []).flatMap((g) => g.notes)
   return (
-    <div className="class-handins">
+    <div className="class-todo task-group">
       <h3>
-        {t('To hand in')}
+        {t('To do')}
         <button ref={add} type="button" className="class-add" aria-label={t('Add a hand-in to {code}', { code: s.code })} title={t('Add a hand-in')} aria-expanded={adding} onClick={() => setAdding(!adding)}>
           <Plus size={16} />
         </button>
@@ -236,29 +203,40 @@ function ToHandIn({ s }: { s: Subject }) {
           }}
         />
       )}
-      {open.length > 0 ? (
-        <ul>
-          {visible.map((d) => (
-            <li key={d.id}>
-              <Check small checked={false} onChange={() => dispatch({ type: 'deadline/update', subjectId: s.id, id: d.id, patch: { done: true } })} label={t('Mark {title} as handed in', { title: d.title })} />
-              <div>
-                <b>{d.title}</b>
-                <span className={cx(d.dueAt < now ? 'late' : diffDays(today, dayKey(d.dueAt, tz)) < 2 && 'soon')}>{due(d)}</span>
-              </div>
-              <button type="button" className="btn small" onClick={() => ui.askAssistant(t('Plan time for {title} in {code} before it is due.', { title: d.title, code: s.code }), true)}>
-                {t('Plan')}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        !adding && <p>{t('Nothing open.')}</p>
-      )}
+      <ul>
+        {(long && !everything ? tasks.slice(0, FIRST) : tasks).map((task) => (
+          <TaskRow key={task.id} task={task} hideClass />
+        ))}
+      </ul>
       {long && (
         <button type="button" className="class-more" onClick={() => setEverything(!everything)}>
-          {everything ? t('Show fewer') : t('{n} more', { n: open.length - visible.length })}
+          {everything ? t('Show fewer') : t('{n} more', { n: tasks.length - FIRST })}
         </button>
       )}
+      {notes.length > 0 && (
+        <div className="class-notes">
+          {notes.slice(0, NOTES).map((n) => (
+            <button key={n.id} type="button" className="note" onClick={() => ui.openNotes(n.id)}>
+              <NotePreview text={n.text} />
+            </button>
+          ))}
+          {notes.length > NOTES && (
+            <button type="button" className="class-more" onClick={() => ui.openSubject(s.id)}>
+              {t('{n} more', { n: notes.length - NOTES })}
+            </button>
+          )}
+        </div>
+      )}
     </div>
+  )
+}
+
+function NotePreview({ text }: { text: string }) {
+  const { title, body } = noteParts(text)
+  return (
+    <>
+      {title && <b>{title}</b>}
+      <span>{body}</span>
+    </>
   )
 }

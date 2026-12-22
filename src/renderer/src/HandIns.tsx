@@ -1,6 +1,5 @@
-// A class's hand-ins: adding, changing, ticking off and removing them.
+// Adding a hand-in to a class.
 
-import { X } from 'lucide-react'
 import { useState } from 'react'
 import { addDays, atTime, dayKey, minutesOfDay } from '../../core/time'
 import type { Subject } from '../../core/types'
@@ -8,7 +7,6 @@ import { newId } from '../../core/util'
 import { MomentField } from './fields'
 import { t } from './i18n'
 import { useStore } from './store'
-import { Check, CommitInput, IconButton, cx } from './ui'
 
 /** Exercises come weekly: a week after the last one, or in a week. */
 function nextDue(s: Subject, now: number, tz: string): number {
@@ -48,29 +46,5 @@ export function AddHandIn({ s, onDone }: { s: Subject; onDone?(): void }) {
         {t('Add')}
       </button>
     </form>
-  )
-}
-
-export function HandInList({ s }: { s: Subject }) {
-  const { now, dispatch } = useStore()
-  return (
-    <ul className="handins">
-      {s.deadlines.map((d) => {
-        const update = (patch: { title?: string; dueAt?: number; done?: boolean }) => dispatch({ type: 'deadline/update', subjectId: s.id, id: d.id, patch })
-        return (
-          <li key={d.id} className={cx(d.done && 'done', !d.done && d.dueAt < now && 'late')}>
-            <Check small checked={!!d.done} onChange={(done) => update({ done })} label={d.done ? t('Mark {title} as not handed in', { title: d.title }) : t('Mark {title} as handed in', { title: d.title })} />
-            <CommitInput value={d.title} required onCommit={(title) => update({ title: title.trim() })} aria-label={t('What to hand in')} />
-            <MomentField value={d.dueAt} onCommit={(dueAt) => dueAt && update({ dueAt })} defaultTime="23:59" label={t('Due')} />
-            <IconButton label={t('Remove {title}', { title: d.title })} onClick={() => dispatch({ type: 'deadline/remove', subjectId: s.id, id: d.id })}>
-              <X size={13} />
-            </IconButton>
-          </li>
-        )
-      })}
-      <li>
-        <AddHandIn s={s} />
-      </li>
-    </ul>
   )
 }

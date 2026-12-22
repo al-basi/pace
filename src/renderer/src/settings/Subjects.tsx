@@ -8,7 +8,6 @@ import type { Subject, SubjectRule } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
 import { ClassMark } from '../ClassMark'
 import { MomentField } from '../fields'
-import { HandInList } from '../HandIns'
 import { plural, t } from '../i18n'
 import { ClassIconButton } from '../IconPicker'
 import { useStore } from '../store'
@@ -171,10 +170,6 @@ function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): voi
           <CommitInput value={s.rule.excludeWords.join(', ')} onCommit={(v) => rule({ excludeWords: words(v) })} placeholder={t('digital, repetisjon')} aria-label={t('Never a lecture with these words')} />
         </Row>
         <Toggle checked={s.rule.countUnlabeled} onChange={(v) => rule({ countUnlabeled: v })} label={t('Titles that do not say what it is')} />
-      </Group>
-
-      <Group title={t('Hand-ins')}>
-        <HandInList s={s} />
       </Group>
 
       <div className="form-actions">

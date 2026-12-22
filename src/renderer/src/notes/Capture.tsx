@@ -52,7 +52,10 @@ export function Capture({ subject, autoFocus }: { subject?: Subject; autoFocus?:
           if (!e.target.value.trim()) setRefused(false)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            e.currentTarget.blur()
+          }
           if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
           e.preventDefault()
           submit()

@@ -141,10 +141,16 @@
   color: var(--danger);
 }
 
+.task-group .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
 .task-group li {
+  --row-gap: 10px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--row-gap);
   min-height: 36px;
   border-top: 1px solid var(--line);
 }
@@ -217,14 +223,6 @@ li.editing > .check {
 
 .note-group h2 {
   break-after: avoid;
-}
-
-.task-group .icon-btn.on-hover {
-  margin-left: -10px;
-}
-
-.task-group li:is(:hover, :focus-within) > .icon-btn.on-hover {
-  margin-left: 0;
 }
 
 .note {

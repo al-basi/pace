@@ -1425,14 +1425,15 @@
 }
 
 /* Takes no room until it is needed, but the keyboard can still reach it. */
-.icon-btn.on-hover {
+li > .on-hover.on-hover {
+  overflow: hidden;
   width: 0;
-  margin-left: -8px;
+  margin-left: calc(-1 * var(--row-gap, 8px));
   opacity: 0;
 }
 
-li:hover > .icon-btn.on-hover,
-li:focus-within > .icon-btn.on-hover {
+li:hover > .on-hover.on-hover,
+li:focus-within > .on-hover.on-hover {
   width: 26px;
   margin-left: 0;
   opacity: 1;
