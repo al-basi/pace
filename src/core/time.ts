@@ -182,6 +182,11 @@ export function isoWeek(key: string): number {
   return 1 + Math.round(((date.getTime() - firstThursday.getTime()) / DAY - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7)
 }
 
+/** The number of the week a day is in. A week is named after its Thursday, also when it starts on Sunday. */
+export function weekNumber(key: string, weekStart: number): number {
+  return isoWeek(addDays(startOfWeek(key, weekStart), 3))
+}
+
 /** Local ISO string with offset, e.g. 2026-11-16T10:15:00+01:00. */
 export function toLocalIso(ms: number, tz: string): string {
   const p = zonedParts(ms, tz)

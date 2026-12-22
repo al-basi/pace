@@ -12,6 +12,7 @@ One picture fills the window. Everything you work with sits on glass panels abov
 - **A class has a mark.** Its symbol, emoji, picture or letters on its colour (`ClassMark`). Tight places use `plain`, which is the symbol alone.
 - **Suggestions are dashed.** Something the assistant proposes has a dashed outline until you accept it.
 - **The calendar is a grid.** Straight lines, rounded events. The hours stretch to fill the window.
+- **A bar takes days, a block takes hours.** All-day events and events of a day or more are one bar across their days. An exam is filled and outlined, a hand-in is an outline with a circle, and both sit on top of their day in every view.
 
 ## What the user can change
 
@@ -41,7 +42,7 @@ Inter (variable), bundled with the app. Sizes run from `--text-xs` (12 px) to `-
 
 The rail and the header never move. Below the header sit the side bar, the screen and the assistant, and the screen gets what is left. Its layout follows its own width (`stage`), the header follows the width of everything beside the rail (`deck`). See `responsive.css`.
 
-With the assistant open in a window narrower than about 1260 px, the side bar lies over the screen and closes when the screen is used. Day columns under 118 px move the tick below the title, and under 92 px show the title only.
+With the assistant open in a window narrower than about 1260 px, the side bar lies over the screen and closes when the screen is used. When more events overlap than a day has room for, the first ones keep a readable width and a strip counts the rest.
 
 ## Rules
 

@@ -36,42 +36,6 @@
   }
 
 }
-/* Room for the class code beats having the tick at the top. */
-@container day (92px < width <= 118px) {
-  .ev:not(.compact) {
-    padding-right: 6px;
-  }
-
-  .ev:not(.compact) > .check {
-    top: auto;
-    bottom: 8px;
-  }
-
-  .ev:not(.compact) .ev-time,
-  .ev:not(.compact) .ev-loc {
-    padding-right: 18px;
-  }
-
-}
-@container day (max-width: 92px) {
-  .ev {
-    padding: 4px 3px 2px 6px;
-  }
-
-  .ev > .check,
-  .ev-emoji,
-  .ev-time,
-  .ev-loc {
-    display: none;
-  }
-
-  .ev-title {
-    font-size: 11px;
-    letter-spacing: -0.02em;
-    -webkit-line-clamp: 3;
-  }
-
-}
 /* With the chat open there may be no room for the side bar as well. It then lies
    over the stage: the negative margin gives its width back. */
 @container deck (max-width: 1160px) {

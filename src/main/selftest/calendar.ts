@@ -23,9 +23,11 @@ export async function calendar({ dispatch, getDoc, getFeeds, win, wait, js, drag
   // 1. Drag on empty space creates an event.
   const x = sunCol.left + sunCol.width / 2
   await drag(x, yOf(sunCol.top, 10 * 60) + 2, x, yOf(sunCol.top, 11 * 60 + 30) + 2)
+  check('the details panel opens for the new event', await js<boolean>(`!!document.querySelector('.panel input.panel-title')`))
+  for (const ch of 'Selftest walk') win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+  await key('Enter')
   let created = getDoc().events[getDoc().events.length - 1]
   check('drag on empty space creates an event', getDoc().events.length === before + 1 && created.start === atTime(sunday, 600, tz) && created.end === atTime(sunday, 690, tz), `${new Date(created.start).toISOString()} to ${new Date(created.end).toISOString()}`)
-  check('the details panel opens for the new event', await js<boolean>(`!!document.querySelector('.panel input.panel-title')`))
   await key('Escape')
 
   // 2. Drag the block one hour later and one day earlier.

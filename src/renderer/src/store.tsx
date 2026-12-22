@@ -6,7 +6,8 @@ import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
-import type { Calendar, Change, Doc, Feeds, Occurrence, Proposal, SavedView, Subject } from '../../core/types'
+import type { Calendar, Change, Doc, Feeds, LocalEvent, Occurrence, Proposal, SavedView, Subject } from '../../core/types'
+import { useNewEvent } from './new-event'
 
 export interface AppInfo {
   version: string
@@ -129,6 +130,9 @@ interface Store {
   calendars: Map<string, Calendar>
   stats: Map<string, SubjectStats>
   dispatch(action: Action): void
+  /** Shows an event that is saved once something is written in it. */
+  startEvent(event: LocalEvent): void
+  dropNewEvent(keep?: string): void
   toasts: Toast[]
   toast(text: string, opts?: { undo?: boolean; error?: boolean }): void
   dismissToast(id: number): void
@@ -162,7 +166,8 @@ export const useStore = (): Store => useContext(Ctx)!
 let toastId = 1
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [doc, setDoc] = useState<Doc | null>(null)
+  const [saved, setDoc] = useState<Doc | null>(null)
+  const { doc, dispatch, startEvent, dropNewEvent } = useNewEvent(saved, api.dispatch)
   const [feeds, setFeeds] = useState<Feeds>({})
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [labels, setLabels] = useState<{ undo: string | null; redo: string | null }>({ undo: null, redo: null })
@@ -298,7 +303,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ...derived,
     compare,
     setCompare,
-    dispatch: api.dispatch,
+    dispatch,
+    startEvent,
+    dropNewEvent,
     toasts,
     toast,
     dismissToast
