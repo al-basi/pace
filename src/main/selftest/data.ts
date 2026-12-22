@@ -1,10 +1,10 @@
 // Nothing you type is lost, nothing half-typed is saved, and undo undoes one thing.
 
-import { addDays, atTime, dayKey, fmtHHMM, minutesOfDay, startOfWeek } from '../../core/time'
+import { HOUR, MIN, addDays, atTime, dayKey, fmtHHMM, minutesOfDay, startOfWeek } from '../../core/time'
 import type { LocalEvent } from '../../core/types'
 import type { Driver } from './driver'
 
-export async function data({ dispatch, getDoc, win, wait, js, click, key, rectOf, has, press, check }: Driver): Promise<void> {
+export async function data({ dispatch, getDoc, win, wait, js, click, key, rectOf, has, press, check, remindersAt }: Driver): Promise<void> {
   const tz = getDoc().settings.timezone
   const monday = addDays(startOfWeek(dayKey(Date.now(), tz), 1), 7)
   const cal = getDoc().calendars.find((c) => c.kind === 'local' && c.visible)!
@@ -121,6 +121,15 @@ export async function data({ dispatch, getDoc, win, wait, js, click, key, rectOf
   check('undo leaves a calendar hidden that was hidden since', !getDoc().events.some((e) => e.id === 'undo-b') && getDoc().events.some((e) => e.id === 'undo-a') && getDoc().calendars.find((c) => c.id === cal.id)!.visible === false)
   dispatch({ type: 'calendar/update', id: cal.id, patch: { visible: true } })
   dispatch({ type: 'event/remove', id: 'undo-a' })
+
+  // Reminders.
+  const soon = Date.now() + 10 * MIN
+  remindersAt(Date.now())
+  dispatch({ type: 'event/add', event: { id: 'remind', calendarId: cal.id, title: 'Remind me', start: soon + 5000, end: soon + HOUR } })
+  const first = remindersAt(Date.now() + 6000).map((r) => r.title)
+  const again = remindersAt(Date.now() + 9000).map((r) => r.title)
+  check('an event reminds once, ten minutes ahead', first.includes('Remind me') && !again.includes('Remind me'), first.join())
+  dispatch({ type: 'event/remove', id: 'remind' })
 
   // Dialogs.
   await key(',', ['control'])

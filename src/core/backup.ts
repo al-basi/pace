@@ -252,6 +252,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
   const r = isObj(input.rules) ? input.rules : {}
   const ui = isObj(input.ui) ? input.ui : {}
   const hhmm = (v: unknown, fallback: string) => (typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? v : fallback)
+  const leads = isObj(s.reminders) ? s.reminders : {}
+  const lead = (k: keyof Doc['settings']['reminders']) => (leads[k] === null ? null : range(leads[k], 0, 7 * 24 * 60, DEFAULT_SETTINGS.reminders[k]!))
   const overlays: Doc['overlays'] = {}
   if (isObj(input.overlays)) {
     for (const [k, v] of Object.entries(input.overlays)) {
@@ -293,7 +295,9 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       chatEfforts: perProvider(s.chatEfforts),
       reviewChanges: s.reviewChanges !== false,
       focusMinutes: range(s.focusMinutes, 1, 180, DEFAULT_SETTINGS.focusMinutes),
-      breakMinutes: range(s.breakMinutes, 1, 60, DEFAULT_SETTINGS.breakMinutes)
+      breakMinutes: range(s.breakMinutes, 1, 60, DEFAULT_SETTINGS.breakMinutes),
+      reminders: { events: lead('events'), handIns: lead('handIns'), exams: lead('exams') },
+      keepRunning: s.keepRunning === true
     }),
     rules: {
       earliestStart: hhmm(r.earliestStart, DEFAULT_RULES.earliestStart),

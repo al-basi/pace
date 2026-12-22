@@ -20,6 +20,7 @@ import { ChatProblem, openAccount, type ChatGptAccount } from './chatgpt/account
 import type { fakeOpenAi } from './chatgpt/fake'
 import { chatGptProvider } from './chatgpt/provider'
 import { listModels, type ApiDeps } from './chatgpt/responses'
+import { iconFile, startBackground } from './background'
 import { fetchFeed, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
@@ -27,6 +28,8 @@ import { runSelfTest } from './selftest'
 import { Store } from './store'
 
 app.setName('Chroniq')
+// Windows shows notifications only for an app it can name: the installed one by its id, a development build by its file.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'app.chroniq.calendar' : process.execPath)
 // Native date and time fields follow this locale: 24-hour clock, day before month.
 app.commandLine.appendSwitch('lang', 'en-GB')
 const selfTestMode = process.argv.includes('--selftest')
@@ -38,6 +41,7 @@ else if (screenshotMode) app.setPath('userData', join(app.getPath('temp'), `chro
 if (!app.requestSingleInstanceLock()) app.quit()
 
 let win: BrowserWindow | null = null
+let background: ReturnType<typeof startBackground> | null = null
 let store: Store
 let doc: Doc
 let feeds: Feeds = {}
@@ -82,9 +86,15 @@ function dispatch(action: Action, internal = false): void {
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
   }
-  if (action.type === 'settings/update' && action.patch.theme) nativeTheme.themeSource = doc.settings.theme
+  if (action.type === 'settings/update') applySettings()
   store.save(doc)
   broadcast()
+}
+
+/** Settings that live outside the window. */
+function applySettings(): void {
+  nativeTheme.themeSource = doc.settings.theme
+  background?.apply()
 }
 
 function undo(): void {
@@ -490,7 +500,7 @@ function replaceAll(nextDoc: Doc, nextFeeds: Feeds): void {
   undoStack.length = 0
   redoStack.length = 0
   for (const [id, feed] of Object.entries(feeds)) store.saveFeed(id, feed)
-  nativeTheme.themeSource = doc.settings.theme
+  applySettings()
   store.save(doc)
   store.flush()
   broadcastFeeds()
@@ -508,6 +518,7 @@ function createWindow(): void {
     show: false,
     ...(screenshotMode ? { useContentSize: true } : {}),
     backgroundColor: '#0B0B0C',
+    icon: iconFile(),
     titleBarStyle: 'hidden',
     ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#FFFFFF', height: 34 } } : { trafficLightPosition: { x: 16, y: 17 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }
@@ -515,6 +526,7 @@ function createWindow(): void {
   win.once('ready-to-show', () => !screenshotMode && win?.show())
   win.on('focus', () => win?.flashFrame(false))
   win.on('closed', () => (win = null))
+  win.on('session-end', () => store.flush())
   // Links never navigate the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
@@ -525,11 +537,16 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-app.on('second-instance', () => {
+/** Brings the window to the front. With a day (or 'today'), the calendar opens there. */
+function openWindow(day?: string): void {
   if (!win) return
   if (win.isMinimized()) win.restore()
+  win.show()
   win.focus()
-})
+  if (day) dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day === 'today' ? today() : day, view: doc.ui.view === 'month' ? 'week' : doc.ui.view } }, true)
+}
+
+app.on('second-instance', () => openWindow())
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
@@ -567,9 +584,12 @@ app.whenReady().then(async () => {
     store.flush()
   })
 
+  background = startBackground({ open: openWindow, getDoc: () => doc, getFeeds: () => feeds, file: screenshotMode ? null : join(app.getPath('userData'), 'reminded.txt') })
   createWindow()
+  background.watchWindow(win!)
+  background.apply()
   if (selfTestMode) {
-    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake! })
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, remindersAt: (now) => background!.look(now) })
       .catch((err) => {
         console.error('SELFTEST FAILED', err)
         return false

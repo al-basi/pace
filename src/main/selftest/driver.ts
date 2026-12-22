@@ -2,6 +2,7 @@
 
 import type { BrowserWindow } from 'electron'
 import { isAnswering } from '../../core/conversations'
+import type { Reminder } from '../../core/reminders'
 import type { Action } from '../../core/reducer'
 import type { Doc, Feeds } from '../../core/types'
 import type { fakeOpenAi } from '../chatgpt/fake'
@@ -10,6 +11,8 @@ export interface Hooks {
   dispatch(action: Action): void
   getDoc(): Doc
   getFeeds(): Feeds
+  /** What the app would remind of at that moment, counted from the last time it was asked. */
+  remindersAt(now: number): Reminder[]
   /** The stand-in for OpenAI. Nothing here reaches the real one. */
   openAi: ReturnType<typeof fakeOpenAi>
 }

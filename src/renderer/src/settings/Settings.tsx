@@ -71,6 +71,23 @@ function NumberField({ label, hint, value, min, max, step, onChange }: { label: 
   )
 }
 
+function LeadField({ label, value, options, onChange }: { label: string; value: number | null; options: number[]; onChange(v: number | null): void }) {
+  const text = (m: number) => (m === 0 ? t('When it starts') : m < 60 ? t('{n} minutes before', { n: m }) : m === 60 ? t('1 hour before') : m < 1440 ? t('{n} hours before', { n: m / 60 }) : m === 1440 ? t('1 day before') : m === 10080 ? t('1 week before') : t('{n} days before', { n: m / 1440 }))
+  const all = value === null || options.includes(value) ? options : [...options, value].sort((a, b) => a - b)
+  return (
+    <Field label={label} row>
+      <select value={value ?? 'off'} onChange={(e) => onChange(e.target.value === 'off' ? null : Number(e.target.value))}>
+        <option value="off">{t('Off')}</option>
+        {all.map((m) => (
+          <option key={m} value={m}>
+            {text(m)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  )
+}
+
 function General() {
   const { doc, dispatch } = useStore()
   const s = doc.settings
@@ -105,6 +122,12 @@ function General() {
         <Switch checked={s.showWeekends} onChange={(v) => set({ showWeekends: v })} label={t('Show weekends')} />
         <Switch checked={s.showWeekNumbers} onChange={(v) => set({ showWeekNumbers: v })} label={t('Show week numbers')} />
         <Switch checked={s.dimPast} onChange={(v) => set({ dimPast: v })} label={t('Tone down days and events that have passed')} hint={t('They stay editable.')} />
+      </Group>
+      <Group title={t('Reminders')}>
+        <LeadField label={t('Lectures and events')} value={s.reminders.events} options={[0, 5, 10, 15, 30, 60]} onChange={(events) => set({ reminders: { ...s.reminders, events } })} />
+        <LeadField label={t('Hand-ins')} value={s.reminders.handIns} options={[60, 180, 1440, 2880, 10080]} onChange={(handIns) => set({ reminders: { ...s.reminders, handIns } })} />
+        <LeadField label={t('Exams')} value={s.reminders.exams} options={[180, 1440, 2880, 10080]} onChange={(exams) => set({ reminders: { ...s.reminders, exams } })} />
+        <Switch checked={s.keepRunning} onChange={(v) => set({ keepRunning: v })} label={t('Keep running when the window is closed')} hint={t('Chroniq stays by the clock in the taskbar. Without this, reminders only come while it is open.')} />
       </Group>
       <Group title={t('Time and term')}>
         <Field label={t('Time zone')} hint={zoneError || t('For example Europe/Oslo. Daylight saving time is handled for you')} row>

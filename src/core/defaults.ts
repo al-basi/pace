@@ -33,7 +33,9 @@ export const DEFAULT_SETTINGS: Settings = {
   chatEfforts: {},
   reviewChanges: true,
   focusMinutes: 25,
-  breakMinutes: 5
+  breakMinutes: 5,
+  reminders: { events: 10, handIns: 24 * 60, exams: 24 * 60 },
+  keepRunning: false
 }
 
 /** Home grid: 12 columns, and rows that let six of them fill the window. Sizes are [columns, rows]. */

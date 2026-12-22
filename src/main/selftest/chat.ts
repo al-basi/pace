@@ -11,7 +11,7 @@ export async function chat({ dispatch, getDoc, openAi, js, key, has, until, pres
   check('C opens the assistant, which asks to connect', await has('.chat .connect button', 'Continue with ChatGPT'))
   await press('.chat .connect button', 'Continue with ChatGPT')
   check('signing in brings the models of the account', await until(() => has('.model-btn', 'GPT Large')))
-  check('the first sign-in says whose plan is used, once', await has('.chat .connect', 'You’re using your ChatGPT plan'))
+  check('the first sign-in says whose plan is used, once', await until(() => has('.chat .connect', 'You’re using your ChatGPT plan')))
   await press('.chat .connect button', 'Got it')
   check('the welcome goes away', !(await has('.chat .connect')))
 

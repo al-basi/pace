@@ -164,6 +164,10 @@ export interface Settings {
   reviewChanges: boolean
   focusMinutes: number
   breakMinutes: number
+  /** Minutes ahead for each kind. null = no reminder. */
+  reminders: { events: number | null; handIns: number | null; exams: number | null }
+  /** Closing the window leaves the app in the tray, so reminders still arrive. */
+  keepRunning: boolean
 }
 
 export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas'
