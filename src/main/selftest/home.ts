@@ -246,6 +246,24 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   }
   dispatch({ type: 'widget/reset' })
 
+  // ---- Study sessions that did not happen ----
+  const yesterday = Date.now() - 26 * 60 * 60000
+  dispatch({ type: 'event/add', event: { id: 'missed', calendarId: getDoc().events[0].calendarId, title: 'Selftest session', start: yesterday, end: yesterday + 60 * 60000, category: 'study', subjectId: null } })
+  dispatch({ type: 'widget/add', widget: widget('studyLoad'), to: 0 })
+  await wait(600)
+  await press('.widget-studyLoad header .widget-meta')
+  await wait(500)
+  const moves = getDoc().proposals.at(-1)?.changes.flatMap((c) => (c.op === 'update_event' && c.eventId === 'missed' ? [c.patch.start ?? 0] : [])) ?? []
+  check('a study session that did not happen can get a new time', getDoc().ui.screen === 'calendar' && moves.length === 1 && moves[0] > Date.now(), moves.join())
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+  await wait(400)
+  check('and is not offered twice', !(await has('.widget-studyLoad header .widget-meta')))
+  const offer = getDoc().proposals.at(-1)!
+  dispatch({ type: 'proposal/resolve', proposalId: offer.id, accept: [], reject: offer.changes.map((c) => c.id), at: Date.now() })
+  dispatch({ type: 'event/remove', id: 'missed' })
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+  await wait(400)
+
   // ---- Habits ----
   dispatch({ type: 'widget/add', widget: widget('habits'), to: 0 })
   await wait(600)

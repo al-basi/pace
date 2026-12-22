@@ -92,6 +92,10 @@
   white-space: nowrap;
 }
 
+button.widget-meta:hover {
+  background: var(--sunken);
+}
+
 .widget > header select.widget-meta {
   min-height: 0;
   height: 24px;

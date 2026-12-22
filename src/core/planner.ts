@@ -166,14 +166,15 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
 
 // ---- Sessions that did not happen ----
 
-/** Study sessions of the last week that are over and not ticked off, oldest first. */
+/** Study sessions of the last week that are over, not ticked off and without a new time waiting for a yes, oldest first. */
 export function missedSessions(doc: Doc, occurrences: Occurrence[], now: number): LocalEvent[] {
   const study = new Map(occurrences.filter((o) => o.source === 'local' && o.category === 'study').map((o) => [o.eventId, o]))
   const reviewed = new Set(occurrences.filter((o) => o.done).map((o) => o.key))
   const planned = new Set(doc.events.filter((e) => !e.done && e.end > now).flatMap((e) => e.linkedLectureKeys ?? []))
+  const moving = new Set(doc.proposals.flatMap((p) => (p.status === 'pending' ? p.changes : [])).flatMap((c) => (c.op === 'update_event' && c.status === 'pending' && c.patch.start ? [c.eventId] : [])))
   return doc.events
     .filter((e) => {
-      if (!study.has(e.id) || e.done || e.allDay || e.end > now || e.end < now - 7 * DAY) return false
+      if (!study.has(e.id) || moving.has(e.id) || e.done || e.allDay || e.end > now || e.end < now - 7 * DAY) return false
       // Its lectures were gone through some other way, or already have a new session.
       const lectures = e.linkedLectureKeys ?? []
       return !lectures.length || lectures.some((k) => !reviewed.has(k) && !planned.has(k))

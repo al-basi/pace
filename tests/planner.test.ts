@@ -71,6 +71,9 @@ describe('sessions that did not happen', () => {
     expect([a.end - a.start, b.end - b.start]).toEqual([90 * MIN, HOUR])
     for (const e of [a, b]) expect(e.start > at('2027-01-11', 20) && e.end < now + 7 * DAY).toBe(true)
     expect(planMissed({ doc: make(), occurrences: [], now }).changes).toEqual([])
+    // While the suggestion waits for an answer, the same is not suggested again.
+    const waiting = { ...doc, proposals: [{ id: 'p', createdAt: now, source: 'autoplan' as const, rationale: '', status: 'pending' as const, changes: plan.changes }] }
+    expect(missedSessions(waiting, occ(waiting), now)).toEqual([])
   })
 })
 

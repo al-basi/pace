@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { selectModel } from '../../../core/chatgpt'
 import { currentConversation, findConversations, isAnswering, isOver } from '../../../core/conversations'
 import type { ChatMessage } from '../../../core/types'
-import { usePlanner } from '../planning'
+import { useMissed, usePlanner } from '../planning'
 import { t } from '../i18n'
 import { api, useChatGpt, useStore, type ProviderStatus } from '../store'
 import { IconButton, Switch } from '../ui'
@@ -222,6 +222,7 @@ export function Chat({ open, request, onTaken, onClose }: { open: boolean; reque
 function CleanPage({ ready, canSend, onSend, onOpen, onAll }: { ready: boolean; canSend: boolean; onSend(text: string): void; onOpen(id: string): void; onAll(): void }) {
   const { doc } = useStore()
   const plan = usePlanner()
+  const missed = useMissed()
   const recent = findConversations(doc.conversations)
   return (
     <div className="chat-clean">
@@ -254,6 +255,11 @@ function CleanPage({ ready, canSend, onSend, onOpen, onAll }: { ready: boolean; 
         ) : (
           <button type="button" onClick={() => plan.review()}>
             {t('Plan my week without AI')}
+          </button>
+        )}
+        {missed > 0 && (
+          <button type="button" onClick={() => plan.missed()}>
+            {missed === 1 ? t('Move the study session I missed') : t('Move the {n} study sessions I missed', { n: missed })}
           </button>
         )}
       </div>

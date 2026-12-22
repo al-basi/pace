@@ -1,11 +1,18 @@
 // The built-in planner. What it finds is filed as a suggestion, for the user to accept.
 
-import { planHandIn, planMissed, planStudySessions, type PlanResult } from '../../core/planner'
+import { useMemo } from 'react'
+import { missedSessions, planHandIn, planMissed, planStudySessions, type PlanResult } from '../../core/planner'
 import { addDays, dayKey, dayStart, startOfWeek } from '../../core/time'
 import type { Deadline, Subject } from '../../core/types'
 import { newId } from '../../core/util'
 import { useUi } from './app-context'
 import { useStore } from './store'
+
+/** How many study sessions of the last week did not happen. */
+export function useMissed(): number {
+  const { doc, all, now } = useStore()
+  return useMemo(() => missedSessions(doc, all, now).length, [doc, all, now])
+}
 
 export function usePlanner() {
   const { doc, all, tz, today, dispatch, toast } = useStore()

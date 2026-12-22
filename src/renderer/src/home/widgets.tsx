@@ -19,7 +19,7 @@ import { setDone, useUi } from '../app-context'
 import { DateField } from '../fields'
 import { plural, t } from '../i18n'
 import { MiniMonth } from '../MiniMonth'
-import { usePlanner } from '../planning'
+import { useMissed, usePlanner } from '../planning'
 import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, Segmented, colorVar, cx } from '../ui'
 import { focusTimer, useFocusTimer } from './focus-timer'
@@ -422,6 +422,16 @@ function Deadlines() {
 
 // ---- Study time this week -----------------------------------------------------------------------------
 
+function MissedMeta() {
+  const plan = usePlanner()
+  const missed = useMissed()
+  return missed ? (
+    <button type="button" className="widget-meta" title={t('Find new times for the study sessions that did not happen')} onClick={() => plan.missed()}>
+      {t('Move {n} missed', { n: missed })}
+    </button>
+  ) : null
+}
+
 function StudyLoad() {
   const { doc, visible, now, tz, today } = useStore()
   const weekStart = startOfWeek(today, doc.settings.weekStart)
@@ -752,7 +762,7 @@ export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): R
   backlog: { render: () => <Backlog /> },
   progress: { render: (p) => <ProgressBar {...p} />, configurable: true },
   deadlines: { render: () => <Deadlines />, Meta: DeadlineMeta },
-  studyLoad: { render: () => <StudyLoad /> },
+  studyLoad: { render: () => <StudyLoad />, Meta: MissedMeta },
   weekLoad: { render: () => <WeekLoad /> },
   heatmap: { render: () => <Heatmap /> },
   streak: { render: () => <Streak /> },
