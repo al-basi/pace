@@ -184,7 +184,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await press('.settings .cv-disconnect')
   await press('.settings .menu button', 'Keep the hand-ins')
   check('disconnecting can keep the hand-ins', imported() === before && before > 0 && !JSON.parse(readFileSync(join(userData, 'canvas.json'), 'utf8')).secret && !existsSync(join(userData, 'data', 'canvas.json')))
-  await press('.group button', 'Connect Canvas')
+  await press('.set-group button', 'Connect Canvas')
   check('and Settings leads back to connecting', !(await has('.settings-nav')) && (await has('.cv-connect')))
 
   await press('.cv-connect .segmented button', 'Calendar feed')

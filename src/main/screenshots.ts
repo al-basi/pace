@@ -267,7 +267,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   // ---- Settings ----
   await click('.rail [aria-label="Settings"]')
   await shot('settings-general')
-  for (const tab of ['Classes', 'Planning rules', 'Assistant', 'Data and templates', 'Calendars']) {
+  for (const tab of ['Classes', 'Planning', 'Assistant', 'Data', 'Calendars']) {
     await clickText('.settings-nav button', tab)
     await shot(`settings-${tab.toLowerCase().split(' ')[0]}`)
   }

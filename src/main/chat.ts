@@ -156,7 +156,8 @@ const claude: ChatProvider = {
     { id: 'sonnet', label: 'Sonnet (balanced)' },
     { id: 'opus', label: 'Opus (most capable)' }
   ],
-  note: 'Runs your installed Claude Code with every built-in tool switched off. It can only use the calendar tools, and only propose changes.',
+  // Every built-in tool is switched off. It has the calendar tools, and can only propose changes.
+  note: '',
   async detect() {
     const [path] = await which('claude')
     if (!path) return { installed: false }
@@ -238,7 +239,9 @@ const codex: ChatProvider = {
   name: 'Codex',
   models: [{ id: '', label: 'Default' }],
   experimental: true,
-  note: 'Experimental. Codex cannot switch off its built-in shell, so Pace runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
+  // Codex cannot switch off its shell, so it runs in its strictest sandbox: read-only, no network, no approval
+  // prompts, in an empty temporary folder. Reading files is what that sandbox still allows.
+  note: 'Experimental. It can read files on this computer.',
   async detect() {
     const cmd = await codexCommand()
     if (!cmd) return { installed: false }

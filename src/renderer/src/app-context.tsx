@@ -6,7 +6,7 @@ import { addDays, addMonths } from '../../core/time'
 import type { Doc, LocalEvent, Occurrence, ViewKind } from '../../core/types'
 import { newId } from '../../core/util'
 
-export type SettingsTab = 'general' | 'calendars' | 'subjects' | 'rules' | 'assistant' | 'connect' | 'data'
+export type SettingsTab = 'general' | 'calendars' | 'subjects' | 'rules' | 'assistant' | 'data'
 
 export interface Ui {
   /** Open the details panel for an occurrence, next to the element that shows it. */

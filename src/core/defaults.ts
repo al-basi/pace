@@ -145,7 +145,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'semester',
     name: 'Regular semester',
-    description: 'Keep up with lectures week by week. Adds a study plan and deadline calendar, and widgets for progress and the week ahead.',
+    description: 'The week, the lectures to go through and what to hand in',
     calendars: [
       { name: 'Study plan', color: '#8B5CF6' },
       { name: 'Deadlines', color: '#E5484D' },
@@ -157,7 +157,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'exam',
     name: 'Exam period',
-    description: 'Count down and catch up. Adds an exam prep calendar, longer study days, and widgets for exam status, backlog and focus.',
+    description: 'Longer study days, a countdown and what is left to learn',
     calendars: [
       { name: 'Exam prep', color: '#F97316' },
       { name: 'Study plan', color: '#8B5CF6' }
@@ -168,7 +168,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'minimal',
     name: 'Just a calendar',
-    description: 'A quiet setup with today, deadlines and your notes.',
+    description: 'The month, today, hand-ins and notes',
     calendars: [{ name: 'Personal', color: '#3D6BFF' }],
     widgets: ['calMonth', 'agenda', 'deadlines', 'note']
   }

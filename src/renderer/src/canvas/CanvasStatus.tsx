@@ -1,11 +1,12 @@
 // How the connection is doing, and the way out of it. On the Canvas screen and in Settings.
 
-import { RefreshCw } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
 import { assistantReads, type CanvasProblemCode, type CanvasView } from '../../../core/canvas'
 import { dayKey, fmtDayShort, fmtTime } from '../../../core/time'
 import { t } from '../i18n'
 import { api, useStore } from '../store'
 import { IconButton, Menu, Switch, cx } from '../ui'
+import { Group } from '../settings/parts'
 import { useCanvas } from './use-canvas'
 
 /** Trying again does not help here: the login itself is the problem. */
@@ -64,15 +65,15 @@ export function CanvasSettings({ onClose }: { onClose(): void }) {
     onClose()
   }
   return (
-    <section className="group">
-      <h3>{t('Canvas')}</h3>
+    <Group title={t('Canvas')}>
       {view?.connection ? (
         <CanvasStatus view={view} onReconnect={show} />
       ) : (
-        <button type="button" className="btn" onClick={show}>
+        <button type="button" className="set-row set-add" onClick={show}>
+          <Plus size={16} />
           {t('Connect Canvas')}
         </button>
       )}
-    </section>
+    </Group>
   )
 }

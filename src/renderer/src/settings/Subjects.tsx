@@ -1,18 +1,19 @@
-// Subjects: everything about a subject is edited here, including the rule that
-// decides which events are its lectures. The rule shows its effect live.
+// The classes, and everything about one of them, including the rule that decides
+// which events are its lectures. The rule shows its effect live.
 
-import { ClassMark } from '../ClassMark'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defaultRule, matchesSubject } from '../../../core/subjects'
 import type { Subject, SubjectRule } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
+import { ClassMark } from '../ClassMark'
 import { MomentField } from '../fields'
 import { HandInList } from '../HandIns'
 import { plural, t } from '../i18n'
 import { ClassIconButton } from '../IconPicker'
 import { useStore } from '../store'
-import { ColorField, CommitInput, Field, IconButton, Switch, colorVar, cx } from '../ui'
+import { CommitInput, Menu, cx } from '../ui'
+import { ColorDot, Fold, Group, Row, Toggle } from './parts'
 
 const words = (s: string) =>
   s
@@ -21,8 +22,8 @@ const words = (s: string) =>
     .filter(Boolean)
 
 export function SubjectsTab({ initial }: { initial?: string }) {
-  const { doc, stats, dispatch } = useStore()
-  const [selected, setSelected] = useState<string | null>(initial && initial !== 'new' ? initial : (doc.subjects[0]?.id ?? null))
+  const { doc, dispatch } = useStore()
+  const [selected, setSelected] = useState<string | null>(initial && initial !== 'new' ? initial : null)
 
   const add = () => {
     const subject: Subject = { id: newId(), code: 'NEW101', name: '', color: pickColor(doc.subjects.map((s) => s.color)), deadlines: [], rule: defaultRule('NEW101') }
@@ -36,39 +37,39 @@ export function SubjectsTab({ initial }: { initial?: string }) {
     add()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const subject = doc.subjects.find((s) => s.id === selected)
 
+  const subject = doc.subjects.find((s) => s.id === selected)
+  if (subject) return <SubjectEditor key={subject.id} subject={subject} onBack={() => setSelected(null)} />
   return (
-    <div className="split">
-      <div className="split-list">
-        {doc.subjects.map((s, i) => (
-          <div key={s.id} className={cx('split-item', s.id === selected && 'on', s.archived && 'archived')} style={colorVar(s.color)}>
-            <button type="button" onClick={() => setSelected(s.id)}>
-              <ClassMark s={s} />
-              <span>
-                <strong>{s.code}</strong>
-                <em>{s.archived ? t('archived') : s.name || t('No name yet')}</em>
-              </span>
-              {!!stats.get(s.id)?.backlog.length && <span className="side-debt">{stats.get(s.id)!.backlog.length}</span>}
-            </button>
-            <IconButton label={t('Move up')} onClick={() => dispatch({ type: 'subject/move', id: s.id, to: i - 1 })} className={i === 0 ? 'disabled' : ''}>
-              <ArrowUp size={13} />
-            </IconButton>
-            <IconButton label={t('Move down')} onClick={() => dispatch({ type: 'subject/move', id: s.id, to: i + 1 })} className={i === doc.subjects.length - 1 ? 'disabled' : ''}>
-              <ArrowDown size={13} />
-            </IconButton>
-          </div>
-        ))}
-        <button type="button" className="btn" onClick={add}>
-          <Plus size={14} /> {t('Add class')}
-        </button>
-      </div>
-      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Classes tie lectures, exams and hand-ins together. Add one, or subscribe to your timetable and Pace will suggest them from the course codes.')}</p>}</div>
-    </div>
+    <Group title={t('Classes')}>
+      {doc.subjects.map((s, i) => (
+        <div key={s.id} className={cx('set-row set-item set-class', s.archived && 'archived')}>
+          <button type="button" onClick={() => setSelected(s.id)}>
+            <ClassMark s={s} />
+            <span className="set-name">{s.name || s.code}</span>
+            <span className="set-about">{s.archived ? t('Archived') : s.name && s.code}</span>
+            <ChevronRight size={16} />
+          </button>
+          <Menu
+            label={t('More for {name}', { name: s.code })}
+            items={[
+              { label: t('Move up'), disabled: i === 0, onSelect: () => dispatch({ type: 'subject/move', id: s.id, to: i - 1 }) },
+              { label: t('Move down'), disabled: i === doc.subjects.length - 1, onSelect: () => dispatch({ type: 'subject/move', id: s.id, to: i + 1 }) },
+              { label: s.archived ? t('Bring back') : t('Archive'), onSelect: () => dispatch({ type: 'subject/update', id: s.id, patch: { archived: s.archived ? undefined : true } }) },
+              { label: t('Delete'), danger: true, onSelect: () => dispatch({ type: 'subject/remove', id: s.id }) }
+            ]}
+          />
+        </div>
+      ))}
+      <button type="button" className="set-row set-add" onClick={add}>
+        <Plus size={16} />
+        {t('Add a class')}
+      </button>
+    </Group>
   )
 }
 
-function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(): void }) {
+function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): void }) {
   const { doc, all, stats, dispatch } = useStore()
   const update = (patch: Partial<Subject>) => dispatch({ type: 'subject/update', id: s.id, patch })
   const rule = (patch: Partial<SubjectRule>) => update({ rule: { ...s.rule, ...patch } })
@@ -85,19 +86,30 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
       counts[o.category] = (counts[o.category] ?? 0) + 1
       if (!samples.has(o.title)) samples.set(o.title, o.category)
     }
-    return { total, counts, samples: [...samples.entries()].slice(0, 6) }
+    return { total, counts, samples: [...samples.entries()].slice(0, 8) }
   }, [all, s.id])
-  // Events that mention the subject but are excluded by the calendar filter, to explain surprises.
+  // Events that mention the class but are excluded by the calendar filter, to explain surprises.
   const nearMisses = useMemo(() => (s.rule.calendarIds.length ? all.filter((o) => o.subjectId !== s.id && matchesSubject({ ...s, rule: { ...s.rule, calendarIds: [] } }, o.calendarId, o.title)).length : 0), [all, s])
+  const kinds = Object.entries(matched.counts).sort((a, b) => b[1] - a[1])
 
   return (
-    <div className="form">
-      <div className="form-row">
-        <Field label={t('Code')} hint={t('Short name shown in the calendar')}>
+    <div className="set-subject">
+      <button type="button" className="set-back" onClick={onBack}>
+        <ChevronLeft size={16} />
+        {t('Classes')}
+      </button>
+      <header>
+        <ClassIconButton s={s} size={48} />
+        <CommitInput className="set-title" value={s.name} onCommit={(v) => update({ name: v.trim() })} placeholder={t('Name')} aria-label={t('Name')} />
+      </header>
+      <Group>
+        <Row label={t('Code')}>
           <CommitInput
             value={s.code}
+            required
+            aria-label={t('Code')}
             onCommit={(v) => {
-              const code = v.trim() || s.code
+              const code = v.trim()
               // Keep the rule in step when it still just matches the old code.
               const followsCode = s.rule.match.length === 1 && s.rule.match[0] === s.code
               update({ code, ...(followsCode ? { rule: { ...s.rule, match: [code] } } : {}) })
@@ -105,93 +117,81 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
             autoFocus={s.code === 'NEW101'}
             onFocus={(e) => s.code === 'NEW101' && e.currentTarget.select()}
           />
-        </Field>
-        <div className="field">
-          <span className="field-label">{t('Icon')}</span>
-          <ClassIconButton s={s} size={44} />
-        </div>
-      </div>
-      <Field label={t('Full name')}>
-        <CommitInput value={s.name} onCommit={(v) => update({ name: v.trim() })} placeholder={t('Matematikk 3')} />
-      </Field>
-      <Field label={t('Colour')} hint={t('Used for blocks, progress bars and proposals')}>
-        <ColorField value={s.color} onChange={(color) => update({ color })} />
-      </Field>
-      <div className="form-row">
-        <Field label={t('Exam')} hint={t('Date and time')}>
+        </Row>
+        <Row label={t('Colour')}>
+          <ColorDot value={s.color} label={t('Colour')} onChange={(color) => update({ color })} />
+        </Row>
+        <Row label={t('Exam')}>
           <MomentField value={s.examAt} clearable onCommit={(examAt) => update({ examAt })} defaultTime="09:00" label={t('Exam')} />
-        </Field>
-        <Field label={t('Lectures in total')} hint={t('If you know it. Otherwise counted from the calendar')}>
-          <CommitInput type="number" min={0} value={s.totalLectures ? String(s.totalLectures) : ''} placeholder={String(st?.total ?? 0)} onCommit={(v) => update({ totalLectures: Number(v) > 0 ? Math.round(Number(v)) : undefined })} />
-        </Field>
-      </div>
-      <Switch checked={!!s.autoAttend} onChange={(v) => update({ autoAttend: v || undefined })} label={t('Count attended lectures as done automatically')} hint={t('For classes where showing up is enough. Otherwise a lecture is done only when you tick it off.')} />
+        </Row>
+        <Row label={t('Lectures in all')}>
+          <label className="set-num">
+            <CommitInput type="number" min={0} value={s.totalLectures ? String(s.totalLectures) : ''} placeholder={String(st?.total ?? 0)} aria-label={t('Lectures in all')} onCommit={(v) => update({ totalLectures: Number(v) > 0 ? Math.round(Number(v)) : undefined })} />
+          </label>
+        </Row>
+        <Toggle checked={!!s.autoAttend} onChange={(v) => update({ autoAttend: v || undefined })} label={t('Being there is enough')} hint={t('Lectures count as done when they are over')} />
+      </Group>
 
-      <h4>{t('Which events belong to this class')}</h4>
-      <Field label={t('Text contains any of')} hint={t('Comma-separated. Usually the course code')}>
-        <CommitInput value={s.rule.match.join(', ')} onCommit={(v) => rule({ match: words(v) })} placeholder={s.code} />
-      </Field>
-      <Field label={t('Only in these calendars')} hint={t('None ticked means all calendars')}>
-        <div className="checks">
-          {doc.calendars.map((c) => (
-            <label key={c.id}>
-              <input type="checkbox" checked={s.rule.calendarIds.includes(c.id)} onChange={(e) => rule({ calendarIds: e.target.checked ? [...s.rule.calendarIds, c.id] : s.rule.calendarIds.filter((x) => x !== c.id) })} />
-              {c.name}
-            </label>
-          ))}
-        </div>
-      </Field>
-      <h4>{t('Which of them are lectures')}</h4>
-      <p className="hint">{t('Built in: “Forelesning” and “Lecture” are lectures; “Øving”, “Lab”, “Kollokvie”, “Seminar” and “Eksamen” are their own types and do not count toward lecture progress.')}</p>
-      <div className="form-row">
-        <Field label={t('Also a lecture if it contains')} hint={t('Comma-separated, optional')}>
-          <CommitInput value={s.rule.lectureWords.join(', ')} onCommit={(v) => rule({ lectureWords: words(v) })} placeholder={t('plenum, F1')} />
-        </Field>
-        <Field label={t('Never a lecture if it contains')} hint={t('Comma-separated, optional')}>
-          <CommitInput value={s.rule.excludeWords.join(', ')} onCommit={(v) => rule({ excludeWords: words(v) })} placeholder={t('digital, repetisjon')} />
-        </Field>
-      </div>
-      <Switch checked={s.rule.countUnlabeled} onChange={(v) => rule({ countUnlabeled: v })} label={t('Count events with no type as lectures')} hint={t('For calendars where the title is just the course name.')} />
-
-      <div className="rule-preview">
-        <strong>
-          {matched.total
-            ? t('This rule matches {n}: {parts}.', {
-                n: plural(matched.total, 'event', 'events'),
-                parts: Object.entries(matched.counts)
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([k, v]) => `${v} ${t(k)}`)
-                  .join(', ')
-              })
-            : t('This rule matches no events yet.')}
-        </strong>
-        {matched.samples.map(([title, cat]) => (
-          <span key={title} className="rule-sample">
-            <span className={cx('pill', cat === 'lecture' ? 'good' : 'muted')}>{t(cat)}</span> {title}
+      <Group title={t('Its events')}>
+        <Row label={t('Title has')} hint={t('Separate with commas')}>
+          <CommitInput value={s.rule.match.join(', ')} onCommit={(v) => rule({ match: words(v) })} placeholder={s.code} aria-label={t('Title has')} />
+        </Row>
+        <Row label={t('In')}>
+          <span className="set-chips">
+            <button type="button" aria-pressed={!s.rule.calendarIds.length} onClick={() => rule({ calendarIds: [] })}>
+              {t('Any calendar')}
+            </button>
+            {doc.calendars.map((c) => {
+              const on = s.rule.calendarIds.includes(c.id)
+              return (
+                <button key={c.id} type="button" aria-pressed={on} onClick={() => rule({ calendarIds: on ? s.rule.calendarIds.filter((x) => x !== c.id) : [...s.rule.calendarIds, c.id] })}>
+                  {c.name}
+                </button>
+              )
+            })}
           </span>
-        ))}
-        {nearMisses > 0 && <span className="hint">{t('{n} more mention it in calendars that are not ticked.', { n: nearMisses })}</span>}
-      </div>
+        </Row>
+        <Fold label={matched.total ? plural(matched.total, 'event found', 'events found') : t('No events found')} value={kinds.map(([k, v]) => `${v} ${t(k)}`).join(', ')}>
+          <ul className="set-samples">
+            {matched.samples.map(([title, cat]) => (
+              <li key={title}>
+                {title} <em>{t(cat)}</em>
+              </li>
+            ))}
+            {nearMisses > 0 && <li>{t('{n} more in calendars that are not chosen', { n: nearMisses })}</li>}
+          </ul>
+        </Fold>
+      </Group>
 
-      <h4>{t('Hand-ins')}</h4>
-      <HandInList s={s} />
+      <Group title={t('Its lectures')} note={t('Titles with “Forelesning” or “Lecture” always count')}>
+        <Row label={t('Also with')}>
+          <CommitInput value={s.rule.lectureWords.join(', ')} onCommit={(v) => rule({ lectureWords: words(v) })} placeholder={t('plenum, F1')} aria-label={t('Also a lecture with these words')} />
+        </Row>
+        <Row label={t('Never with')}>
+          <CommitInput value={s.rule.excludeWords.join(', ')} onCommit={(v) => rule({ excludeWords: words(v) })} placeholder={t('digital, repetisjon')} aria-label={t('Never a lecture with these words')} />
+        </Row>
+        <Toggle checked={s.rule.countUnlabeled} onChange={(v) => rule({ countUnlabeled: v })} label={t('Titles that do not say what it is')} />
+      </Group>
+
+      <Group title={t('Hand-ins')}>
+        <HandInList s={s} />
+      </Group>
 
       <div className="form-actions">
-        <button type="button" className="btn" onClick={() => update({ archived: s.archived ? undefined : true })}>
-          {s.archived ? t('Bring back from archive') : t('Archive class')}
+        <button type="button" className="btn small" onClick={() => update({ archived: s.archived ? undefined : true })}>
+          {s.archived ? t('Bring back') : t('Archive')}
         </button>
         <button
           type="button"
-          className="btn danger"
+          className="btn small danger"
           onClick={() => {
             dispatch({ type: 'subject/remove', id: s.id })
-            onDeleted()
+            onBack()
           }}
         >
-          <Trash2 size={14} /> {t('Delete class')}
+          {t('Delete')}
         </button>
       </div>
-      <p className="hint">{t('Archiving hides a finished class but keeps its history. Deleting can be undone with Ctrl+Z.')}</p>
     </div>
   )
 }

@@ -112,7 +112,8 @@ async function icons(driver: Driver): Promise<void> {
 
   await key(',', ['control'])
   await press('.settings-nav button', 'Classes')
-  await tap('.split-detail .mark-btn')
+  await press('.set-class button', first().name)
+  await tap('.set-subject .mark-btn')
   await press('.picker-kinds button', 'Letters')
   check('the same choice is in the settings', icon() === '{"kind":"letters"}')
   await key('Escape')
@@ -252,13 +253,13 @@ async function moving(driver: Driver): Promise<void> {
 }
 
 /** Ten classes in awkward colours, in the smallest window that matters. */
-async function room({ dispatch, getDoc, js, check, wait, win, press, has, key }: Driver): Promise<void> {
+async function room({ dispatch, getDoc, js, check, wait, win, press, key }: Driver): Promise<void> {
   const extra = ['#FFFF00', '#101010', '#FFFFFF', '#00FF00', '#000080', '#FF0000'].map((color, i): Subject => ({ id: `x${i}`, code: `LONG${1000 + i}`, name: 'Internasjonaliseringsteori og kommunikasjonsvitenskap', color, deadlines: [], rule: defaultRule(`LONG${1000 + i}`) }))
   for (const subject of extra) dispatch({ type: 'subject/add', subject })
   dispatch({ type: 'ui/update', patch: { screen: 'classes', dockOpen: true } })
   await wait(400)
   await press('.class:nth-child(5) .btn', 'Choose its events')
-  check('a class without events leads to its settings', await has('.split-detail', 'LONG1000') || (await js<boolean>(`[...document.querySelectorAll('.split-detail input')].some((i) => i.value === 'LONG1000')`)))
+  check('a class without events leads to its settings', await js<boolean>(`[...document.querySelectorAll('.set-subject input')].some((i) => i.value === 'LONG1000')`))
   await key('Escape')
   const { theme } = getDoc().settings
   for (const [w, h] of [[1480, 920], [1100, 720]]) {

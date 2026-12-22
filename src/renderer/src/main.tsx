@@ -11,6 +11,7 @@ import './styles/chat.css'
 import './styles/canvas.css'
 import './styles/notes.css'
 import './styles/overlays.css'
+import './styles/settings.css'
 import './styles/responsive.css'
 
 createRoot(document.getElementById('root')!).render(
