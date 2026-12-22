@@ -66,9 +66,9 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
     /** Courses that keep their announcements to themselves. */
     silent: new Set<number>([104]),
     courses: [
-      { id: 101, course_code: `MATH2100-${semester(0).short}`, name: `MATH2100 Matematikk 3 (${semester(0).long})`, score: 88.4, grade: 'B' },
-      { id: 102, course_code: 'COMP2200', name: 'Algoritmer og datastrukturer', score: 92.5, grade: 'A' },
-      { id: 103, course_code: 'PHYS1250 V1', name: 'Fysikk' },
+      { id: 101, course_code: `MATH2100-${semester(0).short}`, name: `MATH2100 Calculus 3 (${semester(0).long})`, score: 88.4, grade: 'B' },
+      { id: 102, course_code: 'COMP2200', name: 'Algorithms and data structures', score: 92.5, grade: 'A' },
+      { id: 103, course_code: 'PHYS1250 V1', name: 'Physics' },
       { id: 104, course_code: 'HMS0001', name: 'HMS-kurs for laboratoriearbeid' },
       { id: 105, course_code: 'EXPH0300', name: 'EXPH0300 Examen philosophicum' }
     ] as FakeCourse[],
@@ -78,19 +78,19 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
       { id: 202, course_code: `TDT4100-${last.short}`, name: `TDT4100 Objektorientert programmering (${last.long})`, score: 91, grade: 'A' },
       { id: 203, course_code: 'TMA4245', name: 'TMA4245 Statistikk', term: { id: 8, name: last.long, start_at: null, end_at: null } },
       // The same course as 103, taken a year ago.
-      { id: 204, course_code: `PHYS1250-${before.short}`, name: `PHYS1250 Fysikk (${before.long})` },
-      { id: 205, course_code: `TMA4100-${before.short}`, name: `TMA4100 Matematikk 1 (${before.long})`, score: 77, grade: 'C' },
+      { id: 204, course_code: `PHYS1250-${before.short}`, name: `PHYS1250 Physics (${before.long})` },
+      { id: 205, course_code: `MATH1100-${before.short}`, name: `MATH1100 Calculus 1 (${before.long})`, score: 77, grade: 'C' },
       { id: 206, course_code: 'FORKURS', name: 'Forkurs i matematikk', concluded: true, end_at: new Date(now() - 480 * DAY).toISOString() },
       { id: 207, course_code: 'MTDT', name: 'Programside datateknologi', created_at: new Date(now() - 850 * DAY).toISOString(), term: { id: 1, name: 'Default term', start_at: '2015-01-01T00:00:00Z', end_at: null } }
     ] as FakeCourse[],
     handIns: [
-      { id: 9001, course: 101, title: 'Øving 8', dueAt: at(-12), points: 10, submissions: { submitted: true, graded: true, excused: false, late: false, missing: false, needs_grading: false }, score: 9, gradedAt: at(-9, 14, 5) },
-      { id: 9002, course: 101, title: 'Øving 9', dueAt: at(-5), points: 10, submissions: { submitted: true, graded: false, excused: false, late: true, missing: false, needs_grading: true } },
+      { id: 9001, course: 101, title: 'Exercise 8', dueAt: at(-12), points: 10, submissions: { submitted: true, graded: true, excused: false, late: false, missing: false, needs_grading: false }, score: 9, gradedAt: at(-9, 14, 5) },
+      { id: 9002, course: 101, title: 'Exercise 9', dueAt: at(-5), points: 10, submissions: { submitted: true, graded: false, excused: false, late: true, missing: false, needs_grading: true } },
       // The demo week already has this one, typed in by hand.
-      { id: 9003, course: 101, title: 'Øving 10', dueAt: at(3), points: 10, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
-      { id: 9004, course: 102, title: 'Øving 8: Minimale spenntrær', dueAt: at(-2), points: 100, submissions: { submitted: false, graded: false, excused: false, late: false, missing: true, needs_grading: false } },
+      { id: 9003, course: 101, title: 'Exercise 10', dueAt: at(3), points: 10, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
+      { id: 9004, course: 102, title: 'Exercise 8: Minimum spanning trees', dueAt: at(-2), points: 100, submissions: { submitted: false, graded: false, excused: false, late: false, missing: true, needs_grading: false } },
       { id: 9005, course: 102, title: 'Quiz: Flyt i nettverk', dueAt: at(1, 12, 0), points: 5, type: 'quiz', behind: 5501, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
-      { id: 9006, course: 102, title: 'Øving 10: Maks-flyt', dueAt: at(12), points: 100, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
+      { id: 9006, course: 102, title: 'Exercise 10: Max flow', dueAt: at(12), points: 100, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
       { id: 9007, course: 103, title: 'Lab report 5', dueAt: at(6, 16, 0), points: 20, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
       { id: 9008, course: 103, title: 'Lab report 3', dueAt: at(-16, 16, 0), points: 20, submissions: { submitted: true, graded: true, excused: false, late: false, missing: false, needs_grading: false }, score: 17.5, gradedAt: at(-1, 9, 30) },
       { id: 9009, course: 104, title: 'Sikkerhetstest', dueAt: at(9, 12, 0), points: 20, submissions: { submitted: false, graded: false, excused: false, late: false, missing: false, needs_grading: false } },
@@ -132,7 +132,7 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
       },
       {
         id: 7004,
-        title: 'Åpen veiledning før innlevering',
+        title: 'Open help session before the hand-in',
         context_code: 'course_105',
         posted_at: new Date(now() - 9 * DAY).toISOString(),
         user_name: 'Per Lund',

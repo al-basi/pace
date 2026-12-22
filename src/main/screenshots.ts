@@ -79,7 +79,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   // ---- Canvas, against the stand-in school ----
   const canvasShots = async () => {
     // Eight courses at once is about as many as a student takes.
-    const extra = [['COMP2410', 'Kommunikasjon, tjenester og nett'], ['TDT4145', 'Datamodellering og databaser'], ['TIØ4101', 'Organisasjon og økonomi']]
+    const extra = [['COMP2410', 'Computer networks'], ['COMP2450', 'Databases'], ['ECON1010', 'Economics']]
     extra.forEach(([code, name], i) => {
       const id = 106 + i
       school.courses.push({ id, course_code: code, name: `${code} ${name}`, score: 84 + i * 3, grade: 'B' })
@@ -177,7 +177,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     dispatch({ type: 'chat/add', conversationId, message: { id: `${conversationId}-a`, role: 'assistant', text: answered, at: at + 20_000 } })
   }
   talk(23, 'What should I read before the physics lab?', 'Chapter 7 covers it.')
-  talk(9, 'Plan for my exam in Matematikk 3', 'Start with Laplace transforms.')
+  talk(9, 'Plan for my exam in Calculus 3', 'Start with Laplace transforms.')
   talk(4, 'Move my run to Sunday', 'Done.')
   talk(2, 'When do I have two free hours?', 'Friday from 14:15.')
   talk(1, 'I was sick yesterday, move what I missed', 'Nothing left to move.')
@@ -213,7 +213,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
       ...Array.from({ length: 6 }, (_, i) => timed(`Group ${i + 1}`, 6, 600 + i * 10, 720))
     ]
     dispatch({ type: 'event/addMany', events })
-    const handIn = { id: newId(), title: 'Øving 11', dueAt: atTime(addDays(monday, 3), 1439, tz) }
+    const handIn = { id: newId(), title: 'Exercise 11', dueAt: atTime(addDays(monday, 3), 1439, tz) }
     dispatch({ type: 'deadline/add', subjectId: first.id, deadline: handIn })
     dispatch({ type: 'subject/update', id: second.id, patch: { examAt: atTime(addDays(monday, 3), 540, tz) } })
     for (const theme of ['dark', 'light'] as const) {

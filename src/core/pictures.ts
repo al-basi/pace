@@ -3,15 +3,7 @@
 // To add one: put both files there and a line here.
 
 export const PICTURES = [
-  { id: 'default', name: 'Mountain' },
-  // Oil paintings, painted after the artworks in ref-pics/background.
-  { id: 'race-car', name: 'Race car' },
-  { id: 'golf-trip', name: 'Golf trip' },
-  { id: 'lake-view', name: 'Lake view' },
-  { id: 'blue-tower', name: 'Blue tower' },
-  { id: 'private-jet', name: 'Private jet' },
-  { id: 'colosseum', name: 'Colosseum' },
-  { id: 'red-tower', name: 'Red tower' }
+  { id: 'default', name: 'Mountain' }
 ] as const
 
 /**
@@ -29,4 +21,45 @@ export function headlineShade(rgba: ArrayLike<number>): number {
 }
 
 export type PictureId = (typeof PICTURES)[number]['id']
-export const PICTURE_IDS = PICTURES.map((p) => p.id)
+/** One of the app's pictures, or one the user added: a file in the data folder, never in the document or a backup. */
+export type PictureChoice = PictureId | `own:${string}`
+
+const OWN_ID = /^[a-z0-9][a-z0-9-]{0,59}$/
+export const isOwnId = (id: unknown): id is string => typeof id === 'string' && OWN_ID.test(id)
+
+/** The id of the user's own picture, or null for one of the app's. */
+export const ownPictureId = (choice: PictureChoice): string | null => (choice.startsWith('own:') ? choice.slice(4) : null)
+
+/** Reads a saved choice. A name the app does not have means a picture of the user's own by that name. */
+export function readPictureChoice(v: unknown, fallback: PictureChoice): PictureChoice {
+  if (typeof v !== 'string') return fallback
+  if (PICTURES.some((p) => p.id === v)) return v as PictureId
+  // There was room for one own picture before, and it had no name.
+  if (v === 'own') return 'own:background'
+  const id = v.replace(/^own:/, '')
+  return isOwnId(id) ? `own:${id}` : fallback
+}
+
+/** An id for a picture file the user adds, not yet in use. */
+export function newPictureId(fileName: string, taken: string[]): string {
+  const base =
+    fileName
+      .replace(/\.[^.]*$/, '')
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+/, '')
+      .slice(0, 50)
+      .replace(/-+$/, '') || 'picture'
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? base : `${base}-${n}`
+    if (!taken.includes(id)) return id
+  }
+}
+
+/** "race-car" reads "Race car". */
+export const pictureName = (id: string): string => {
+  const words = id.replace(/-+/g, ' ')
+  return words[0].toUpperCase() + words.slice(1)
+}

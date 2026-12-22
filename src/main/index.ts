@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, safeStorage, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,6 +16,7 @@ import { suggestSubjects } from '../core/subjects'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
 import type { Calendar, Doc, Feeds } from '../core/types'
+import type { UpdateView } from '../core/update'
 import { newId, pickColor } from '../core/util'
 import { openConnection, type CanvasConnection } from './canvas/connection'
 import type { fakeCanvas } from './canvas/fake'
@@ -31,7 +32,9 @@ import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
 import { bringOldData } from './old-data'
 import { runSelfTest } from './selftest'
+import { ownPictures } from './own-pictures'
 import { Store } from './store'
+import { startUpdates, type Updates } from './updates'
 
 app.setName('Pace')
 // Windows shows notifications only for an app it can name: the installed one by its id, a development build by its file.
@@ -65,6 +68,9 @@ let store: Store
 let doc: Doc
 let feeds: Feeds = {}
 let startupWarning: string | undefined
+let updates: Updates | null = null
+/** What the self-test pretends the updater found. */
+let shownUpdate: UpdateView | null = null
 let firstRun = false
 /** What the school's Canvas said last. Its hand-ins are in `doc`, and are put back in after anything that could change them. */
 let canvasSnapshot: CanvasSnapshot | null = null
@@ -463,9 +469,6 @@ function writeClaudeDesktopConfig(): { ok: boolean; path: string; error?: string
   }
 }
 
-const pictureFile = () => join(app.getPath('userData'), 'background.jpg')
-const ownPicture = () => (existsSync(pictureFile()) ? `data:image/jpeg;base64,${readFileSync(pictureFile()).toString('base64')}` : null)
-
 // ---- IPC --------------------------------------------------------------------------------
 
 function registerIpc(): void {
@@ -548,16 +551,23 @@ function registerIpc(): void {
   ipcMain.handle('canvas:refresh', () => canvas.refresh())
   ipcMain.on('canvas:shown', () => void canvas.refreshDue(CANVAS_LOOK_MINUTES))
   ipcMain.on('canvas:disconnect', (_e, handIns: 'keep' | 'remove') => disconnectCanvas(handIns))
-  ipcMain.handle('picture:pick', async () => {
-    const res = await dialog.showOpenDialog(win!, { title: 'Choose a background', filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png'] }], properties: ['openFile'] })
-    if (res.canceled || !res.filePaths[0]) return {}
-    const image = nativeImage.createFromPath(res.filePaths[0])
-    if (image.isEmpty()) return { error: 'That picture could not be read. Use a JPG or PNG.' }
-    // Kept small enough to load at every start.
-    writeFileSync(pictureFile(), (image.getSize().width > 2560 ? image.resize({ width: 2560, quality: 'best' }) : image).toJPEG(86))
-    return { dataUrl: ownPicture() }
+  const pictures = ownPictures(app.getPath('userData'))
+  ipcMain.handle('pictures:list', () => pictures.list())
+  ipcMain.handle('pictures:full', (_e, id: string) => pictures.full(id))
+  ipcMain.handle('pictures:add', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Add backgrounds', filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png'] }], properties: ['openFile', 'multiSelections'] })
+    if (res.canceled) return { added: [] }
+    const added = res.filePaths.flatMap((path) => pictures.add(path) ?? [])
+    return { added, ...(added.length < res.filePaths.length ? { error: 'Not every picture could be read. Use JPG or PNG.' } : {}) }
   })
-  ipcMain.handle('picture:own', () => ownPicture())
+  // The recycle bin, because this may be the only copy.
+  ipcMain.handle('pictures:remove', (_e, id: string) => pictures.remove(id, async (path) => (screenshotMode ? rmSync(path) : shell.trashItem(path))))
+  ipcMain.handle('update:get', () => shownUpdate ?? updates?.view() ?? { state: 'idle' })
+  ipcMain.handle('update:check', () => updates?.check())
+  ipcMain.on('update:install', () => {
+    store.flush()
+    updates?.install()
+  })
   ipcMain.handle('chat:providers', () => detectProviders())
   ipcMain.on('chat:send', (_e, text: string, images?: IncomingImage[]) => void sendChat(text, images))
   ipcMain.handle('chat:pickImages', async () => {
@@ -688,15 +698,29 @@ app.whenReady().then(async () => {
   app.on('will-quit', () => {
     activeChat?.cancel()
     toolServer?.close()
+    updates?.close()
     store.flush()
   })
 
   background = startBackground({ open: openWindow, getDoc: () => doc, getFeeds: () => feeds, file: screenshotMode ? null : join(app.getPath('userData'), 'reminded.txt') })
+  const announce = (view: UpdateView) => win?.webContents.send('update', view)
+  updates = await startUpdates({
+    load: async () => {
+      // Only the self-test may name another place to look, to try an update against a stand-in.
+      const standIn = selfTestMode ? process.env.PACE_UPDATE_FEED : undefined
+      if (!app.isPackaged || (screenshotMode && !standIn)) return null
+      const { autoUpdater } = (await import('electron-updater')).default
+      if (standIn) autoUpdater.setFeedURL({ provider: 'generic', url: standIn })
+      return autoUpdater
+    },
+    automatic: () => doc.settings.autoUpdate,
+    changed: announce
+  })
   createWindow()
   background.watchWindow(win!)
   background.apply()
   if (selfTestMode) {
-    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool!, userData: app.getPath('userData'), remindersAt: (now) => background!.look(now) })
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool!, userData: app.getPath('userData'), remindersAt: (now) => background!.look(now), updates, showUpdate: (view) => announce((shownUpdate = view)) })
       .catch((err) => {
         console.error('SELFTEST FAILED', err)
         return false

@@ -1,10 +1,13 @@
 // What works on every screen: the rail, the side bar, shortcuts.
 
+import { dialog, nativeImage } from 'electron'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DAY } from '../../core/time'
 import { PICTURES } from '../../core/pictures'
 import type { Driver } from './driver'
 
-export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait }: Driver): Promise<void> {
+export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait }: Driver): Promise<void> {
   const ui = () => getDoc().ui
   const focused = (selector: string) => js<boolean>(`!!document.activeElement?.closest(${JSON.stringify(selector)})`)
   const gone = async (selector: string) => !(await has(selector))
@@ -42,15 +45,43 @@ export async function shell({ dispatch, getDoc, win, js, click, key, rectOf, has
   check('every picture can be chosen, loads, and is shown as it is', seen.size === PICTURES.length && names.length === PICTURES.length + 1 && new Set(names).size === names.length, names.join(', '))
   check('and has a small copy to choose it by', await js<boolean>(`Promise.all([...document.querySelectorAll('.look-pictures button')].slice(0, ${PICTURES.length}).map((b) => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth <= 320); i.onerror = () => r(false); i.src = getComputedStyle(b).backgroundImage.slice(5, -2) }))).then((all) => all.every(Boolean))`))
   const shade = () => js<number>(`+getComputedStyle(document.querySelector('#root > .backdrop'), '::before').opacity`)
-  const shades: Record<string, number> = {}
-  for (const id of ['golf-trip', 'private-jet'] as const) {
-    dispatch({ type: 'settings/update', patch: { look: { ...getDoc().settings.look, picture: id } } })
-    await wait(250)
-    shades[id] = await shade()
+  const shades: number[] = []
+  mkdirSync(join(userData, 'pictures'), { recursive: true })
+  for (const [id, grey] of [['bright', 235], ['dark', 30]] as const) {
+    writeFileSync(join(userData, 'pictures', `${id}.jpg`), nativeImage.createFromBitmap(Buffer.alloc(1600 * 1000 * 4, grey), { width: 1600, height: 1000 }).toJPEG(80))
+    dispatch({ type: 'settings/update', patch: { look: { ...getDoc().settings.look, picture: `own:${id}` } } })
+    await wait(400)
+    shades.push(await shade())
   }
-  check('a bright picture is darkened behind the headline, a dark one is left alone', shades['golf-trip'] > 0.3 && shades['golf-trip'] < 0.6 && shades['private-jet'] === 0, JSON.stringify(shades))
+  check('a bright picture is darkened behind the headline, a dark one is left alone', shades[0] > 0.3 && shades[0] < 0.65 && shades[1] === 0, shades.join(', '))
+  // The user's own pictures.
+  const picture = join(userData, 'My Holiday (2).png')
+  writeFileSync(picture, nativeImage.createFromBitmap(Buffer.alloc(3000 * 1500 * 4, 90), { width: 3000, height: 1500 }).toPNG())
+  const realDialog = dialog.showOpenDialog
+  dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picture, picture] })) as typeof dialog.showOpenDialog
+  await press('.look-pictures button:last-child')
+  await wait(1500)
+  dialog.showOpenDialog = realDialog
+  const file = join(userData, 'pictures', 'my-holiday-2-2.jpg')
+  check('own pictures are added, the last one is shown', getDoc().settings.look.picture === 'own:my-holiday-2-2' && existsSync(file) && (await shownPicture()).startsWith('url("data:image/jpeg'), getDoc().settings.look.picture)
+  check('and kept no wider than the window needs', nativeImage.createFromPath(file).getSize().width === 2880)
+  check('they stand with the others', await has('.look-pictures [aria-label="My holiday 2"]'))
+  check('nothing about their contents is in the document', !JSON.stringify(getDoc()).includes(readFileSync(file).toString('base64').slice(0, 200)))
+  await press('.look button', 'Remove My holiday 2 2')
+  await wait(500)
+  check('one can be removed again, and the mountain is back', !existsSync(file) && getDoc().settings.look.picture === 'default' && (await gone('.look-pictures [aria-label="My holiday 2 2"]')) && existsSync(join(userData, 'pictures', 'my-holiday-2.jpg')))
   await key('Escape')
   check('Esc closes the look panel', await gone('.look'))
+
+  // ---- A new version ----
+  check('nothing is said about updates while there is none', await gone('.update-btn'))
+  showUpdate({ state: 'ready', version: '9.9.9' })
+  await wait(300)
+  check('a downloaded version offers a restart in the header', await has('.update-btn', 'Restart to update'))
+  await key(',', ['control'])
+  check('and in the settings', await has('.set-row', '9.9.9 is ready'))
+  showUpdate({ state: 'idle' })
+  await key('Escape')
   dispatch({ type: 'settings/update', patch: { look: start } })
 
   // ---- The chat opens and closes ----

@@ -21,14 +21,14 @@ export const GLYPHS = {
   leaf: ['miljø', 'environment', 'økolog', 'ecolog', 'bærekraft', 'sustain'],
   mountain: ['geolog', 'geofys', 'berg'],
   telescope: ['astro', 'space', 'romfart'],
-  code: ['program', 'software', 'programvare', 'informatikk', 'informatics', 'web'],
+  code: ['program', 'software', 'programvare', 'informatikk', 'informatics', 'comput', 'web'],
   network: ['algorit', 'datastruktur', 'data struct', 'graph'],
   terminal: ['operativ', 'operating', 'system'],
   database: ['database', 'datamodell'],
   cpu: ['datamaskin', 'computer arch', 'maskinvare', 'hardware'],
   binary: ['diskret', 'discrete', 'logikk', 'logic', 'krypt', 'crypt'],
   bot: ['robot', 'kunstig', 'artificial', 'machine learn', 'maskinlær'],
-  radio: ['kommunikasjon', 'communication', 'nett', 'telecom', 'signal'],
+  radio: ['kommunikasjon', 'communication', 'network', 'nett', 'telecom', 'signal'],
   circuit: ['elektronikk', 'electronic', 'krets', 'circuit', 'digital'],
   zap: ['elkraft', 'energi', 'energy', 'power'],
   cog: ['maskin', 'mekanikk', 'mechanic', 'machine'],
@@ -77,7 +77,9 @@ export function suggestGlyph(s: Pick<Subject, 'code' | 'name'>): Glyph | null {
     }
   if (best) return best.glyph
   const code = s.code.toLowerCase()
-  return GLYPH_NAMES.find((g) => (GLYPHS[g] as string[]).some((w) => w.length === 3 && code.startsWith(w))) ?? null
+  const letters = code.match(/^\p{L}+/u)?.[0] ?? ''
+  // "TMA" is known as it is. "MATH" and "PHYS" are the start of a word that is.
+  return GLYPH_NAMES.find((g) => (GLYPHS[g] as string[]).some((w) => (w.length === 3 && code.startsWith(w)) || (letters.length > 3 && w.startsWith(letters)))) ?? null
 }
 
 /** Symbols for a search. Both the start of a word and a longer form of one count, so "math" and "mathematics" find the same. */

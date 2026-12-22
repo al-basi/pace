@@ -26,6 +26,7 @@ import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
 import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
+import { ownPictureId, type PictureId } from '../../core/pictures'
 import { pictureUrl, shadeFor } from './pictures'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
@@ -77,7 +78,7 @@ export function App() {
 
   const [editing, setEditing] = useState(false)
   const [lookOpen, setLookOpen] = useState(false)
-  const [ownPicture, setOwnPicture] = useState<string | null>(null)
+  const [ownPicture, setOwnPicture] = useState<{ id: string; url: string | null } | null>(null)
   const { look } = doc.settings
 
   // ---- The look ----
@@ -90,10 +91,16 @@ export function App() {
   }, [])
   const dark = doc.settings.theme === 'dark' || (doc.settings.theme === 'system' && systemDark)
   useEffect(() => {
-    if ((look.picture === 'own' || lookOpen) && !ownPicture) void api.ownPicture().then(setOwnPicture)
-  }, [look.picture, lookOpen, ownPicture])
-  // A picture that has gone missing falls back to the built-in one.
-  const picture = look.picture === 'own' ? (ownPicture ?? pictureUrl('default')) : pictureUrl(look.picture)
+    const id = ownPictureId(look.picture)
+    if (!id) return
+    let current = true
+    void api.ownPicture(id).then((url) => current && setOwnPicture({ id, url }))
+    return () => {
+      current = false
+    }
+  }, [look.picture])
+  // Until a picture of the user's own is read, the one before it stays. One that has gone missing falls back to a built-in one.
+  const picture = ownPictureId(look.picture) ? (ownPicture?.url ?? pictureUrl('default')) : pictureUrl(look.picture as PictureId)
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
@@ -109,7 +116,7 @@ export function App() {
   }, [dark, doc.settings.accent, look, picture])
   useEffect(() => {
     let current = true
-    void shadeFor(look.picture !== 'own' ? look.picture : ownPicture ? { own: ownPicture } : 'default')
+    void shadeFor(!ownPictureId(look.picture) ? (look.picture as PictureId) : ownPicture?.url ? { own: ownPicture.url } : 'default')
       .catch(() => 0.35)
       .then((shade) => current && document.documentElement.style.setProperty('--headline-shade', shade.toFixed(2)))
     return () => {
@@ -338,7 +345,7 @@ export function App() {
           </div>
         </div>
       </div>
-      {lookOpen && <LookPanel ownPicture={ownPicture} onClose={closeLook} onOwnPicture={setOwnPicture} />}
+      {lookOpen && <LookPanel onClose={closeLook} />}
 
       {overlay?.kind === 'subject' && <SubjectPage id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'day' && <DayPeek day={overlay.day} onClose={closeOverlay} />}
@@ -376,7 +383,7 @@ export function App() {
               <strong>
                 <Rss size={15} /> {t('Add my timetable')}
               </strong>
-              <span>{t('1024 NTNU, Google Calendar or any iCal link.')}</span>
+              <span>{t('Your school’s timetable, Google Calendar or any iCal link.')}</span>
             </button>
             <button
               type="button"

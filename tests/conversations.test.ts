@@ -86,14 +86,19 @@ describe('class icons', () => {
     expect(of('Kommunikasjon – Tjenester og nett')).toBe('radio')
     expect(of('Introduction to Psychology')).toBe('brain')
     expect(of('Party planning')).toBeNull()
+    expect(of('Computer networks')).toBe('radio')
+    expect(of('', 'MATH1100')).toBe('sigma')
     expect(of('', 'TMA4100')).toBe('sigma')
+    expect(of('', 'COMP2200')).toBe('code')
+    expect(of('', 'PHYS 125')).toBe('atom')
+    expect(of('', 'QZX100')).toBeNull()
   })
 
   it('a choice wins over the suggestion, letters included', () => {
-    const s = { code: 'TMA4100', name: 'Matematikk 1' }
+    const s = { code: 'MATH1100', name: 'Matematikk 1' }
     expect(classIcon(s)).toEqual({ kind: 'glyph', name: 'sigma' })
     expect(classIcon({ ...s, icon: { kind: 'letters' } })).toEqual({ kind: 'letters' })
-    expect(classLetters('TMA4100')).toBe('TM')
+    expect(classLetters('MATH1100')).toBe('MA')
   })
 
   it('keep the emoji an earlier version stored, and drop what is not an icon', () => {

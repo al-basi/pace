@@ -77,7 +77,7 @@ export async function homeShots({ win, dispatch, getDoc, shot }: Hands): Promise
   win.webContents.sendInputEvent({ type: 'mouseUp', x: target.x, y: target.y - 120, button: 'left', clickCount: 1 })
   await shot('arrange-dropped')
   await press('.tray .btn', 'Done')
-  dispatch({ type: 'widget/add', widget: { ...widget('links'), config: { links: ['https://innsida.example.edu', 'https://ntnu.blackboard.com', 'https://github.com', 'https://www.nrk.no'].map((url) => ({ url })) } }, to: 0 })
+  dispatch({ type: 'widget/add', widget: { ...widget('links'), config: { links: ['https://canvas.example.edu', 'https://en.wikipedia.org', 'https://github.com', 'https://www.nrk.no'].map((url) => ({ url })) } }, to: 0 })
   dispatch({ type: 'widget/add', widget: { ...widget('countdown') }, to: 0 })
   await shot('links')
   await press('.widget-links header button')

@@ -35,8 +35,16 @@ const api = {
   onCanvas: (cb: (view: unknown) => void) => {
     ipcRenderer.on('canvas', (_e, v) => cb(v))
   },
-  pickPicture: () => ipcRenderer.invoke('picture:pick'),
-  ownPicture: () => ipcRenderer.invoke('picture:own'),
+  ownPictures: () => ipcRenderer.invoke('pictures:list'),
+  ownPicture: (id: string) => ipcRenderer.invoke('pictures:full', id),
+  addPictures: () => ipcRenderer.invoke('pictures:add'),
+  removePicture: (id: string) => ipcRenderer.invoke('pictures:remove', id),
+  getUpdate: () => ipcRenderer.invoke('update:get'),
+  checkForUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdate: (cb: (view: unknown) => void) => {
+    ipcRenderer.on('update', (_e, v) => cb(v))
+  },
   chatProviders: () => ipcRenderer.invoke('chat:providers'),
   chatSend: (text: string, images?: unknown[]) => ipcRenderer.send('chat:send', text, images),
   pickImages: () => ipcRenderer.invoke('chat:pickImages'),

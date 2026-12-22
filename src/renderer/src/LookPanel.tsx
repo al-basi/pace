@@ -1,8 +1,9 @@
 // Everything about how the window looks, changed live.
 
 import { ImagePlus } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_LOOK, DEFAULT_SETTINGS } from '../../core/defaults'
+import { ownPictureId, pictureName, type PictureChoice } from '../../core/pictures'
 import type { Look, Scene } from '../../core/types'
 import { t } from './i18n'
 import { pictures } from './pictures'
@@ -18,7 +19,7 @@ const SCENES: { value: Scene; label: string }[] = [
 ]
 const ACCENTS = ['#FFD79A', '#FC734D', '#FF8FB1', '#B9A7FF', '#7CC7FF', '#0297DE', '#7FE3B0', '#FFFFFF']
 
-export function LookPanel({ ownPicture, onClose, onOwnPicture }: { ownPicture: string | null; onClose(): void; onOwnPicture(dataUrl: string): void }) {
+export function LookPanel({ onClose }: { onClose(): void }) {
   const { doc, dispatch, toast } = useStore()
   const { look, accent, theme } = doc.settings
   const ref = useRef<HTMLDivElement>(null)
@@ -37,13 +38,22 @@ export function LookPanel({ ownPicture, onClose, onOwnPicture }: { ownPicture: s
 
   /** Untinted, so what is chosen is what is shown. */
   const show = (picture: Look['picture']) => set({ picture, scene: 'dawn' })
-  const pick = async () => {
-    const res = await api.pickPicture()
-    if (res.error) toast(res.error, { error: true })
-    if (!res.dataUrl) return
-    onOwnPicture(res.dataUrl)
-    show('own')
+  const [own, setOwn] = useState<{ id: string; small: string }[]>([])
+  useEffect(() => void api.ownPictures().then(setOwn), [])
+  const add = async () => {
+    const res = await api.addPictures()
+    if (res.error) toast(t(res.error), { error: true })
+    if (!res.added.length) return
+    setOwn(await api.ownPictures())
+    show(`own:${res.added[res.added.length - 1]}`)
   }
+  const chosenOwn = own.find((p) => p.id === ownPictureId(look.picture))
+  const remove = async (id: string) => {
+    await api.removePicture(id)
+    setOwn(await api.ownPictures())
+    show(DEFAULT_LOOK.picture)
+  }
+  const tiles: { id: PictureChoice; name: string; small: string }[] = [...pictures.map((p) => ({ ...p, name: t(p.name) })), ...own.map((p) => ({ id: `own:${p.id}` as const, name: pictureName(p.id), small: p.small }))]
 
   const slider = (label: string, key: 'blur' | 'tint' | 'corners', min: number, max: number) => (
     <label className="look-slider">
@@ -55,16 +65,16 @@ export function LookPanel({ ownPicture, onClose, onOwnPicture }: { ownPicture: s
   return (
     <div className="look" role="dialog" aria-label={t('Look')} ref={ref}>
       <div className="look-pictures" role="group" aria-label={t('Picture')}>
-        {pictures.map((p) => (
-          <button key={p.id} type="button" aria-pressed={look.scene !== 'plain' && look.picture === p.id} aria-label={t(p.name)} title={t(p.name)} style={{ backgroundImage: `url("${p.small}")` }} onClick={() => show(p.id)} />
+        {tiles.map((p) => (
+          <button key={p.id} type="button" aria-pressed={look.scene !== 'plain' && look.picture === p.id} aria-label={p.name} title={p.name} style={{ backgroundImage: `url("${p.small}")` }} onClick={() => show(p.id)} />
         ))}
-        <button type="button" aria-pressed={look.scene !== 'plain' && look.picture === 'own'} aria-label={t('My own picture')} title={t('My own picture')} style={ownPicture ? { backgroundImage: `url("${ownPicture}")` } : undefined} onClick={() => (ownPicture ? show('own') : void pick())}>
-          {!ownPicture && <ImagePlus size={18} />}
+        <button type="button" aria-label={t('Add your own')} title={t('Add your own')} onClick={() => void add()}>
+          <ImagePlus size={18} />
         </button>
       </div>
-      {ownPicture && look.picture === 'own' && (
-        <button type="button" className="btn small quiet" onClick={() => void pick()}>
-          {t('Choose another picture')}
+      {chosenOwn && look.scene !== 'plain' && (
+        <button type="button" className="btn small quiet" onClick={() => void remove(chosenOwn.id)}>
+          {t('Remove {name}', { name: pictureName(chosenOwn.id) })}
         </button>
       )}
       <div className="look-scenes">

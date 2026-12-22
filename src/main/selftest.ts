@@ -14,6 +14,7 @@ import { home } from './selftest/home'
 import { notes } from './selftest/notes'
 import { quickadd } from './selftest/quickadd'
 import { shell } from './selftest/shell'
+import { update } from './selftest/update'
 import { views } from './selftest/views'
 
 const PARTS = { calendar, views, quickadd, data, chat, home, shell, classes, canvas, notes }
@@ -22,7 +23,9 @@ const PARTS = { calendar, views, quickadd, data, chat, home, shell, classes, can
 export async function runSelfTest(win: BrowserWindow, hooks: Hooks): Promise<boolean> {
   const only = process.argv.find((a) => a.startsWith('--part='))?.slice(7).split(',')
   const driver = await createDriver(win, hooks)
-  for (const [name, part] of Object.entries(PARTS)) if (!only || only.includes(name)) await part(driver)
+  // Downloads from a stand-in server, so it only runs when it is given one.
+  if (process.env.PACE_UPDATE_FEED) await update(driver)
+  else for (const [name, part] of Object.entries(PARTS)) if (!only || only.includes(name)) await part(driver)
   console.log(driver.passed() ? '\nSELFTEST PASSED' : '\nSELFTEST FAILED')
   return driver.passed()
 }

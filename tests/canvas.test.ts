@@ -111,7 +111,7 @@ describe('connecting with a token', () => {
     const c = await connected()
     const s = c.view().snapshot!
     expect(s.courses.map((x) => x.id)).toEqual(['101', '102', '103', '104', '105', '201', '202', '203', '204', '205', '206', '207'])
-    expect(s.courses[0]).toEqual({ id: '101', code: 'MATH2100-26H', name: 'MATH2100 Matematikk 3 (2026 HØST)', score: 88.4, grade: 'B' })
+    expect(s.courses[0]).toEqual({ id: '101', code: 'MATH2100-26H', name: 'MATH2100 Calculus 3 (2026 HØST)', score: 88.4, grade: 'B' })
     expect(s.courses[2]).not.toHaveProperty('score')
     // Ten with a due date. The undated discussion and the note to self are not hand-ins.
     expect(s.handIns.map((h) => h.id)).toEqual(['9001', '9002', '9003', '9004', '9005', '9006', '9007', '9008', '9009', '9010'])
@@ -119,7 +119,7 @@ describe('connecting with a token', () => {
     expect(s.handIns.find((h) => h.id === '9001')).toMatchObject({ submitted: true, graded: true })
     expect(s.handIns.find((h) => h.id === '9002')).toMatchObject({ submitted: true, late: true })
     expect(s.handIns.find((h) => h.id === '9004')).toMatchObject({ submitted: false, missing: true })
-    expect(s.grades.map((g) => [g.title, g.score, g.points])).toEqual([['Lab report 3', 17.5, 20], ['Øving 8', 9, 10]])
+    expect(s.grades.map((g) => [g.title, g.score, g.points])).toEqual([['Lab report 3', 17.5, 20], ['Exercise 8', 9, 10]])
     expect(school.requests.some((r) => new URL(r.url).searchParams.get('page') === '3')).toBe(true)
   })
 
@@ -298,7 +298,7 @@ describe('the login stays here', () => {
 describe('hand-ins in the classes', () => {
   it('lands in the class whose code is in the course code, ticked when handed in', async () => {
     await connected()
-    expect(cls('MATH2100').deadlines.map((d) => [d.title, !!d.done])).toEqual([['Øving 8', true], ['Øving 9', true], ['Øving 10', false]])
+    expect(cls('MATH2100').deadlines.map((d) => [d.title, !!d.done])).toEqual([['Exercise 8', true], ['Exercise 9', true], ['Exercise 10', false]])
     expect(cls('COMP2200').deadlines).toHaveLength(3)
     expect(handIn(9003)).toMatchObject({ canvas: { course: '101', points: 10, submitted: false, url: `${SCHOOL}/courses/101/assignments/9003` } })
     expect(handIn(9009)).toBeUndefined()
@@ -316,18 +316,18 @@ describe('hand-ins in the classes', () => {
   })
 
   it('takes over a hand-in the user had already written down', async () => {
-    set('MATH2100', () => [{ id: 'mine', title: 'øving 10', dueAt: remote(9003).dueAt! - 2 * HOUR, done: true }, { id: 'other', title: 'Read chapter 3', dueAt: clock + DAY }])
+    set('MATH2100', () => [{ id: 'mine', title: 'exercise 10', dueAt: remote(9003).dueAt! - 2 * HOUR, done: true }, { id: 'other', title: 'Read chapter 3', dueAt: clock + DAY }])
     await connected()
-    expect(cls('MATH2100').deadlines.filter((d) => /øving 10/i.test(d.title))).toEqual([expect.objectContaining({ id: 'mine', title: 'Øving 10', dueAt: remote(9003).dueAt, done: true })])
+    expect(cls('MATH2100').deadlines.filter((d) => /exercise 10/i.test(d.title))).toEqual([expect.objectContaining({ id: 'mine', title: 'Exercise 10', dueAt: remote(9003).dueAt, done: true })])
     expect(cls('MATH2100').deadlines.find((d) => d.id === 'other')).toEqual({ id: 'other', title: 'Read chapter 3', dueAt: clock + DAY })
   })
 
   it('follows a new due date and title', async () => {
     const c = await connected()
     remote(9003).dueAt! += 2 * DAY
-    remote(9003).title = 'Øving 10 (ny frist)'
+    remote(9003).title = 'Exercise 10 (ny frist)'
     await c.refresh()
-    expect(handIn(9003)).toMatchObject({ title: 'Øving 10 (ny frist)', dueAt: remote(9003).dueAt })
+    expect(handIn(9003)).toMatchObject({ title: 'Exercise 10 (ny frist)', dueAt: remote(9003).dueAt })
   })
 
   it('keeps the user’s tick, and ticks when Canvas gets the hand-in', async () => {
@@ -604,13 +604,13 @@ describe('refreshing', () => {
     expect(news[1]).toBeNull()
 
     clock += HOUR
-    school.handIns.push({ id: 9020, course: 102, title: 'Øving 11', dueAt: clock + 5 * DAY, submissions: { submitted: false } })
+    school.handIns.push({ id: 9020, course: 102, title: 'Exercise 11', dueAt: clock + 5 * DAY, submissions: { submitted: false } })
     await c.refresh()
-    expect(news[2]).toBe('COMP2200: Øving 11 is due on Wednesday.')
+    expect(news[2]).toBe('COMP2200: Exercise 11 is due on Wednesday.')
 
     remote(9003).dueAt! += DAY
     school.announcements.unshift({ ...school.announcements[0], id: 7010, posted_at: new Date(clock).toISOString() })
-    school.handIns.push({ id: 9021, course: 101, title: 'Øving 12', dueAt: clock + 6 * DAY, submissions: { submitted: false } })
+    school.handIns.push({ id: 9021, course: 101, title: 'Exercise 12', dueAt: clock + 6 * DAY, submissions: { submitted: false } })
     Object.assign(remote(9002), { score: 8, gradedAt: clock })
     await c.refresh()
     expect(news[3]).toBe('Canvas: 1 announcement, 1 new hand-in, 1 new due date, 1 new grade.')
@@ -638,7 +638,7 @@ describe('the calendar feed', () => {
     // The meeting in the feed is not a hand-in.
     expect(s.handIns).toHaveLength(10)
     // Due at 23:59 is written as a whole day.
-    expect(s.handIns.find((h) => h.id === '9003')).toEqual({ id: '9003', course: '101', title: 'Øving 10', dueAt: atTime('2026-11-16', 23 * 60 + 59, TZ), url: expect.stringContaining('#assignment_9003') })
+    expect(s.handIns.find((h) => h.id === '9003')).toEqual({ id: '9003', course: '101', title: 'Exercise 10', dueAt: atTime('2026-11-16', 23 * 60 + 59, TZ), url: expect.stringContaining('#assignment_9003') })
     expect(s.handIns.find((h) => h.id === '9005')).toMatchObject({ title: 'Quiz: Flyt i nettverk', dueAt: remote(9005).dueAt })
     expect(cls('MATH2100').deadlines).toHaveLength(3)
     expect(handIn(9001)!.done).toBeUndefined()
@@ -658,7 +658,7 @@ describe('the calendar feed', () => {
     expect(canvasHeadline(c.view(), doc, clock)).toEqual({ fact: 'Seven to hand in.', next: 'Quiz: Flyt i nettverk is due tomorrow.' })
     school.handIns = school.handIns.filter((h) => h.id === 9004)
     await c.refresh()
-    expect(canvasHeadline(c.view(), doc, clock).next).toBe('Øving 8: Minimale spenntrær is overdue.')
+    expect(canvasHeadline(c.view(), doc, clock).next).toBe('Exercise 8: Minimum spanning trees is overdue.')
   })
 
   it('keeps ticks when the user goes from a token to the feed', async () => {

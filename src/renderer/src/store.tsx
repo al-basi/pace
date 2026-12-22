@@ -7,6 +7,7 @@ import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
 import type { Calendar, Change, Doc, Feeds, LocalEvent, Occurrence, Proposal, SavedView, Subject } from '../../core/types'
+import type { UpdateView } from '../../core/update'
 import { useNewEvent } from './new-event'
 
 export interface AppInfo {
@@ -68,9 +69,17 @@ interface Api {
   connectInfo(): Promise<{ claudeDesktopJson: string; claudeDesktopPath: string; claudeCode: string; codexToml: string }>
   writeClaudeDesktop(): Promise<{ ok: boolean; path: string; error?: string }>
   setTitleBar(colors: { symbolColor: string }): void
-  /** Lets the user choose a picture for the background; it is stored beside the document. */
-  pickPicture(): Promise<{ dataUrl?: string; error?: string }>
-  ownPicture(): Promise<string | null>
+  /** The backgrounds the user added, with small copies as data URLs. */
+  ownPictures(): Promise<{ id: string; small: string }[]>
+  /** One of them in full. Null when the file is gone. */
+  ownPicture(id: string): Promise<string | null>
+  /** Lets the user choose files; answers with the ids they got. */
+  addPictures(): Promise<{ added: string[]; error?: string }>
+  removePicture(id: string): Promise<void>
+  getUpdate(): Promise<UpdateView>
+  checkForUpdate(): Promise<void>
+  installUpdate(): void
+  onUpdate(cb: (view: UpdateView) => void): void
   openExternal(url: string): void
   showInFolder(path: string): void
 }

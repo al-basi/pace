@@ -10,8 +10,9 @@ import { shiftDate, useUi } from './app-context'
 import { CanvasUpdate } from './canvas/CanvasStatus'
 import { useCanvas } from './canvas/use-canvas'
 import { t } from './i18n'
-import { useStore } from './store'
+import { api, useStore } from './store'
 import { IconButton, Menu, Segmented, cx } from './ui'
+import { useUpdate } from './use-update'
 
 function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fact: string; next: string } {
   const p = parseDayKey(date)
@@ -28,6 +29,7 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
   const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
   const ui = useUi()
   const canvas = useCanvas()
+  const update = useUpdate()
   const { screen, view, date, dockOpen } = doc.ui
   const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
 
@@ -40,6 +42,11 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
         </h1>
       </div>
       <div className="top-actions">
+        {update.state === 'ready' && (
+          <button type="button" className="btn glass update-btn" title={t('Pace {version} is ready. Restarts the app.', { version: update.version })} onClick={() => api.installUpdate()}>
+            {t('Restart to update')}
+          </button>
+        )}
         {screen === 'dashboard' && (
           <button type="button" className="btn glass" aria-pressed={editing} title={t('Arrange your widgets (E)')} onClick={() => onEdit(!editing)}>
             {editing ? t('Done') : t('Arrange')}

@@ -152,7 +152,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
           </Field>
           <ul className="howto">
             <li>
-              <strong>1024 NTNU:</strong> {t('open your timetable in 1024, choose export or subscribe, and copy the iCal link.')}
+              <strong>{t('Your school’s timetable')}:</strong> {t('look for export, subscribe or iCal there, and copy the link.')}
             </li>
             <li>
               <strong>Google Calendar:</strong> {t('Settings, pick the calendar, then copy “Secret address in iCal format”.')}
@@ -164,7 +164,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
         </>
       )}
       <Field label={t('Name')} hint={kind === 'local' ? undefined : t('Optional. Uses the calendar’s own name if left empty.')}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'local' ? t('Exam prep') : t('1024 NTNU')} autoFocus={kind === 'local'} onKeyDown={(e) => e.key === 'Enter' && submit()} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'local' ? t('Exam prep') : t('Timetable')} autoFocus={kind === 'local'} onKeyDown={(e) => e.key === 'Enter' && submit()} />
       </Field>
       <Field label={t('Colour')}>
         <ColorField value={color} onChange={setColor} />

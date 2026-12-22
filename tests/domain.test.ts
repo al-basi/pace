@@ -111,7 +111,7 @@ describe('lecture backlog', () => {
   })
 
   it('keeps check-offs when the feed is fetched again', () => {
-    const cal = doc.calendars.find((c) => c.name === '1024 NTNU')!
+    const cal = doc.calendars.find((c) => c.name === 'Timetable')!
     const before = subjectStats(m3, occ, NOW).reviewed
     // A refresh replaces the parsed feed wholesale; overlays live in the document.
     const refetched: Feeds = { ...feeds, [cal.id]: { ...feeds[cal.id], events: feeds[cal.id].events.map((e) => ({ ...e })), fetchedAt: NOW + 1 } }
@@ -195,10 +195,10 @@ describe('proposals', () => {
     const feedKey = buildOccurrences(doc, feeds, { from: NOW, to: NOW + 7 * DAY }).find((o) => o.source === 'feed')!.key
     const { changes, errors } = normalizeChanges(
       [
-        { op: 'create_event', calendar: '1024 NTNU', title: 'x', start: '2026-11-16T10:00', end: '2026-11-16T11:00' },
+        { op: 'create_event', calendar: 'Timetable', title: 'x', start: '2026-11-16T10:00', end: '2026-11-16T11:00' },
         { op: 'delete_event', event_id: feedKey },
         { op: 'update_event', event_id: feedKey, title: 'renamed' },
-        { op: 'create_calendar', name: '1024 NTNU' },
+        { op: 'create_calendar', name: 'Timetable' },
         { op: 'format_disk' }
       ],
       doc
@@ -414,7 +414,7 @@ describe('assistant tools', () => {
     const { ctx } = setup()
     const backlog = runTool('get_lecture_backlog', { subject: 'math2100' }, ctx) as { backlog: number; unreviewed_lectures: { key: string }[] }[]
     expect(backlog[0].backlog).toBe(3)
-    expect(backlog[0].unreviewed_lectures[0].key).toMatch(/^f:demo-ntnu/)
+    expect(backlog[0].unreviewed_lectures[0].key).toMatch(/^f:demo-timetable/)
     expect(runTool('get_planning_rules', {}, ctx)).toMatchObject({ now: '2026-11-13T16:40', today: 'Friday', days_off: ['Sunday'], default_minutes_per_lecture: 90 })
     const free = runTool('find_free_time', { from: '2026-11-17', to: '2026-11-18' }, ctx) as { slots: { start: string; end: string }[] }
     // Tuesday: lecture 12:15-14:00, doctor 14:30-15:15, work 16:00-20:00, each with a 15 minute buffer.
@@ -584,14 +584,20 @@ describe('repeat, views and layout', () => {
     expect(at(['note', 'agenda']).widgets.map((w) => w.type)).toEqual(['note', 'agenda'])
   })
 
-  it('falls back to the mountain when a picture is no longer in the app', () => {
-    expect(sanitizeDoc({ settings: { look: { picture: 'gone' } } }, '2026-11-13').settings.look.picture).toBe('default')
+  it('reads which picture was chosen, also the way it was saved before', () => {
+    const read = (picture: unknown) => sanitizeDoc({ settings: { look: { picture } } }, '2026-11-13').settings.look.picture
+    expect(read('default')).toBe('default')
+    expect(read('own')).toBe('own:background')
+    expect(read('own:my-dog')).toBe('own:my-dog')
+    // Not in the app: then it is the user's own.
+    expect(read('race-car')).toBe('own:race-car')
+    for (const bad of ['own:../../secret', 'C:\\x.jpg', '', 7, null]) expect(read(bad)).toBe('default')
   })
 
   it('keeps the look the user chose and repairs values out of range', () => {
     const saved = { settings: { theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own', blur: 999, tint: 70, corners: 4 } }, ui: { screen: 'classes', dockOpen: true } }
     const doc = sanitizeDoc(saved, '2026-11-13')
-    expect(doc.settings).toMatchObject({ theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own', blur: DEFAULT_LOOK.blur, tint: 70, corners: 4 } })
+    expect(doc.settings).toMatchObject({ theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own:background', blur: DEFAULT_LOOK.blur, tint: 70, corners: 4 } })
     expect(doc.ui).toMatchObject({ screen: 'classes', dockOpen: true })
   })
 
@@ -616,7 +622,7 @@ describe('repeat, views and layout', () => {
       [
         { op: 'update_event', event_id: a.id, calendar: 'Maths' },
         { op: 'update_event', event_id: b.id, calendar: 'Maths' },
-        { op: 'update_event', event_id: a.id, calendar: '1024 NTNU' }
+        { op: 'update_event', event_id: a.id, calendar: 'Timetable' }
       ],
       doc
     )

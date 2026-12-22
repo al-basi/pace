@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "screenshots": "electron-vite build && electron . --screenshots",
     "selftest": "electron-vite build && electron . --selftest",
-    "dist": "electron-vite build && electron-builder --win"
+    "dist": "electron-vite build && electron-builder --win --publish never"
   },
   "build": {
     "appId": "app.pace.calendar",
@@ -27,13 +27,18 @@
       "out/main/**"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "artifactName": "Pace-Setup-${version}.${ext}"
     },
     "mac": {
       "target": "dmg"
     },
     "linux": {
       "target": "AppImage"
+    },
+    "publish": {
+      "provider": "github",
+      "releaseType": "draft"
     }
   },
   "devDependencies": {
@@ -44,6 +49,7 @@
     "@vitejs/plugin-react": "^4.7.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^2.3.0",
     "lucide-react": "^1.72.0",
     "react": "^18.3.1",

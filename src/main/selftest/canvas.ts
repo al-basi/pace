@@ -118,7 +118,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   check('the button in the rail counts the unread', (await has('.rail-count', '2')) && (await has('.rail [aria-label="Canvas, 2 unread"]')))
 
   // ---- Using it ----
-  await js(`document.querySelector('.cv-row [aria-label="Mark Øving 10: Maks-flyt as handed in"]').click()`)
+  await js(`document.querySelector('.cv-row [aria-label="Mark Exercise 10: Max flow as handed in"]').click()`)
   await wait(300)
   check('ticking a hand-in here ticks it in the class', handIn(9006)?.done === true)
   await key('Z', ['control'])
@@ -153,9 +153,9 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await wait(200)
   const only = await shownHandIns()
   check('so can hand-ins', only.includes('Quiz: Flyt i nettverk') && !only.includes('Lab report 5'), only)
-  check('overdue is folded, but says how many', !only.includes('Minimale') && (await has('.cv-group.overdue .cv-more', 'Overdue 1')))
+  check('overdue is folded, but says how many', !only.includes('Minimum spanning trees') && (await has('.cv-group.overdue .cv-more', 'Overdue 1')))
   await press('.cv-group.overdue .cv-more')
-  check('and unfolds', (await shownHandIns()).includes('Minimale') && getDoc().ui.canvasOverdue)
+  check('and unfolds', (await shownHandIns()).includes('Minimum spanning trees') && getDoc().ui.canvasOverdue)
   await press('.cv-group.overdue .cv-more')
   await js(`document.querySelector('.cv-panel[aria-label="To hand in"] .cv-filter [aria-pressed="true"]').click()`)
   await wait(200)
@@ -190,7 +190,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await pressLabel('Hide HMS-kurs for laboratoriearbeid')
 
   // ---- News ----
-  school.handIns.push({ id: 9050, course: 102, title: 'Øving 11', dueAt: Date.now() + 4 * DAY, submissions: { submitted: false } })
+  school.handIns.push({ id: 9050, course: 102, title: 'Exercise 11', dueAt: Date.now() + 4 * DAY, submissions: { submitted: false } })
   for (const id of [7050, 7051]) school.announcements.unshift({ ...school.announcements[0], id, title: `Beskjed ${id}`, posted_at: new Date().toISOString(), read_state: 'unread' })
   await refresh()
   check('news is told once, together', school.notices.join() === 'Canvas: 2 announcements, 1 new hand-in.' && (await has('.toast', '2 announcements')), school.notices.join(' | '))
@@ -233,7 +233,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   school.failure = 'offline'
   await refresh()
   check('the top of the screen says that it is old', await has('.top .cv-refresh.late', 'Not updated since'))
-  check('without Canvas the last copy stays, and it says so', (await has('.cv-status [role="alert"]')) && (await has('.cv-group', 'Øving 11')))
+  check('without Canvas the last copy stays, and it says so', (await has('.cv-status [role="alert"]')) && (await has('.cv-group', 'Exercise 11')))
   school.failure = null
 
   // ---- Settings, disconnecting and the calendar feed ----

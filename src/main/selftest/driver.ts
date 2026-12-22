@@ -5,6 +5,8 @@ import { isAnswering } from '../../core/conversations'
 import type { Reminder } from '../../core/reminders'
 import type { Action } from '../../core/reducer'
 import type { Doc, Feeds } from '../../core/types'
+import type { UpdateView } from '../../core/update'
+import type { Updates } from '../updates'
 import type { fakeCanvas } from '../canvas/fake'
 import type { fakeOpenAi } from '../chatgpt/fake'
 
@@ -19,6 +21,9 @@ export interface Hooks {
   /** The stand-in for a school's Canvas. */
   school: ReturnType<typeof fakeCanvas>
   userData: string
+  updates: Updates
+  /** Shows the window what the updater would have found. */
+  showUpdate(view: UpdateView): void
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

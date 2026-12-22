@@ -23,8 +23,8 @@ export interface Tools {
 const MORE: [code: string, name: string, color: string][] = [
   ['TKJ4102', 'Generell kjemi', '#FFFF00'],
   ['HFEX0001', 'Examen philosophicum', '#101010'],
-  ['TIØ4101', 'Økonomi og ledelse', '#FFFFFF'],
-  ['TDT4145', 'Databaser', '#8B5CF6'],
+  ['ECON1010', 'Økonomi og ledelse', '#FFFFFF'],
+  ['COMP2450', 'Databaser', '#8B5CF6'],
   ['TMM4100', 'Materialteknikk', '#E5484D'],
   ['KULT1001', 'Sammensatt', '#0EA5C6']
 ]
@@ -46,7 +46,7 @@ export async function classShots({ win, dispatch, getDoc, shot, click, key, type
   await shot('classes-4-light')
   look('dark')
   await click('.class-add')
-  await type('Øving 11')
+  await type('Exercise 11')
   await shot('classes-add')
   await key('Escape')
 

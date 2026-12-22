@@ -5,7 +5,8 @@ import type { Settings as SettingsType } from '../../../core/types'
 import type { SettingsTab } from '../app-context'
 import { DateField } from '../fields'
 import { t } from '../i18n'
-import { useStore } from '../store'
+import { api, useStore } from '../store'
+import { useUpdate } from '../use-update'
 import { CommitInput, Modal, Segmented, cx } from '../ui'
 import { AssistantTab } from './Assistant'
 import { CalendarsTab } from './Calendars'
@@ -70,6 +71,37 @@ function LeadRow({ label, value, options, onChange }: { label: string; value: nu
   )
 }
 
+function Updates({ automatic, onAutomatic }: { automatic: boolean; onAutomatic(on: boolean): void }) {
+  const { info } = useStore()
+  const update = useUpdate()
+  if (update.state === 'unsupported') return null
+  const busy = update.state === 'checking' || update.state === 'downloading'
+  const hint = {
+    idle: '',
+    checking: t('Looking for a new version'),
+    current: t('This is the newest version'),
+    downloading: update.state === 'downloading' ? t('Downloading {version}, {n}%', { version: update.version, n: update.percent }) : '',
+    ready: update.state === 'ready' ? t('{version} is ready', { version: update.version }) : '',
+    failed: t('Could not look for a new version')
+  }[update.state]
+  return (
+    <Group title={t('Updates')}>
+      <Row label={`Pace ${info.version}`} hint={hint}>
+        {update.state === 'ready' ? (
+          <button type="button" className="btn small primary" onClick={() => api.installUpdate()}>
+            {t('Restart to update')}
+          </button>
+        ) : (
+          <button type="button" className="btn small" disabled={busy} onClick={() => void api.checkForUpdate()}>
+            {t('Check now')}
+          </button>
+        )}
+      </Row>
+      <Toggle checked={automatic} onChange={onAutomatic} label={t('Update automatically')} />
+    </Group>
+  )
+}
+
 const HOURS = Array.from({ length: 25 }, (_, i) => i)
 const ZONES = ['Europe/Oslo', 'Europe/Stockholm', 'Europe/Copenhagen', 'Europe/London', 'Europe/Berlin', 'Europe/Helsinki', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'UTC']
 
@@ -116,6 +148,7 @@ function General() {
         <Num label={t('Focus')} unit={t('min')} value={s.focusMinutes} min={1} max={180} onChange={(n) => set({ focusMinutes: n })} />
         <Num label={t('Break')} unit={t('min')} value={s.breakMinutes} min={1} max={60} onChange={(n) => set({ breakMinutes: n })} />
       </Group>
+      <Updates automatic={s.autoUpdate} onAutomatic={(autoUpdate) => set({ autoUpdate })} />
       <Group title={t('Time')}>
         <Row label={t('Time zone')} hint={badZone && t('“{zone}” is not a time zone name.', { zone: badZone })} error>
           <CommitInput

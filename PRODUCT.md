@@ -10,15 +10,15 @@ web
 
 ## Users
 
-Anyone who organises their own day at a desk and wants it under control. The first and best-served group is university students (NTNU in particular) juggling lectures, a job, appointments and exam preparation; the student features are one part of the product, not its limit.
+Anyone who organises their own day at a desk and wants it under control. The first and best-served group is university students juggling lectures, a job, appointments and exam preparation; the student features are one part of the product, not its limit.
 
 They open it daily, usually in the evening or on a Sunday, to see what is coming, tick off what is done and plan what is next.
 
 ## Product Purpose
 
-Pace is a personal calendar and dashboard that helps one person take charge of their day. It gathers calendars from elsewhere (1024 NTNU, Google Calendar, any iCal link) next to the user's own, tracks progress on what they have to get through (lectures per subject, deadlines, study time), and lets the user's own AI assistant propose a plan. Success is the user feeling that everything is in one tidy place and that the day is theirs.
+Pace is a personal calendar and dashboard that helps one person take charge of their day. It gathers calendars from elsewhere (a school timetable, Google Calendar, any iCal link) next to the user's own, tracks progress on what they have to get through (lectures per subject, deadlines, study time), and lets the user's own AI assistant propose a plan. Success is the user feeling that everything is in one tidy place and that the day is theirs.
 
-The owner's phrase for the idea: conquer the day. The owner also calls it a "second brain": organised, customisable, tidy.
+The idea in short: conquer the day. A second brain that is organised, customisable and tidy.
 
 ## Positioning
 
@@ -43,17 +43,17 @@ The owner's phrase for the idea: conquer the day. The owner also calls it a "sec
 - Assistant: built-in chat running the user's Claude Code or Codex CLI locked to calendar tools, plus an MCP bridge. Model and effort are chosen by the user from what the CLI offers.
 - The user chooses an accent colour and a highlight colour; subjects and calendars each have their own colour. Any design must work with arbitrary user colours.
 - All UI text in English, translatable.
-- The calendar grid has hard, square lines; the events on it are rounded blocks. The owner asked for this explicitly.
+- The calendar grid has hard, square lines; the events on it are rounded blocks.
 
 ## Brand Commitments
 
-- Name: Pace (chrono + IQ). Wordmark is lowercase.
-- Owner's stated taste: luxurious but with personality; clean; alive; not a generic dashboard. Fond of the liquid-glass material. Dark theme must be black / dark grey, never navy or tinted blue. Likes the colours #02070A, #0297DE and #FC734D, and is open to better ones.
-- Less text in the interface; the owner has flagged wordiness more than once.
+- Name: Pace. Wordmark is lowercase.
+- Look: luxurious but with personality, clean, alive, not a generic dashboard. Glass over a picture. The dark theme is black and dark grey, never navy.
+- Little text in the interface.
 
 ## Evidence on Hand
 
-- A working app with demo data (`npx electron . --demo`), screenshots in `docs/screenshots/`, three earlier design mockups in `docs/design/mockups/`.
+- A working app with demo data (`npx electron . --demo`), screenshots in `docs/screenshots/`.
 - No testimonials, users, or metrics exist. Do not invent any.
 
 ## Product Principles

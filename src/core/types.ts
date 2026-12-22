@@ -4,7 +4,7 @@
 import type { CanvasAnnouncement } from './canvas'
 import type { Glyph } from './class-icon'
 import type { ProblemAction } from './chatgpt'
-import type { PictureId } from './pictures'
+import type { PictureChoice } from './pictures'
 
 export type ID = string
 
@@ -178,8 +178,8 @@ export type Scene = 'dawn' | 'dusk' | 'blue' | 'night' | 'plain'
 
 export interface Look {
   scene: Scene
-  /** Which picture the scene colours. The user's own picture is a file beside the document, not part of it. */
-  picture: PictureId | 'own'
+  /** Which picture the scene colours. */
+  picture: PictureChoice
   /** Blur behind the panels, in px. */
   blur: number
   /** How solid the panels are, in percent. */
@@ -219,6 +219,8 @@ export interface Settings {
   reminders: { events: number | null; handIns: number | null; exams: number | null }
   /** Closing the window leaves the app in the tray, so reminders still arrive. */
   keepRunning: boolean
+  /** Looks for a new version by itself and downloads it. */
+  autoUpdate: boolean
 }
 
 export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas' | 'notes'

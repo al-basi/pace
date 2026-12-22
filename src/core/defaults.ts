@@ -36,7 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   focusMinutes: 25,
   breakMinutes: 5,
   reminders: { events: 10, handIns: 24 * 60, exams: 24 * 60 },
-  keepRunning: false
+  keepRunning: false,
+  autoUpdate: true
 }
 
 /** Home grid: 12 columns, and rows that let six of them fill the window. Sizes are [columns, rows]. */

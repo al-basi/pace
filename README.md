@@ -4,14 +4,14 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 ![Home](docs/screenshots/home.jpg)
 
-- **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
+- **Your calendars in one place.** Subscribe to your school's timetable, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
 - **Classes you recognise at a glance.** Give each one a symbol, an emoji or your own logo. A column shows its week, what it needs now, what to catch up on and what to hand in, and you drag them into the order you like.
 - **Canvas.** Hand-ins, announcements and grades from your school's Canvas, matched to your classes and ticked when you hand in. [How it works](docs/canvas.md).
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step. A new day starts a new conversation, and the old ones stay searchable.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, now, to do, free time, links, notes, a small day, week or month, hand-ins, lecture progress, catch-up list, exam status, countdown, focus timer, hours and study time, heatmap, streak. Press `E` to drag them in, move and resize them.
-- **Your look.** A mountain photo, seven oil paintings or your own picture, four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
+- **Your look.** A mountain photo or your own pictures, four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
 - **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
 
 | | |
@@ -20,13 +20,21 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 | ![Classes](docs/screenshots/classes.jpg) | ![Changing the look](docs/screenshots/look.jpg) |
 | ![Dusk](docs/screenshots/home-dusk.jpg) | ![Light](docs/screenshots/home-light.jpg) |
 
-## Install and run
+## Download
 
-You need [Node.js](https://nodejs.org) 22.12 or newer to install Electron.
+Get `Pace-Setup-<version>.exe` from the [latest release](../../releases/latest) and open it. Pace installs for your user, without administrator rights.
+
+Windows may say that it does not know the app, because the installer is not signed yet. Choose "More info", then "Run anyway".
+
+Pace looks for a new version when it starts and every six hours, downloads it, and shows "Restart to update". You can switch that off under Settings, General. macOS and Linux have no download yet, but Pace runs there from the source code.
+
+## Run from the source code
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
 git clone <this repository>
-cd Kalender
+cd <its folder>
 npm install
 npm run dev        # start the app with live reload
 ```
@@ -40,15 +48,14 @@ Other commands:
 | `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow and Canvas against stand-ins) and checks the result |
 | `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`PACE_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
-| `npm run dist` | Build a Windows installer (`dist/Pace Setup <version>.exe`) with electron-builder |
+| `npm run dist` | Build a Windows installer (`dist/Pace-Setup-<version>.exe`) with electron-builder |
 
 To look around without your own data, choose "Try the demo week" on first start, or run `npx electron . --demo` with an empty data folder (`PACE_DATA_DIR=some/folder`).
 
 ## First steps
 
 1. **Add your timetable.** Open Settings, Calendars, "Add a calendar", choose "Subscribe by link" and paste the iCal link.
-   - 1024 NTNU: open your timetable in 1024, choose export or subscribe, copy the iCal link.
-     Public course timetables from NTNU's TP also work, for example `https://tp.educloud.no/ntnu/timeplan/ical.php?sem=26h&id[]=COMP2200&type=course`. The lecture rule is tested against a real feed of this kind (`tests/ntnu-tp.test.ts`).
+   - Your school's timetable: look for export, subscribe or iCal there, and copy the link.
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
 2. **Accept the suggested classes.** Pace finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
@@ -79,7 +86,7 @@ Your calendar lives in the app's data folder (Settings, Data and templates, "Sho
 
 Saving is automatic and atomic. The previous save is kept as `pace.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
-The only network traffic is fetching the calendars you subscribe to, reading your school's Canvas if you connect it, and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background picture are kept one folder up, outside `data`, and are not in backups.
+The only network traffic is fetching the calendars you subscribe to, reading your school's Canvas if you connect it, asking GitHub for a newer version (this can be switched off), and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background pictures are kept one folder up, outside `data`, and are not in backups.
 
 ## How the code is organised
 
@@ -118,6 +125,14 @@ Some choices worth knowing about:
 - **Two-way Google sync** is not included. A sync provider would sit next to `src/main/feeds.ts` and write into a calendar the same way the reducer does.
 
 - **Motion follows the document.** The home grid animates by comparing where widgets were with where they are (`home/grid-motion.ts`), so undo and reset move like a drag does.
+
+## Making a release
+
+1. Raise the version: `npm version minor` (or `patch`). This commits it and makes the tag.
+2. `git push --follow-tags`. GitHub tests the code, builds the installer and puts it in a draft release (`.github/workflows/release.yml`).
+3. Read the draft under Releases, write what is new, and publish it. Everyone who has Pace gets it from then on.
+
+Updates are read without a login, so they work only while the repository is public.
 
 ## Contributing
 
