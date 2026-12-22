@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { ChatGptView, SignInChoice } from '../../../core/chatgpt'
 import { DateField, TimeField } from '../fields'
 import { MANAGE_USAGE } from '../chat/Connect'
+import { CanvasSettings } from '../canvas/CanvasStatus'
 import { DEFAULT_RULES, TEMPLATES } from '../../../core/defaults'
 import { WEEKDAYS, dayKey, fmtDayShort, fmtTime, isValidTimeZone } from '../../../core/time'
 import type { PlanningRules, Settings as SettingsType } from '../../../core/types'
@@ -38,7 +39,12 @@ export function Settings({ tab: initialTab, subjectId, onClose }: { tab?: Settin
         </nav>
         <div className="settings-pane">
           {tab === 'general' && <General />}
-          {tab === 'calendars' && <Calendars />}
+          {tab === 'calendars' && (
+            <>
+              <Calendars />
+              <CanvasSettings onClose={onClose} />
+            </>
+          )}
           {tab === 'subjects' && <SubjectsTab initial={subjectId} />}
           {tab === 'rules' && <Rules />}
           {tab === 'assistant' && <Assistant />}

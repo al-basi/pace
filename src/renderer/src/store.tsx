@@ -1,3 +1,4 @@
+import type { CanvasLogin, CanvasProblem, CanvasView } from '../../core/canvas'
 import type { ChatGptCommand, ChatGptView } from '../../core/chatgpt'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildOccurrences, localEventTimes, termStartOf } from '../../core/occurrences'
@@ -39,7 +40,7 @@ interface Api {
   /** `changed` names what the user just did, if it can be undone. */
   onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; changed?: string | null; toast?: string }) => void): void
   onFeeds(cb: (f: Feeds) => void): void
-  onNotify(cb: (n: { kind: string; proposalId?: string }) => void): void
+  onNotify(cb: (n: { kind: string; proposalId?: string; text?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
   addFeedFile(input: { name: string; color?: string }): Promise<FeedResult>
   refreshFeeds(id?: string): Promise<void>
@@ -50,6 +51,12 @@ interface Api {
   getChatGpt(): Promise<ChatGptView>
   chatGpt(command: ChatGptCommand): void
   onChatGpt(cb: (view: ChatGptView) => void): void
+  getCanvas(): Promise<CanvasView>
+  /** null = connected. */
+  connectCanvas(login: CanvasLogin): Promise<CanvasProblem | null>
+  refreshCanvas(): Promise<void>
+  disconnectCanvas(handIns: 'keep' | 'remove'): void
+  onCanvas(cb: (view: CanvasView) => void): void
   chatProviders(): Promise<ProviderStatus[]>
   chatSend(text: string, images?: ChatAttachment[]): void
   pickImages(): Promise<ChatAttachment[]>
@@ -191,6 +198,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s.toast) toast(s.toast)
     })
     api.onFeeds(setFeeds)
+    api.onNotify((n) => n.kind === 'canvas' && n.text && toast(n.text))
     const refresh = () => setNow(Date.now())
     const tick = window.setInterval(refresh, 30_000)
     // Timers slow down while the window is hidden; it may be another day when the user comes back.

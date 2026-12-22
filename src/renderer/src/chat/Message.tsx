@@ -15,6 +15,7 @@ const TOOL_TEXT: Record<string, string> = {
   get_lecture_backlog: 'checked your lecture backlog',
   get_planning_rules: 'read your planning rules',
   find_free_time: 'looked for free time',
+  get_canvas: 'read Canvas',
   propose_changes: 'made a proposal',
   ask_user: 'asked you a question'
 }

@@ -76,11 +76,11 @@ export function useReorder(box: RefObject<HTMLElement>, ids: string[], onMove: (
       const p = place(el)
       el.style.transform = `translate(${at.x - origin.x - p.left}px, ${at.y - origin.y - p.top}px)`
     }
-    /** Makes room where the pointer is. */
+    /** Makes room where the pointer is. Counts places, not neighbours: those are the old ones until React has drawn `now`. */
     const aim = () => {
-      const to = now.findIndex((other) => {
-        const p = node(other) && place(node(other)!)
-        return p && at.x >= p.left && at.x <= p.left + p.width && at.y >= p.top && at.y <= p.top + p.height
+      const to = [...list.querySelectorAll<HTMLElement>('[data-item]')].findIndex((item) => {
+        const p = place(item)
+        return at.x >= p.left && at.x <= p.left + p.width && at.y >= p.top && at.y <= p.top + p.height
       })
       if (to >= 0 && now[to] !== id) {
         now = put(now, id, to)

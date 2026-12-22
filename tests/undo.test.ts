@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultDoc } from '../src/core/defaults'
 import { reduce, type Action } from '../src/core/reducer'
+import { defaultRule } from '../src/core/subjects'
 import type { Doc, LocalEvent, Proposal } from '../src/core/types'
 import { travel } from '../src/core/undo'
 
@@ -54,6 +55,12 @@ describe('undo', () => {
     expect(move.now.widgets.map((w) => w.id)).not.toEqual(widgets)
     expect(move.back.widgets.map((w) => w.id)).toEqual(widgets)
     expect(move.again.widgets).toEqual(move.now.widgets)
+  })
+
+  it('keeps hand-ins that came into the class since', () => {
+    const doc = run(start(), { type: 'subject/add', subject: { id: 's', code: 'A', name: '', color: '#112233', deadlines: [{ id: 'd1', title: 'One', dueAt: 1 }], rule: defaultRule('A') } })
+    const { back } = undone(doc, { type: 'deadline/update', subjectId: 's', id: 'd1', patch: { done: true } }, { type: 'deadline/add', subjectId: 's', deadline: { id: 'd2', title: 'Two', dueAt: 2 } })
+    expect(back.subjects[0].deadlines).toEqual([{ id: 'd1', title: 'One', dueAt: 1 }, { id: 'd2', title: 'Two', dueAt: 2 }])
   })
 
   it('undoes a tick without touching later ticks', () => {

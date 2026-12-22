@@ -6,6 +6,7 @@ import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
+import { newId } from './util'
 
 export type Action =
   | { type: 'calendar/add'; calendar: Calendar }
@@ -21,7 +22,7 @@ export type Action =
   | { type: 'done/set'; key: string; done: boolean; at: number }
   | { type: 'overlay/set'; key: string; patch: Partial<Overlay> }
   | { type: 'subject/add'; subject: Subject }
-  | { type: 'subject/update'; id: string; patch: Partial<Subject> }
+  | { type: 'subject/update'; id: string; patch: Partial<Omit<Subject, 'id' | 'deadlines'>> }
   | { type: 'subject/remove'; id: string }
   | { type: 'subject/move'; id: string; to: number }
   | { type: 'deadline/add'; subjectId: string; deadline: Deadline }
@@ -54,6 +55,14 @@ export type Action =
   | { type: 'chat/restore'; conversation: Conversation }
   | { type: 'focus/log'; entry: FocusEntry }
   | { type: 'template/apply'; id: string }
+  /** null = ignore the course. `create` adds the class first, so both are one undo step. */
+  | { type: 'canvas/match'; course: string; classId: string | null; create?: Subject }
+  | { type: 'canvas/read'; ids: string[] }
+  | { type: 'canvas/bringBack' }
+  /** Takes every hand-in from Canvas out of the classes. */
+  | { type: 'canvas/clear' }
+  /** Another school: ids mean something else there. What came from the old one stays as the user's own. */
+  | { type: 'canvas/newSchool' }
 
 /** Label shown in the "Undo" toast, or null when the action is not undoable. */
 export function undoLabel(a: Action): string | null {
@@ -86,6 +95,9 @@ export function undoLabel(a: Action): string | null {
     case 'template/apply': return 'Template applied'
     case 'rules/update': return 'Planning rules changed'
     case 'instruction/set': return 'Instruction changed'
+    case 'canvas/match': return a.classId === null ? 'Course ignored' : 'Course matched'
+    case 'canvas/bringBack': return 'Hand-ins brought back'
+    case 'canvas/clear': return 'Canvas hand-ins removed'
     default: return null
   }
 }
@@ -210,8 +222,13 @@ export function reduce(doc: Doc, a: Action): Doc {
       return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.deadline.id) ? null : [...list, a.deadline]))
     case 'deadline/update':
       return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.id) ? list.map((d) => (d.id === a.id ? { ...d, ...a.patch, id: d.id } : d)) : null))
-    case 'deadline/remove':
-      return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.id) ? list.filter((d) => d.id !== a.id) : null))
+    case 'deadline/remove': {
+      const gone = doc.subjects.find((s) => s.id === a.subjectId)?.deadlines.find((d) => d.id === a.id)
+      if (!gone) return doc
+      const next = setDeadlines(doc, a.subjectId, (list) => list.filter((d) => d !== gone))
+      // Canvas still has it, and would put it back at the next refresh.
+      return gone.canvas ? { ...next, canvas: { ...next.canvas, removed: [...next.canvas.removed, gone.canvas.id] } } : next
+    }
     case 'widget/add':
       return { ...doc, widgets: [...doc.widgets, a.widget] }
     case 'widget/update':
@@ -286,6 +303,18 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, focusLog: [...doc.focusLog, a.entry].slice(-5000) }
     case 'template/apply':
       return applyTemplate(doc, a.id)
+    case 'canvas/match':
+      return { ...doc, subjects: a.create ? [...doc.subjects, a.create] : doc.subjects, canvas: { ...doc.canvas, courses: { ...doc.canvas.courses, [a.course]: a.classId } } }
+    case 'canvas/read': {
+      const ids = a.ids.filter((id) => !doc.canvasRead.includes(id))
+      return ids.length ? { ...doc, canvasRead: [...doc.canvasRead, ...ids].slice(-2000) } : doc
+    }
+    case 'canvas/bringBack':
+      return { ...doc, canvas: { ...doc.canvas, removed: [] } }
+    case 'canvas/clear':
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.filter((d) => !d.canvas) } : s)) }
+    case 'canvas/newSchool':
+      return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.map(({ canvas, ...d }) => (canvas ? { ...d, id: newId() } : d)) } : s)), canvas: { courses: {}, removed: [] }, canvasRead: [] }
     default:
       return doc
   }

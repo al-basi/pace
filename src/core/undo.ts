@@ -9,15 +9,22 @@ type Rec = Record<string, unknown>
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isItems = (v: unknown): v is Item[] => Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string')
 
-/** `current`, with the fields that differ between `from` and `to` set as in `to`. */
-function mergeRecord<T extends Rec>(current: T, from: Rec, to: Rec): T {
+/** `current`, with what differs between `from` and `to` set as in `to`: item by item and field by field, however deep. */
+function merge(current: unknown, from: unknown, to: unknown): unknown {
+  if (from === to) return current
+  if (isItems(current) && isItems(from) && isItems(to)) return mergeItems(current, from, to)
+  if (isRecord(current) && isRecord(from) && isRecord(to)) return mergeRecord(current, from, to)
+  return to
+}
+
+function mergeRecord(current: Rec, from: Rec, to: Rec): Rec {
   const out: Rec = { ...current }
   for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) {
     if (from[k] === to[k]) continue
-    if (k in to) out[k] = to[k]
+    if (k in to) out[k] = merge(current[k], from[k], to[k])
     else delete out[k]
   }
-  return out as T
+  return out
 }
 
 function mergeItems(current: Item[], from: Item[], to: Item[]): Item[] {
@@ -27,7 +34,7 @@ function mergeItems(current: Item[], from: Item[], to: Item[]): Item[] {
     .filter((x) => !was.has(x.id) || goal.has(x.id))
     .map((x) => {
       const [a, b] = [was.get(x.id), goal.get(x.id)]
-      return a && b && a !== b ? (mergeRecord(x as unknown as Rec, a as unknown as Rec, b as unknown as Rec) as unknown as Item) : x
+      return a && b ? (merge(x, a, b) as Item) : x
     })
   // Items that come back go after the neighbour they stood behind.
   to.forEach((x, i) => {
@@ -44,14 +51,4 @@ function mergeItems(current: Item[], from: Item[], to: Item[]): Item[] {
 }
 
 /** Takes the document from one side of an action to the other. Undo is (after, before), redo is (before, after). */
-export function travel(doc: Doc, from: Doc, to: Doc): Doc {
-  const out = { ...doc } as unknown as Rec
-  for (const k of Object.keys(to) as (keyof Doc)[]) {
-    const [a, b, now] = [from[k] as unknown, to[k] as unknown, doc[k] as unknown]
-    if (a === b) continue
-    if (isItems(a) && isItems(b) && isItems(now)) out[k] = mergeItems(now, a, b)
-    else if (isRecord(a) && isRecord(b) && isRecord(now)) out[k] = mergeRecord(now, a, b)
-    else out[k] = b
-  }
-  return out as unknown as Doc
-}
+export const travel = (doc: Doc, from: Doc, to: Doc): Doc => merge(doc, from, to) as Doc

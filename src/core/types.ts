@@ -62,6 +62,25 @@ export interface Deadline {
   title: string
   dueAt: number
   done?: boolean
+  /** Set when it comes from the school's Canvas, which then decides the title and the due date. */
+  canvas?: CanvasSource
+}
+
+export interface CanvasSource {
+  id: string
+  course: string
+  url?: string
+  points?: number
+  /** Missing when the calendar feed is the source: it does not say. */
+  submitted?: boolean
+}
+
+/** What the user has decided about Canvas. What Canvas itself says is not part of the document. */
+export interface CanvasChoices {
+  /** Canvas course to class. null = ignored. Missing = not matched yet. */
+  courses: Record<string, ID | null>
+  /** Hand-ins the user removed, by their id in Canvas. */
+  removed: string[]
 }
 
 export interface SubjectRule {
@@ -309,6 +328,9 @@ export interface Doc {
   proposals: Proposal[]
   conversations: Conversation[]
   focusLog: FocusEntry[]
+  canvas: CanvasChoices
+  /** Announcements read here. Apart from `canvas`, because undoing something else must not make them unread. */
+  canvasRead: string[]
   ui: UiState
 }
 
@@ -340,6 +362,7 @@ export interface FeedEvent {
   rdates?: IcalTime[]
   recurrenceId?: IcalTime
   cancelled?: boolean
+  url?: string
 }
 
 export interface FeedData {

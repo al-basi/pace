@@ -3,7 +3,7 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Chroniq document at all.
 
-import type { Calendar, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
+import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
@@ -74,6 +74,19 @@ function event(v: unknown, calendarIds: Set<string>): LocalEvent | null {
   })
 }
 
+function canvasSource(v: unknown): CanvasSource | undefined {
+  if (!isObj(v) || !optStr(v.id)) return undefined
+  return compact({ id: str(v.id), course: str(v.course), url: optStr(v.url), points: optNum(v.points), submitted: typeof v.submitted === 'boolean' ? v.submitted : undefined })
+}
+
+function canvasChoices(v: unknown): CanvasChoices {
+  const c = isObj(v) ? v : {}
+  return {
+    courses: isObj(c.courses) ? Object.fromEntries(Object.entries(c.courses).filter((e): e is [string, string | null] => e[1] === null || !!optStr(e[1]))) : {},
+    removed: strList(c.removed)
+  }
+}
+
 function subject(v: unknown): Subject | null {
   if (!isObj(v) || !optStr(v.id)) return null
   const code = str(v.code, 'SUBJ') || 'SUBJ'
@@ -87,7 +100,7 @@ function subject(v: unknown): Subject | null {
     icon: readClassIcon(v.icon, v.emoji),
     examAt: optNum(v.examAt),
     totalLectures: optNum(v.totalLectures),
-    deadlines: list(v.deadlines, (d): Deadline | null => (isObj(d) && optStr(d.id) && optNum(d.dueAt) !== undefined ? compact({ id: str(d.id), title: str(d.title, 'Deadline'), dueAt: num(d.dueAt, 0), done: d.done === true || undefined }) : null)),
+    deadlines: list(v.deadlines, (d): Deadline | null => (isObj(d) && optStr(d.id) && optNum(d.dueAt) !== undefined ? compact({ id: str(d.id), title: str(d.title, 'Deadline'), dueAt: num(d.dueAt, 0), done: d.done === true || undefined, canvas: canvasSource(d.canvas) }) : null)),
     rule: {
       calendarIds: strList(r.calendarIds),
       match: Array.isArray(r.match) ? strList(r.match) : base.match,
@@ -315,6 +328,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     proposals: list(input.proposals, proposal),
     conversations,
     focusLog: list(input.focusLog, (f): FocusEntry | null => (isObj(f) && optNum(f.at) !== undefined && optNum(f.minutes) !== undefined ? compact({ at: num(f.at, 0), minutes: num(f.minutes, 0), subjectId: optStr(f.subjectId) }) : null)),
+    canvas: canvasChoices(input.canvas),
+    canvasRead: strList(input.canvasRead),
     ui: {
       screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes', 'canvas'] as const, 'dashboard'),
       viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
@@ -349,7 +364,8 @@ function feedEvent(v: unknown): FeedEvent | null {
     exdates: Array.isArray(v.exdates) ? list(v.exdates, icalTime) : undefined,
     rdates: Array.isArray(v.rdates) ? list(v.rdates, icalTime) : undefined,
     recurrenceId: icalTime(v.recurrenceId) ?? undefined,
-    cancelled: v.cancelled === true || undefined
+    cancelled: v.cancelled === true || undefined,
+    url: optStr(v.url)
   })
 }
 

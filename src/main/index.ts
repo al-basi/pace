@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
 import { makeBackup, readBackup } from '../core/backup'
+import { applyCanvas, newsSince, newsText, type CanvasLogin, type CanvasSnapshot } from '../core/canvas'
 import type { ChatGptCommand } from '../core/chatgpt'
 import { currentConversation } from '../core/conversations'
 import { demoData } from '../core/demo'
@@ -15,8 +16,10 @@ import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
 import type { Calendar, Doc, Feeds } from '../core/types'
 import { newId, pickColor } from '../core/util'
+import { openConnection, type CanvasConnection } from './canvas/connection'
+import type { fakeCanvas } from './canvas/fake'
 import { PROVIDERS, detectProviders, type BridgeCommand, type ChatImage } from './chat'
-import { ChatProblem, openAccount, type ChatGptAccount } from './chatgpt/account'
+import { ChatProblem, openAccount, type ChatGptAccount, type Vault } from './chatgpt/account'
 import type { fakeOpenAi } from './chatgpt/fake'
 import { chatGptProvider } from './chatgpt/provider'
 import { listModels, type ApiDeps } from './chatgpt/responses'
@@ -47,6 +50,8 @@ let doc: Doc
 let feeds: Feeds = {}
 let startupWarning: string | undefined
 let firstRun = false
+/** What the school's Canvas said last. Its hand-ins are in `doc`, and are put back in after anything that could change them. */
+let canvasSnapshot: CanvasSnapshot | null = null
 
 const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 
@@ -77,7 +82,7 @@ function dispatch(action: Action, internal = false): void {
   const before = doc
   const next = reduce(doc, action)
   if (next === before) return
-  doc = next
+  doc = next.subjects !== before.subjects || next.canvas !== before.canvas ? applyCanvas(next, canvasSnapshot) : next
   const label = internal ? null : undoLabel(action)
   if (label) {
     undoStack.push({ label, before, after: next })
@@ -98,7 +103,7 @@ function applySettings(): void {
 function undo(): void {
   const entry = undoStack.pop()
   if (!entry) return
-  doc = travel(doc, entry.after, entry.before)
+  doc = applyCanvas(travel(doc, entry.after, entry.before), canvasSnapshot)
   redoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Undone: ${entry.label.toLowerCase()}` })
@@ -107,7 +112,7 @@ function undo(): void {
 function redo(): void {
   const entry = redoStack.pop()
   if (!entry) return
-  doc = travel(doc, entry.before, entry.after)
+  doc = applyCanvas(travel(doc, entry.before, entry.after), canvasSnapshot)
   undoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Redone: ${entry.label.toLowerCase()}` })
@@ -158,6 +163,64 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
   return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
 }
 
+// ---- Canvas: the school's hand-ins, announcements and grades --------------------------
+
+let canvas: CanvasConnection
+/** Set only under --selftest and --screenshots, which must never reach a school. */
+let fakeSchool: ReturnType<typeof fakeCanvas> | null = null
+
+// Without a key store the files are protected by their owner-only permissions alone.
+const vault: Vault = {
+  seal: (text) => (safeStorage.isEncryptionAvailable() ? `sealed:${safeStorage.encryptString(text).toString('base64')}` : `plain:${text}`),
+  open: (sealed) => (sealed.startsWith('plain:') ? sealed.slice(6) : safeStorage.decryptString(Buffer.from(sealed.slice(7), 'base64')))
+}
+
+function openCanvas(): void {
+  canvas = openConnection({
+    file: join(app.getPath('userData'), 'canvas.json'),
+    fetch: fakeSchool?.fetch ?? ((url, init) => fetch(url, init)),
+    sleep: (ms) => new Promise((r) => setTimeout(r, fakeSchool ? 0 : ms)),
+    vault,
+    now: () => Date.now(),
+    timezone: () => doc.settings.timezone,
+    snapshot: store.loadCanvas(),
+    onChange: (view) => win?.webContents.send('canvas', view),
+    onSnapshot: (snapshot, before) => {
+      canvasSnapshot = snapshot
+      store.saveCanvas(snapshot)
+      const next = applyCanvas(doc, snapshot)
+      if (next !== doc) {
+        doc = next
+        store.save(doc)
+        broadcast()
+      }
+      const text = snapshot && before && newsText(newsSince(before, snapshot, doc.canvas), snapshot.courses, doc, Date.now(), doc.settings.timezone)
+      if (text) tellNews(text)
+    },
+    onNewSchool: () => dispatch({ type: 'canvas/newSchool' }, true)
+  })
+  canvasSnapshot = canvas.view().snapshot
+}
+
+function tellNews(text: string): void {
+  win?.webContents.send('notify', { kind: 'canvas', text })
+  if (fakeSchool) return void fakeSchool.notices.push(text)
+  if (!win || win.isFocused() || !Notification.isSupported()) return
+  const notice = new Notification({ title: 'Canvas', body: text })
+  notice.on('click', () => {
+    dispatch({ type: 'ui/update', patch: { screen: 'canvas' } })
+    if (win?.isMinimized()) win.restore()
+    win?.show()
+    win?.focus()
+  })
+  notice.show()
+}
+
+function disconnectCanvas(handIns: 'keep' | 'remove'): void {
+  canvas.disconnect()
+  if (handIns === 'remove') dispatch({ type: 'canvas/clear' })
+}
+
 // ---- Assistant: tools, bridge, chat ---------------------------------------------------
 
 function bridgeCommand(): BridgeCommand {
@@ -182,6 +245,7 @@ function handleTool(tool: string, args: unknown, source: string): unknown {
   return runTool(tool, args, {
     doc,
     feeds,
+    canvas: canvasSnapshot,
     now: Date.now(),
     source,
     addProposal: (p) => {
@@ -212,11 +276,7 @@ function openChatGpt(): void {
   chatGpt = openAccount({
     file: join(app.getPath('userData'), 'chatgpt.json'),
     fetch: chatGptApi.fetch,
-    // Without a key store the file is protected by its owner-only permissions alone.
-    vault: {
-      seal: (text) => (safeStorage.isEncryptionAvailable() ? `sealed:${safeStorage.encryptString(text).toString('base64')}` : `plain:${text}`),
-      open: (sealed) => (sealed.startsWith('plain:') ? sealed.slice(6) : safeStorage.decryptString(Buffer.from(sealed.slice(7), 'base64')))
-    },
+    vault,
     openBrowser: fake?.openBrowser ?? ((url) => shell.openExternal(url)),
     listModels: (access) => listModels({ ...chatGptApi, access }),
     now: () => Date.now(),
@@ -449,6 +509,10 @@ function registerIpc(): void {
 
   ipcMain.handle('chatgpt:get', () => chatGpt.view())
   ipcMain.on('chatgpt:do', (_e, command: ChatGptCommand) => void runChatGpt(command))
+  ipcMain.handle('canvas:get', () => canvas.view())
+  ipcMain.handle('canvas:connect', (_e, login: CanvasLogin) => canvas.connect(login))
+  ipcMain.handle('canvas:refresh', () => canvas.refresh())
+  ipcMain.on('canvas:disconnect', (_e, handIns: 'keep' | 'remove') => disconnectCanvas(handIns))
   ipcMain.handle('picture:pick', async () => {
     const res = await dialog.showOpenDialog(win!, { title: 'Choose a background', filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png'] }], properties: ['openFile'] })
     if (res.canceled || !res.filePaths[0]) return {}
@@ -487,13 +551,16 @@ function registerIpc(): void {
     }
   })
   ipcMain.on('open:external', (_e, url: string) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    if (!/^https?:\/\//i.test(url)) return
+    // The self-test presses these buttons too, and no browser should open for it.
+    if (fakeSchool) fakeSchool.opened.push(url)
+    else void shell.openExternal(url)
   })
   ipcMain.on('open:path', (_e, path: string) => shell.showItemInFolder(path))
 }
 
 function replaceAll(nextDoc: Doc, nextFeeds: Feeds): void {
-  doc = nextDoc
+  doc = applyCanvas(nextDoc, canvasSnapshot)
   feeds = nextFeeds
   undoStack.length = 0
   redoStack.length = 0
@@ -567,8 +634,12 @@ app.whenReady().then(async () => {
     store.save(doc)
   }
   nativeTheme.themeSource = doc.settings.theme
-  if (screenshotMode) fake = (await import('./chatgpt/fake')).fakeOpenAi()
+  if (screenshotMode) {
+    fake = (await import('./chatgpt/fake')).fakeOpenAi()
+    fakeSchool = (await import('./canvas/fake')).fakeCanvas(Date.now, doc.settings.timezone)
+  }
   openChatGpt()
+  openCanvas()
   registerIpc()
 
   const launch = app.isPackaged ? { command: process.execPath, args: [] } : { command: process.execPath, args: [app.getAppPath()] }
@@ -587,7 +658,7 @@ app.whenReady().then(async () => {
   background.watchWindow(win!)
   background.apply()
   if (selfTestMode) {
-    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, remindersAt: (now) => background!.look(now) })
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool!, userData: app.getPath('userData'), remindersAt: (now) => background!.look(now) })
       .catch((err) => {
         console.error('SELFTEST FAILED', err)
         return false
@@ -596,11 +667,15 @@ app.whenReady().then(async () => {
     return
   }
   if (screenshotMode) {
-    void runScreenshots(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake! }).finally(() => app.quit())
+    void runScreenshots(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool! }).finally(() => app.quit())
     return
   }
-  void refreshDue()
-  setInterval(() => void refreshDue(), MIN)
+  const refreshAll = () => {
+    void refreshDue()
+    void canvas.refreshDue(doc.settings.refreshMinutes)
+  }
+  refreshAll()
+  setInterval(refreshAll, MIN)
 
   // Developer smoke test: CHRONIQ_TEST_CHAT="plan my week" sends one chat message
   // through the real provider (CHRONIQ_TEST_PROVIDER=chatgpt|claude|codex), prints the outcome as JSON and quits.

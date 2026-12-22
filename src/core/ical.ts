@@ -171,6 +171,7 @@ export function parseIcs(text: string): FeedData {
           if (cur.rdates.length) ev.rdates = cur.rdates
           if (cur.recurrenceId) ev.recurrenceId = cur.recurrenceId
           if (cur.cancelled) ev.cancelled = true
+          if (cur.url) ev.url = cur.url
           events.push(ev)
         }
         cur = null
@@ -226,6 +227,9 @@ export function parseIcs(text: string): FeedData {
         if (t) cur.recurrenceId = t
         break
       }
+      case 'URL':
+        cur.url = l.value.trim()
+        break
       case 'STATUS':
         if (l.value.trim().toUpperCase() === 'CANCELLED') cur.cancelled = true
         break

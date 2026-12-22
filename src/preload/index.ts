@@ -27,6 +27,13 @@ const api = {
   onChatGpt: (cb: (view: unknown) => void) => {
     ipcRenderer.on('chatgpt', (_e, v) => cb(v))
   },
+  getCanvas: () => ipcRenderer.invoke('canvas:get'),
+  connectCanvas: (login: unknown) => ipcRenderer.invoke('canvas:connect', login),
+  refreshCanvas: () => ipcRenderer.invoke('canvas:refresh'),
+  disconnectCanvas: (handIns: 'keep' | 'remove') => ipcRenderer.send('canvas:disconnect', handIns),
+  onCanvas: (cb: (view: unknown) => void) => {
+    ipcRenderer.on('canvas', (_e, v) => cb(v))
+  },
   pickPicture: () => ipcRenderer.invoke('picture:pick'),
   ownPicture: () => ipcRenderer.invoke('picture:own'),
   chatProviders: () => ipcRenderer.invoke('chat:providers'),

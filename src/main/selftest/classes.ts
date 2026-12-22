@@ -186,7 +186,7 @@ async function handIns(driver: Driver): Promise<void> {
 }
 
 async function moving(driver: Driver): Promise<void> {
-  const { win, dispatch, getDoc, js, key, has, drag, check, wait, rectOf, mouse, press } = driver
+  const { win, dispatch, getDoc, js, key, has, drag, check, wait, until, rectOf, mouse, press } = driver
   // One hidden class in between: the order on screen is not the order in the document.
   dispatch({ type: 'subject/add', subject: { id: 'hidden', code: 'OLD100', name: 'Finished', color: '#888888', deadlines: [], rule: defaultRule('OLD100'), archived: true } })
   dispatch({ type: 'subject/move', id: 'hidden', to: 1 })
@@ -212,6 +212,7 @@ async function moving(driver: Driver): Promise<void> {
     mouse('mouseMove', x, from.top + 40)
     await wait(40)
   }
+  await until(async () => same(await onScreen(), [b, c, a, ...rest]))
   const midway = await onScreen()
   await key('Escape')
   mouse('mouseUp', to.left + 90, from.top + 40)
@@ -226,11 +227,12 @@ async function moving(driver: Driver): Promise<void> {
   await key('Left')
   check('and back', same(shown(), [a, b, c, ...rest]) && getDoc().subjects.length === shown().length + 1)
 
-  // Watched from inside the page: on a busy computer a slide can be over before the test gets to ask.
+  // Every slide that starts is counted: on a busy computer it can be over before the test gets to look.
+  await js(`(() => { const animate = Element.prototype.animate; window.slides = 0; Element.prototype.animate = function (frames, how) { if (how?.id === 'slide') window.slides++; return animate.call(this, frames, how) } })()`)
   const nudge = async () => {
-    const most = js<number>(`new Promise((done) => { let most = 0; const watch = setInterval(() => (most = Math.max(most, document.getAnimations().filter((a) => a.id === 'slide').length)), 5); setTimeout(() => (clearInterval(watch), done(most)), 700) })`)
+    await js('window.slides = 0')
     await key('Right')
-    const n = await most
+    const n = await js<number>('window.slides')
     await key('Left')
     return n
   }

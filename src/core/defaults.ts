@@ -94,6 +94,8 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     proposals: [],
     conversations: [],
     focusLog: [],
+    canvas: { courses: {}, removed: [] },
+    canvasRead: [],
     ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false, conversationId: null }
   }
 }

@@ -3,6 +3,7 @@
 import { CalendarDays, GraduationCap, House, PanelLeft, Redo2, School, Settings as SettingsIcon, SwatchBook, Undo2 } from 'lucide-react'
 import type { Screen } from '../../core/types'
 import { useUi } from './app-context'
+import { useUnread } from './canvas/use-canvas'
 import { t } from './i18n'
 import { Logo } from './Logo'
 import { api, useStore } from './store'
@@ -18,6 +19,7 @@ const SCREENS: { id: Screen; label: string; key: string; Icon: typeof House }[] 
 export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; onLook(): void; onToggleSide(): void }) {
   const { doc, now, tz, undoLabel, redoLabel, dispatch } = useStore()
   const ui = useUi()
+  const unread = useUnread()
   const undoText = undoLabel ? t('Undo: {what} (Ctrl+Z)', { what: t(undoLabel).toLowerCase() }) : t('Nothing to undo')
   const redoText = redoLabel ? t('Redo: {what} (Ctrl+Shift+Z)', { what: t(redoLabel).toLowerCase() }) : t('Nothing to redo')
   return (
@@ -26,8 +28,9 @@ export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; on
         <Logo now={now} tz={tz} />
       </span>
       {SCREENS.map(({ id, label, key, Icon }) => (
-        <button key={id} type="button" className={cx(doc.ui.screen === id && 'on')} aria-current={doc.ui.screen === id ? 'page' : undefined} aria-label={t(label)} title={`${t(label)} (${key})`} onClick={() => dispatch({ type: 'ui/update', patch: { screen: id } })}>
+        <button key={id} type="button" className={cx(doc.ui.screen === id && 'on')} aria-current={doc.ui.screen === id ? 'page' : undefined} aria-label={id === 'canvas' && unread ? t('Canvas, {n} unread', { n: unread }) : t(label)} title={`${t(label)} (${key})`} onClick={() => dispatch({ type: 'ui/update', patch: { screen: id } })}>
           <Icon size={18} />
+          {id === 'canvas' && unread > 0 && <i className="rail-count">{unread > 99 ? '99+' : unread}</i>}
         </button>
       ))}
       <span className="rail-space" />

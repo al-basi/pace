@@ -322,7 +322,7 @@ describe('assistant tools', () => {
   }
 
   it('offers no tool that writes directly', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['list_calendars', 'list_events', 'list_subjects', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'propose_changes', 'ask_user'])
+    expect(TOOLS.map((t) => t.name)).toEqual(['list_calendars', 'list_events', 'list_subjects', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'get_canvas', 'propose_changes', 'ask_user'])
   })
 
   it('lists events in local time and marks what is editable', () => {
