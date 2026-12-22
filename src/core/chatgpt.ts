@@ -29,12 +29,12 @@ const PROBLEMS = {
   // The account
   notSignedIn: { text: 'Sign in with ChatGPT first.', action: 'signIn' },
   expired: { text: 'Your ChatGPT sign-in has ended.', action: 'signIn' },
-  planOff: { text: 'You are signed in, but Chroniq may not use your ChatGPT plan yet.', action: 'enablePlan' },
+  planOff: { text: 'You are signed in, but Pace may not use your ChatGPT plan yet.', action: 'enablePlan' },
   notSaved: { text: 'The sign-in could not be saved on this computer. You will have to sign in again after a restart.' },
-  revokeUnconfirmed: { text: 'Signed out here, but OpenAI did not confirm it. You can disconnect Chroniq in ChatGPT’s settings.' },
+  revokeUnconfirmed: { text: 'Signed out here, but OpenAI did not confirm it. You can disconnect Pace in ChatGPT’s settings.' },
   // Asking the model
   offline: { text: 'Could not reach ChatGPT. Check your connection.' },
-  usageLimit: { text: 'You have reached a usage limit for your plan or for Chroniq.', action: 'manageUsage' },
+  usageLimit: { text: 'You have reached a usage limit for your plan or for Pace.', action: 'manageUsage' },
   notEligible: { text: 'This account or workspace cannot use its ChatGPT plan here.', action: 'newAccount' },
   accessRejected: { text: 'OpenAI did not accept the sign-in.', action: 'signIn' },
   unavailable: { text: 'ChatGPT is not available right now. Try again in a while.' },

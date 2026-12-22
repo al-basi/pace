@@ -1,9 +1,9 @@
 {
-  "name": "chroniq",
+  "name": "pace",
   "version": "0.1.0",
-  "description": "Chroniq — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
+  "description": "Pace — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
   "main": "out/main/index.js",
-  "author": "Chroniq contributors",
+  "author": "Pace contributors",
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
@@ -17,8 +17,8 @@
     "dist": "electron-vite build && electron-builder --win"
   },
   "build": {
-    "appId": "app.chroniq.calendar",
-    "productName": "Chroniq",
+    "appId": "app.pace.calendar",
+    "productName": "Pace",
     "files": [
       "out/**/*",
       "resources/**/*"

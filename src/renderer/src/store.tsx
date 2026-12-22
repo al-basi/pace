@@ -88,7 +88,7 @@ export interface FileResult {
   path?: string
 }
 
-export const api = (window as unknown as { chroniq: Api }).chroniq
+export const api = (window as unknown as { pace: Api }).pace
 
 /** A proposed change drawn in the calendar before it exists. */
 export interface Ghost {

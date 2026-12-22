@@ -74,10 +74,10 @@ export function startBackground(host: Host) {
     const wanted = !!host.file && host.getDoc().settings.keepRunning
     if (wanted && !tray) {
       tray = new Tray(nativeImage.createFromPath(iconFile()))
-      tray.setToolTip('Chroniq')
+      tray.setToolTip('Pace')
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          { label: 'Open Chroniq', click: () => host.open() },
+          { label: 'Open Pace', click: () => host.open() },
           { label: 'Today', click: () => host.open('today') },
           { type: 'separator' },
           { label: 'Quit', click: () => app.quit() }

@@ -35,7 +35,7 @@ const code = async (p: Promise<unknown>) => {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'chroniq-chatgpt-'))
+  dir = mkdtempSync(join(tmpdir(), 'pace-chatgpt-'))
   clock = Date.parse('2026-11-13T12:00:00Z')
   openAi = fakeOpenAi(() => clock)
   views = []
@@ -49,7 +49,7 @@ describe('signing in', () => {
     expect(account.view().session).toMatchObject({ state: 'ready', account: { label: 'student@example.com' }, showWelcome: true })
     const [first] = openAi.authorize
     expect(first.get('client_id')).toBe('dynamic_agent_client')
-    expect(first.get('agent_name_hint')).toBe('Chroniq')
+    expect(first.get('agent_name_hint')).toBe('Pace')
     expect(first.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/)
     expect(first.get('code_challenge_method')).toBe('S256')
     expect(first.get('scope')).toContain('chatgpt.tokens.use.direct')

@@ -52,7 +52,7 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   // ---- New events (H7, L4) ----
   await show('week', monday)
   const events = getDoc().events.length
-  const undoBefore = await js<string>(`window.chroniq.getState().then((s) => s.undo + '|' + s.redo)`)
+  const undoBefore = await js<string>(`window.pace.getState().then((s) => s.undo + '|' + s.redo)`)
   const col = await cell(day(2))
   const x = col.left + col.width / 2
   await click(x, await yAt(day(2), 600))
@@ -61,7 +61,7 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   check('the next click only closes the panel, and the untouched event is gone', !(await panel()) && !(await has('.ev', 'New event')) && getDoc().events.length === events)
   await click(x, await yAt(day(2), 600))
   await key('Escape')
-  check('Esc on an untouched new event leaves nothing behind, also not in undo', !(await has('.ev', 'New event')) && getDoc().events.length === events && (await js<string>(`window.chroniq.getState().then((s) => s.undo + '|' + s.redo)`)) === undoBefore)
+  check('Esc on an untouched new event leaves nothing behind, also not in undo', !(await has('.ev', 'New event')) && getDoc().events.length === events && (await js<string>(`window.pace.getState().then((s) => s.undo + '|' + s.redo)`)) === undoBefore)
 
   const y = await yAt(day(2), 10 * 60 + 5)
   mouse('mouseMove', x, y)

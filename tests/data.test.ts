@@ -70,7 +70,7 @@ describe('the copy made before a restore', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
   it('holds the subscribed calendars too, and can be read back after a crash', () => {
-    dir = mkdtempSync(join(tmpdir(), 'chroniq-test-'))
+    dir = mkdtempSync(join(tmpdir(), 'pace-test-'))
     const store = new Store(dir)
     const doc = { ...base(), events: [trip()] }
     const feeds = { f: { events: parseIcs('BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20270111T090000Z\nSUMMARY:x\nEND:VEVENT\nEND:VCALENDAR').events, fetchedAt: 1 } }

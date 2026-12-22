@@ -1,4 +1,4 @@
-# Chroniq
+# Pace
 
 A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, arrange your own home screen, and let the assistant plan the week on your ChatGPT plan. It suggests, and you decide.
 
@@ -38,11 +38,11 @@ Other commands:
 | `npm run build` then `npm start` | Build and run the production version |
 | `npm test` | Unit tests for the domain logic |
 | `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow and Canvas against stand-ins) and checks the result |
-| `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`CHRONIQ_SHOTS=folder` for every screen) |
+| `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`PACE_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
-| `npm run dist` | Build a Windows installer (`dist/Chroniq Setup <version>.exe`) with electron-builder |
+| `npm run dist` | Build a Windows installer (`dist/Pace Setup <version>.exe`) with electron-builder |
 
-To look around without your own data, choose "Try the demo week" on first start, or run `npx electron . --demo` with an empty data folder (`CHRONIQ_DATA_DIR=some/folder`).
+To look around without your own data, choose "Try the demo week" on first start, or run `npx electron . --demo` with an empty data folder (`PACE_DATA_DIR=some/folder`).
 
 ## First steps
 
@@ -50,7 +50,7 @@ To look around without your own data, choose "Try the demo week" on first start,
    - 1024 NTNU: open your timetable in 1024, choose export or subscribe, copy the iCal link.
      Public course timetables from NTNU's TP also work, for example `https://tp.educloud.no/ntnu/timeplan/ical.php?sem=26h&id[]=COMP2200&type=course`. The lecture rule is tested against a real feed of this kind (`tests/ntnu-tp.test.ts`).
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
-2. **Accept the suggested classes.** Chroniq finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
+2. **Accept the suggested classes.** Pace finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
 4. **Connect Canvas** if your school has it. Press `4` and follow the steps.
 5. **Plan.** Press "Catch up" on a class, or press `Ctrl+I` and ask.
@@ -59,13 +59,13 @@ Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` to
 
 ## Connecting an assistant
 
-Chroniq has no AI model of its own. Every way in uses the same nine tools.
+Pace has no AI model of its own. Every way in uses the same nine tools.
 
 **ChatGPT.** Press `Ctrl+I`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
 
 **Claude Code or Codex.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, you can choose it in the model menu. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
 
-**MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Chroniq open while you chat; if it is closed, the connection starts it.
+**MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Pace open while you chat; if it is closed, the connection starts it.
 
 What works and what does not, how the CLIs are locked down, and the test that proves it: [docs/ai-integration.md](docs/ai-integration.md).
 
@@ -73,11 +73,11 @@ What works and what does not, how the CLIs are locked down, and the test that pr
 
 Your calendar lives in the app's data folder (Settings, Data and templates, "Show data folder"):
 
-- Windows: `%APPDATA%\Chroniq\data`
-- macOS: `~/Library/Application Support/Chroniq/data`
-- Linux: `~/.config/Chroniq/data`
+- Windows: `%APPDATA%\Pace\data`
+- macOS: `~/Library/Application Support/Pace/data`
+- Linux: `~/.config/Pace/data`
 
-Saving is automatic and atomic. The previous save is kept as `chroniq.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
+Saving is automatic and atomic. The previous save is kept as `pace.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
 The only network traffic is fetching the calendars you subscribe to, reading your school's Canvas if you connect it, and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background picture are kept one folder up, outside `data`, and are not in backups.
 

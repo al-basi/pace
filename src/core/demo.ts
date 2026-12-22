@@ -63,17 +63,17 @@ export function demoIcs(now: number, tz: string): { ntnu: string; personal: stri
   const monday = startOfWeek(today, 1)
   const first = addDays(monday, -10 * 7)
   const until = addDays(monday, 6 * 7)
-  const wrap = (name: string, body: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chroniq//Demo//EN', `X-WR-CALNAME:${name}`, `X-WR-TIMEZONE:${tz}`, ...body, 'END:VCALENDAR'].join('\r\n')
+  const wrap = (name: string, body: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pace//Demo//EN', `X-WR-CALNAME:${name}`, `X-WR-TIMEZONE:${tz}`, ...body, 'END:VCALENDAR'].join('\r\n')
   // One-off appointments land on the next Tuesday and Friday that are still ahead.
   const next = (weekday: number) => addDays(today, ((weekday - weekdayOf(today) + 6) % 7) + 1)
   const doctor = compact(next(2))
   const quiz = compact(next(5))
   return {
-    ntnu: wrap('1024 NTNU', NTNU.map((s, i) => vevent(`demo-ntnu-${i}@chroniq`, s, first, until, tz))),
+    ntnu: wrap('1024 NTNU', NTNU.map((s, i) => vevent(`demo-ntnu-${i}@pace`, s, first, until, tz))),
     personal: wrap('Personal (Google)', [
-      ...PERSONAL.map((s, i) => vevent(`demo-personal-${i}@chroniq`, s, first, until, tz)),
-      ['BEGIN:VEVENT', 'UID:demo-doctor@chroniq', `DTSTART;TZID=${tz}:${doctor}T143000`, `DTEND;TZID=${tz}:${doctor}T151500`, "SUMMARY:Doctor's appointment", 'LOCATION:Health centre', 'END:VEVENT'].join('\r\n'),
-      ['BEGIN:VEVENT', 'UID:demo-quiz@chroniq', `DTSTART;TZID=${tz}:${quiz}T190000`, `DTEND;TZID=${tz}:${quiz}T220000`, 'SUMMARY:Quiz night with the flat', 'LOCATION:The Anchor', 'END:VEVENT'].join('\r\n')
+      ...PERSONAL.map((s, i) => vevent(`demo-personal-${i}@pace`, s, first, until, tz)),
+      ['BEGIN:VEVENT', 'UID:demo-doctor@pace', `DTSTART;TZID=${tz}:${doctor}T143000`, `DTEND;TZID=${tz}:${doctor}T151500`, "SUMMARY:Doctor's appointment", 'LOCATION:Health centre', 'END:VEVENT'].join('\r\n'),
+      ['BEGIN:VEVENT', 'UID:demo-quiz@pace', `DTSTART;TZID=${tz}:${quiz}T190000`, `DTEND;TZID=${tz}:${quiz}T220000`, 'SUMMARY:Quiz night with the flat', 'LOCATION:The Anchor', 'END:VEVENT'].join('\r\n')
     ])
   }
 }

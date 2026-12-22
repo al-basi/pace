@@ -95,7 +95,7 @@ function IconPicker({ s, anchor, onClose }: { s: Subject; anchor: HTMLElement; o
     if (!picked) return
     const icon = await iconFromFile(picked)
     if (icon) choose(icon)
-    else toast(t('That file is not a picture Chroniq can read.'), { error: true })
+    else toast(t('That file is not a picture Pace can read.'), { error: true })
   }
 
   const onKey = (e: React.KeyboardEvent) => {

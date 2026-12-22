@@ -1,7 +1,7 @@
 // Persistence. Everything is JSON files in the app's data folder:
 //
-//   data/chroniq.json          the document (calendars, events, subjects, ...)
-//   data/chroniq.json.bak      the previous good save
+//   data/calendar.json      the document (calendars, events, subjects, ...)
+//   data/calendar.json.bak  the previous good save
 //   data/feeds/<id>.json      last fetched copy of each subscribed calendar
 //   data/canvas.json          what the school's Canvas said last
 //   data/snapshots/           one copy per day, plus copies taken before risky operations
@@ -41,7 +41,7 @@ export class Store {
 
   constructor(userData: string) {
     this.dir = join(userData, 'data')
-    this.file = join(this.dir, 'chroniq.json')
+    this.file = join(this.dir, 'calendar.json')
     this.feedDir = join(this.dir, 'feeds')
     this.snapDir = join(this.dir, 'snapshots')
     this.canvasFile = join(this.dir, 'canvas.json')
@@ -77,7 +77,7 @@ export class Store {
       if (!doc) {
         // Move the unreadable file aside: it is kept for inspection, and the next
         // save can no longer copy it over the good .bak file.
-        const aside = join(this.dir, `chroniq.unreadable-${Date.now()}.json`)
+        const aside = join(this.dir, `calendar.unreadable-${Date.now()}.json`)
         try {
           renameSync(this.file, aside)
         } catch {
@@ -95,7 +95,7 @@ export class Store {
           break
         }
       }
-      if (!doc) warning = `${warning ?? 'Your data file was missing.'} No backup could be read, so Chroniq started empty.`
+      if (!doc) warning = `${warning ?? 'Your data file was missing.'} No backup could be read, so Pace started empty.`
     }
     doc ??= defaultDoc(today)
 
@@ -173,16 +173,16 @@ export class Store {
   /** Everything as it is now, calendars included, before something replaces it. Throws if it cannot be written. */
   snapshot(label: string, backup: Backup): void {
     this.flush()
-    atomicWrite(join(this.snapDir, `chroniq-${label}.json`), JSON.stringify(backup))
+    atomicWrite(join(this.snapDir, `${label}.json`), JSON.stringify(backup))
   }
 
   private dailySnapshot(today: string): void {
     if (!existsSync(this.file)) return
-    const target = join(this.snapDir, `chroniq-${today}.json`)
+    const target = join(this.snapDir, `${today}.json`)
     if (existsSync(target)) return
     try {
       copyFileSync(this.file, target)
-      const daily = this.snapshots().filter((f) => /chroniq-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      const daily = this.snapshots().filter((f) => /[\\/]\d{4}-\d{2}-\d{2}\.json$/.test(f))
       for (const old of daily.slice(10)) rmSync(old, { force: true })
     } catch {
       /* ignore */

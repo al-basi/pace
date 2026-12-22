@@ -69,4 +69,4 @@ With the assistant open in a window narrower than about 1260 px, the side bar li
 
 ## Checking it
 
-`CHRONIQ_SHOTS=some/folder npm run screenshots` saves every screen in every look.
+`PACE_SHOTS=some/folder npm run screenshots` saves every screen in every look.

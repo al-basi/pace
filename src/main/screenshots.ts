@@ -1,7 +1,7 @@
 // `npm run screenshots`: starts the app off-screen with demo data in a temporary
 // data folder, walks through the main views in different looks and writes the
 // pictures the README uses to docs/screenshots. To check the design, set
-// CHRONIQ_SHOTS to a folder and get every picture there.
+// PACE_SHOTS to a folder and get every picture there.
 
 import type { BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -31,14 +31,14 @@ const README = new Set(['home', 'home-dusk', 'home-light', 'week', 'month', 'cla
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, getFeeds, openAi, school }: Hooks): Promise<void> {
-  const out = join(process.env.CHRONIQ_SHOTS ?? join(process.cwd(), 'docs', 'screenshots'))
+  const out = join(process.env.PACE_SHOTS ?? join(process.cwd(), 'docs', 'screenshots'))
   mkdirSync(out, { recursive: true })
   win.setContentSize(1480, 920)
   await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
   await wait(2500)
 
   const shot = async (name: string) => {
-    if (!process.env.CHRONIQ_SHOTS && !README.has(name)) return
+    if (!process.env.PACE_SHOTS && !README.has(name)) return
     await wait(700)
     const image = await win.webContents.capturePage()
     writeFileSync(join(out, `${name}.jpg`), image.toJPEG(84))
@@ -114,7 +114,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   }
 
   // ---- A full week: bars across days, an exam, short events and six at once ----
-  if (process.env.CHRONIQ_SHOTS) {
+  if (process.env.PACE_SHOTS) {
     const monday = addDays(nextMonday, 14)
     const [first, second] = doc.subjects
     const calendarId = doc.calendars.find((c) => c.kind === 'local')!.id
@@ -274,7 +274,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   await key('Escape')
 
   // ---- Classes ----
-  if (process.env.CHRONIQ_SHOTS) await classShots({ win, dispatch, getDoc, shot, click, key, type, js })
+  if (process.env.PACE_SHOTS) await classShots({ win, dispatch, getDoc, shot, click, key, type, js })
   // ---- Canvas, against the stand-in school ----
   go({ screen: 'canvas' })
   await shot('canvas-connect')

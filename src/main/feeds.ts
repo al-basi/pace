@@ -3,7 +3,7 @@
 import { parseIcs } from '../core/ical'
 import type { FeedData } from '../core/types'
 
-export const USER_AGENT = 'Chroniq (study calendar)'
+export const USER_AGENT = 'Pace (study calendar)'
 
 export function normalizeUrl(input: string): string {
   const url = input.trim().replace(/^webcals?:\/\//i, 'https://')

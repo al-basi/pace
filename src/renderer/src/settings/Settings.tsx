@@ -133,7 +133,7 @@ function General() {
         <LeadField label={t('Lectures and events')} value={s.reminders.events} options={[0, 5, 10, 15, 30, 60]} onChange={(events) => set({ reminders: { ...s.reminders, events } })} />
         <LeadField label={t('Hand-ins')} value={s.reminders.handIns} options={[60, 180, 1440, 2880, 10080]} onChange={(handIns) => set({ reminders: { ...s.reminders, handIns } })} />
         <LeadField label={t('Exams')} value={s.reminders.exams} options={[180, 1440, 2880, 10080]} onChange={(exams) => set({ reminders: { ...s.reminders, exams } })} />
-        <Switch checked={s.keepRunning} onChange={(v) => set({ keepRunning: v })} label={t('Keep running when the window is closed')} hint={t('Chroniq stays by the clock in the taskbar. Without this, reminders only come while it is open.')} />
+        <Switch checked={s.keepRunning} onChange={(v) => set({ keepRunning: v })} label={t('Keep running when the window is closed')} hint={t('Pace stays by the clock in the taskbar. Without this, reminders only come while it is open.')} />
       </Group>
       <Group title={t('Time and term')}>
         <Field label={t('Time zone')} hint={zoneError || t('For example Europe/Oslo. Daylight saving time is handled for you')} row>
@@ -294,7 +294,7 @@ function ChatGptAccount({ view }: { view: ChatGptView }) {
             )}
             {session.state === 'planOff' && (
               <button type="button" className="btn small primary" onClick={() => signIn({ kind: 'enablePlan' })}>
-                {t('Let Chroniq use my plan')}
+                {t('Let Pace use my plan')}
               </button>
             )}
             {session.state === 'ready' && (
@@ -435,7 +435,7 @@ function Connect() {
   if (!info) return null
   return (
     <>
-      <Group title={t('Use Chroniq from your own AI app')} lead={t('Chroniq is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Chroniq open while you use it; if it is closed, the connection starts it.')}>
+      <Group title={t('Use Pace from your own AI app')} lead={t('Pace is an MCP server. Connect an app you already use and plan from there, with your own subscription. Proposals show up in this window as you chat. Keep Pace open while you use it; if it is closed, the connection starts it.')}>
         <h4>Claude Desktop</h4>
         <p className="hint">{t('Add this to {path}, then restart Claude Desktop.', { path: info.claudeDesktopPath })}</p>
         <CopyBlock text={info.claudeDesktopJson} label={t('Claude Desktop configuration')} />
@@ -463,7 +463,7 @@ function Connect() {
       <Group title={t('What works and what does not')}>
         <ul className="plain-list">
           <li>{t('Works: Claude Desktop, Claude Code, Codex and other MCP clients that can start a local (stdio) server.')}</li>
-          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Chroniq only listens on this computer.')}</li>
+          <li>{t('Does not work: ChatGPT connectors. They need a public HTTPS server, and Pace only listens on this computer.')}</li>
           <li>{t('Whatever you connect can read your calendar and propose changes. It can never save a change; you accept or reject every proposal here.')}</li>
         </ul>
       </Group>
@@ -506,7 +506,7 @@ function Data({ onClose }: { onClose(): void }) {
             <FolderOpen size={14} /> {t('Show data folder')}
           </button>
         </div>
-        <p className="hint">{t('Restoring replaces what is here now. Chroniq first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
+        <p className="hint">{t('Restoring replaces what is here now. Pace first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
       </Group>
       <Group title={t('Templates')} lead={t('A template adds calendars it needs, sets up the home screen and adjusts the planning rules in one step. Your events and classes are not touched, and it can be undone.')}>
         <div className="templates">
@@ -550,7 +550,7 @@ function Data({ onClose }: { onClose(): void }) {
         )}
       </Group>
       <p className="hint">
-        Chroniq {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
+        Pace {info.version}. {t('Open source under the MIT licence. No account, no cloud, no telemetry.')}
       </p>
     </>
   )

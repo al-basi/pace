@@ -34,7 +34,7 @@ export function Classes() {
       <div className="classes-empty glass">
         <GraduationCap size={26} />
         <h2>{t('No classes yet')}</h2>
-        <p>{t('Add your timetable and Chroniq finds them, or add one yourself.')}</p>
+        <p>{t('Add your timetable and Pace finds them, or add one yourself.')}</p>
         <div>
           <button type="button" className="btn primary" onClick={() => ui.openAddCalendar()}>
             {t('Add my timetable')}

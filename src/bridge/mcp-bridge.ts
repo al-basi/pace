@@ -1,8 +1,8 @@
-// MCP server (stdio) that forwards calendar tool calls to the running Chroniq
+// MCP server (stdio) that forwards calendar tool calls to the running Pace
 // app. It holds no data and writes nothing itself: the app is the only writer,
 // which is also why proposals show up live in the window.
 //
-// Run as:  <Chroniq executable> mcp-bridge.js [--data-dir <folder>]
+// Run as:  <Pace executable> mcp-bridge.js [--data-dir <folder>]
 // with ELECTRON_RUN_AS_NODE=1, or with plain `node`.
 
 import { spawn } from 'node:child_process'
@@ -21,14 +21,14 @@ interface Endpoint {
 }
 
 function defaultDataDir(): string {
-  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Chroniq')
-  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Chroniq')
-  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Chroniq')
+  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Pace')
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Pace')
+  return join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Pace')
 }
 
 const argDir = process.argv.indexOf('--data-dir')
-const dataDir = argDir > 0 && process.argv[argDir + 1] ? process.argv[argDir + 1] : (process.env.CHRONIQ_DATA_DIR ?? defaultDataDir())
-const source = process.env.CHRONIQ_SOURCE ?? 'mcp'
+const dataDir = argDir > 0 && process.argv[argDir + 1] ? process.argv[argDir + 1] : (process.env.PACE_DATA_DIR ?? defaultDataDir())
+const source = process.env.PACE_SOURCE ?? 'mcp'
 const endpointFile = join(dataDir, 'mcp-endpoint.json')
 
 function readEndpoint(): Endpoint | null {
@@ -51,12 +51,12 @@ function http(ep: Endpoint, method: string, path: string, body?: unknown): Promi
           try {
             resolve(JSON.parse(text))
           } catch {
-            reject(new Error('Bad response from Chroniq'))
+            reject(new Error('Bad response from Pace'))
           }
         })
       }
     )
-    req.on('timeout', () => req.destroy(new Error('Chroniq did not answer in time')))
+    req.on('timeout', () => req.destroy(new Error('Pace did not answer in time')))
     req.on('error', reject)
     if (data) req.write(data)
     req.end()
@@ -73,7 +73,7 @@ async function alive(ep: Endpoint | null): Promise<boolean> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const NOT_RUNNING = 'Chroniq is not running, so the calendar cannot be reached. Ask the user to open the Chroniq app and then try again.'
+const NOT_RUNNING = 'Pace is not running, so the calendar cannot be reached. Ask the user to open the Pace app and then try again.'
 
 /** Finds the running app, starting it if we know how. */
 async function connect(): Promise<Endpoint> {
@@ -93,7 +93,7 @@ async function connect(): Promise<Endpoint> {
     ep = readEndpoint()
     if (await alive(ep)) return ep!
   }
-  throw new Error('Chroniq was started but did not become ready. Ask the user to check the app window and try again.')
+  throw new Error('Pace was started but did not become ready. Ask the user to check the app window and try again.')
 }
 
 // ---- JSON-RPC over stdio ----------------------------------------------------
@@ -117,8 +117,8 @@ async function handle(msg: Rpc): Promise<void> {
       return ok({
         protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: 'chroniq', version: '0.1.0' },
-        instructions: 'Calendar tools for the Chroniq study calendar. Read with the list/get/find tools; change things only through propose_changes, which the user reviews in the app. Subscribed calendars are read-only.'
+        serverInfo: { name: 'pace', version: '0.1.0' },
+        instructions: 'Calendar tools for the Pace study calendar. Read with the list/get/find tools; change things only through propose_changes, which the user reviews in the app. Subscribed calendars are read-only.'
       })
     case 'ping':
       return ok({})

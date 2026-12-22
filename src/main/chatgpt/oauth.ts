@@ -86,7 +86,7 @@ export function authorizeUrl(a: Attempt, s: AttemptSecrets, hostId: string, redi
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(s.verifier).digest('base64url')
   })
-  if (a.kind === 'register') p.set('agent_name_hint', 'Chroniq')
+  if (a.kind === 'register') p.set('agent_name_hint', 'Pace')
   if (a.kind === 'return') {
     if (a.idTokenHint) p.set('id_token_hint', a.idTokenHint)
     if (a.email) p.set('login_hint', a.email)
@@ -95,7 +95,7 @@ export function authorizeUrl(a: Attempt, s: AttemptSecrets, hostId: string, redi
   return `${AUTHORIZE_URL}?${p}`
 }
 
-const page = (text: string) => `<!doctype html><meta charset="utf-8"><title>Chroniq</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0"><p>${text}</p>`
+const page = (text: string) => `<!doctype html><meta charset="utf-8"><title>Pace</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0"><p>${text}</p>`
 
 export interface Loopback {
   redirectUri: string
@@ -112,7 +112,7 @@ export function listenForCallback(state: string): Promise<Loopback> {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const ok = req.method === 'GET' && url.pathname === CALLBACK_PATH && url.searchParams.get('state') === state
       res.writeHead(ok ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', connection: 'close' })
-      res.end(ok ? page('You can close this tab and go back to Chroniq.') : page('Not found.'))
+      res.end(ok ? page('You can close this tab and go back to Pace.') : page('Not found.'))
       if (ok) received(url.searchParams)
     })
     server.on('error', reject)

@@ -273,8 +273,9 @@ export interface ExportEvent {
 }
 
 export function writeIcs(name: string, events: ExportEvent[], now: number): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chroniq//Study calendar//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${escapeText(name)}`]
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pace//Study calendar//EN', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${escapeText(name)}`]
   for (const e of events) {
+    // The app's first name. A calendar that has imported these before knows them by it.
     lines.push('BEGIN:VEVENT', `UID:${e.id}@chroniq`, `DTSTAMP:${stamp(now)}`)
     if (e.allDay && e.date && e.endDate) {
       lines.push(`DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${e.endDate.replace(/-/g, '')}`)

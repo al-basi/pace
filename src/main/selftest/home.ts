@@ -138,20 +138,22 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   const { jump, far } = await js<{ jump: number; far: number }>(`new Promise((done) => {
     const el = document.querySelector('${tile(a)}'), at = () => { const r = el.getBoundingClientRect(); return [r.left, r.top] }
     const apart = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
-    let was = at(), jump = 0, far = 0
-    const began = performance.now(), first = was
+    let was = at(), jump = 0, far = 0, then = performance.now()
+    const began = then, first = was
     const step = () => {
-      const is = at()
-      jump = Math.max(jump, apart(is, was))
+      const is = at(), now = performance.now()
+      // A busy computer draws fewer frames, and each then covers more ground. What counts is ground beyond what the slide covers at its fastest, 2 px a millisecond.
+      jump = Math.max(jump, apart(is, was) - 2 * (now - then))
+      then = now
       far = Math.max(far, apart(is, first))
       was = is
       performance.now() - began < 1500 ? requestAnimationFrame(step) : done({ jump, far })
     }
     step()
-    window.chroniq.dispatch({ type: 'widget/move', id: '${a}', to: 6 })
-    setTimeout(() => window.chroniq.undo(), 350)
+    window.pace.dispatch({ type: 'widget/move', id: '${a}', to: 6 })
+    setTimeout(() => window.pace.undo(), 350)
   })`)
-  check('a change in the middle of a move does not jump', far > 100 && jump < far / 3, `${Math.round(far)} px away, at most ${Math.round(jump)} px in a frame`)
+  check('a change in the middle of a move does not jump', far > 100 && jump < 40, `${Math.round(far)} px away, ${Math.round(jump)} px faster than it slides`)
   await js(`document.documentElement.style.removeProperty('--slow')`)
   await wait(3000)
   check('and ends where it belongs', ids().join() === order && Math.abs((await boxOf(a)).left - start.left) < 1)

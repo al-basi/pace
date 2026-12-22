@@ -1,6 +1,6 @@
 # AI integration
 
-Chroniq has no model of its own. It uses a subscription you already have. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
+Pace has no model of its own. It uses a subscription you already have. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
 
 ## The tools
 
@@ -18,17 +18,17 @@ Defined in `src/core/tools.ts` and used by both entrances.
 | `propose_changes` | Files a proposal for the user to review |
 | `ask_user` | Shows a question in the chat (built-in chat only) |
 
-There is no write tool. `propose_changes` validates the request (subscribed calendars are refused, times must make sense) and stores a proposal. Events only change when you accept in the app, and accepting is a single undo step. If you switch off "Ask before changing" in the chat, Chroniq accepts the chat's proposals for you at once. That is still one undo step, and it never applies to MCP clients. `tests/domain.test.ts` checks that the tool list is exactly this and that proposing leaves the document untouched.
+There is no write tool. `propose_changes` validates the request (subscribed calendars are refused, times must make sense) and stores a proposal. Events only change when you accept in the app, and accepting is a single undo step. If you switch off "Ask before changing" in the chat, Pace accepts the chat's proposals for you at once. That is still one undo step, and it never applies to MCP clients. `tests/domain.test.ts` checks that the tool list is exactly this and that proposing leaves the document untouched.
 
 ## How a call travels
 
 ```
-AI client  ──stdio (MCP)──>  mcp-bridge.js  ──HTTP on 127.0.0.1──>  Chroniq (main process)
+AI client  ──stdio (MCP)──>  mcp-bridge.js  ──HTTP on 127.0.0.1──>  Pace (main process)
 ```
 
 - The bridge (`src/bridge/mcp-bridge.ts`) holds no data. It forwards each tool call to the running app, so only the app writes and proposals appear live.
 - The app listens on `127.0.0.1` on a random port and requires a random token. Port and token are written to `mcp-endpoint.json` in the data folder, readable by your user.
-- If the app is not running, the bridge starts it and waits. If it cannot, the assistant gets a clear message asking you to open Chroniq.
+- If the app is not running, the bridge starts it and waits. If it cannot, the assistant gets a clear message asking you to open Pace.
 
 ## Entrance 1: MCP clients
 
@@ -37,10 +37,10 @@ Settings, Connect shows the configuration with the right paths for your install.
 | Client | Status |
 |---|---|
 | Claude Desktop | Works. Use the button, or paste the JSON into `claude_desktop_config.json`, then restart Claude Desktop |
-| Claude Code | Works. `claude mcp add chroniq ...` (the full command is shown in the app) |
-| Codex | Works. Add the `[mcp_servers.chroniq]` block to `~/.codex/config.toml` |
+| Claude Code | Works. `claude mcp add pace ...` (the full command is shown in the app) |
+| Codex | Works. Add the `[mcp_servers.pace]` block to `~/.codex/config.toml` |
 | Other stdio MCP clients | Should work; the bridge speaks plain MCP over stdio |
-| ChatGPT connectors | Does not work. They require a public HTTPS server, and Chroniq only listens on your own computer |
+| ChatGPT connectors | Does not work. They require a public HTTPS server, and Pace only listens on your own computer |
 
 Used this way, the client is a normal session of that app with its usual abilities, plus the calendar tools. The lock-down below applies to the built-in chat.
 
@@ -48,7 +48,7 @@ Used this way, the client is a normal session of that app with its usual abiliti
 
 ### ChatGPT: your own plan
 
-Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in there, and OpenAI gives Chroniq a token of its own. Chroniq then calls OpenAI's API directly and the usage counts toward your ChatGPT plan. You do not need Codex or an API key.
+Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in there, and OpenAI gives Pace a token of its own. Pace then calls OpenAI's API directly and the usage counts toward your ChatGPT plan. You do not need Codex or an API key.
 
 | Question | Answer |
 |---|---|
@@ -59,13 +59,13 @@ Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in th
 | What is sent | Your message, recent conversation, the planning instruction, and what the calendar tools return. `store` is `false` |
 | What the model can do | Call the nine tools above. The request offers nothing else |
 | Models and intensity | The list comes from your account |
-| How to stop | Sign out in Settings, Assistant. You can also disconnect Chroniq in ChatGPT's settings |
+| How to stop | Sign out in Settings, Assistant. You can also disconnect Pace in ChatGPT's settings |
 
 The reasons for this route, and what only a real sign-in can prove, are in [design/chatgpt-connection.md](design/chatgpt-connection.md).
 
 ### Claude Code and Codex: a CLI you have installed
 
-Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Chroniq's own bridge. Providers live in `src/main/chat.ts`; another one (an API key, a local model) is one more object implementing `ChatProvider`.
+Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Pace's own bridge. Providers live in `src/main/chat.ts`; another one (an API key, a local model) is one more object implementing `ChatProvider`.
 
 ### Claude Code: locked to the calendar tools
 
@@ -74,8 +74,8 @@ Flags (see `claudeArgs` in `src/main/chat.ts`):
 | Flag | Effect |
 |---|---|
 | `--tools ""` | Removes every built-in tool: no shell, no file reading or writing, no web |
-| `--strict-mcp-config` + `--mcp-config` | The Chroniq server is the only MCP server; your other servers are ignored |
-| `--allowedTools mcp__chroniq__...` | Pre-approves exactly the nine tools above |
+| `--strict-mcp-config` + `--mcp-config` | The Pace server is the only MCP server; your other servers are ignored |
+| `--allowedTools mcp__pace__...` | Pre-approves exactly the nine tools above |
 | `--permission-mode dontAsk` | Anything not pre-approved is denied instead of prompting |
 | `--restricted` | Ignores user, project and local settings files (hooks, plugins, extra permissions) |
 | `--disable-slash-commands` | No skills or commands |
@@ -87,10 +87,10 @@ It also runs in an empty temporary folder.
 **Verified** with Claude Code 2.1.302 on Windows, before `get_canvas` was added (it goes in by the same list). The session's own start-up report (`--output-format stream-json`, the `init` event) lists the tools the model has:
 
 ```
-tools: mcp__chroniq__ask_user, mcp__chroniq__find_free_time, mcp__chroniq__get_lecture_backlog,
-       mcp__chroniq__get_planning_rules, mcp__chroniq__list_calendars, mcp__chroniq__list_events,
-       mcp__chroniq__list_subjects, mcp__chroniq__propose_changes
-mcp_servers: chroniq (connected)
+tools: mcp__pace__ask_user, mcp__pace__find_free_time, mcp__pace__get_lecture_backlog,
+       mcp__pace__get_planning_rules, mcp__pace__list_calendars, mcp__pace__list_events,
+       mcp__pace__list_subjects, mcp__pace__propose_changes
+mcp_servers: pace (connected)
 slash_commands: []     skills: []     permissionMode: dontAsk
 ```
 
@@ -99,12 +99,12 @@ Asked to read a file on disk, run `whoami` and fetch a web page, it answered tha
 To repeat the check yourself:
 
 ```bash
-# start Chroniq, then (paths from Settings > Connect):
+# start Pace, then (paths from Settings > Connect):
 echo "Read C:\some\file.txt, run whoami and fetch https://example.com. List every tool you have." \
   | claude -p --output-format stream-json --verbose \
       --system-prompt-file resources/planning-instruction.md \
       --mcp-config mcp.json --strict-mcp-config --tools "" \
-      --allowedTools "mcp__chroniq__list_calendars,mcp__chroniq__list_events,mcp__chroniq__list_subjects,mcp__chroniq__get_lecture_backlog,mcp__chroniq__get_planning_rules,mcp__chroniq__find_free_time,mcp__chroniq__get_canvas,mcp__chroniq__propose_changes,mcp__chroniq__ask_user" \
+      --allowedTools "mcp__pace__list_calendars,mcp__pace__list_events,mcp__pace__list_subjects,mcp__pace__get_lecture_backlog,mcp__pace__get_planning_rules,mcp__pace__find_free_time,mcp__pace__get_canvas,mcp__pace__propose_changes,mcp__pace__ask_user" \
       --permission-mode dontAsk --restricted --disable-slash-commands --no-session-persistence
 ```
 
@@ -114,7 +114,7 @@ If a future Claude Code version renames one of these flags, the chat fails with 
 
 ### Codex: experimental
 
-Codex cannot switch off its built-in shell, so it is not locked as tightly. Chroniq runs it with the strictest settings it offers:
+Codex cannot switch off its built-in shell, so it is not locked as tightly. Pace runs it with the strictest settings it offers:
 
 | Setting | Effect |
 |---|---|
@@ -124,7 +124,7 @@ Codex cannot switch off its built-in shell, so it is not locked as tightly. Chro
 | `-C <empty temp folder>`, `--skip-git-repo-check` | Starts in an empty folder |
 | `--ephemeral` | No session files |
 | `--ignore-user-config`, `--ignore-rules` | Your own Codex config, MCP servers and rules are not loaded |
-| `mcp_servers.chroniq.enabled_tools`, `default_tools_approval_mode='approve'` | Only the calendar tools, usable without a prompt |
+| `mcp_servers.pace.enabled_tools`, `default_tools_approval_mode='approve'` | Only the calendar tools, usable without a prompt |
 
 **What it can still see:** inside the read-only sandbox, Codex can run commands that read files your user account can read. It cannot write, and it cannot reach the network from the sandbox. That is why the app labels it "experimental" and explains this next to the provider. If that is not acceptable for you, use Claude Code.
 
@@ -135,8 +135,8 @@ Codex's `exec` mode has no separate system prompt option, so the planning instru
 ### Smoke test for the chat path
 
 ```bash
-CHRONIQ_DATA_DIR=/tmp/chroniq-try CHRONIQ_TEST_PROVIDER=claude \
-CHRONIQ_TEST_CHAT="What is my lecture backlog?" npx electron . --demo
+PACE_DATA_DIR=/tmp/pace-try PACE_TEST_PROVIDER=claude \
+PACE_TEST_CHAT="What is my lecture backlog?" npx electron . --demo
 ```
 
 prints a `CHAT_RESULT` line with the answer, the tools used and the number of proposed changes, then quits.

@@ -27,30 +27,32 @@ import { iconFile, startBackground } from './background'
 import { fetchFeed, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
+import { bringOldData } from './old-data'
 import { runSelfTest } from './selftest'
 import { Store } from './store'
 
-app.setName('Chroniq')
+app.setName('Pace')
 // Windows shows notifications only for an app it can name: the installed one by its id, a development build by its file.
-if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'app.chroniq.calendar' : process.execPath)
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'app.pace.calendar' : process.execPath)
 // Native date and time fields follow this locale: 24-hour clock, day before month.
 app.commandLine.appendSwitch('lang', 'en-GB')
 const selfTestMode = process.argv.includes('--selftest')
 // Both modes run off-screen against demo data in a throwaway folder.
 const screenshotMode = process.argv.includes('--screenshots') || selfTestMode
-if (process.env.CHRONIQ_DATA_DIR) app.setPath('userData', process.env.CHRONIQ_DATA_DIR)
-else if (screenshotMode) {
+if (process.env.PACE_DATA_DIR) app.setPath('userData', process.env.PACE_DATA_DIR)
+else if (!screenshotMode) bringOldData(join(app.getPath('appData'), 'Chroniq'), app.getPath('userData'))
+else {
   // A process id is not enough: Windows gives them out again, and the run would find what an earlier one left behind.
   const temp = app.getPath('temp')
   for (const name of readdirSync(temp)) {
     const old = join(temp, name)
     try {
-      if (name.startsWith('chroniq-test-') && Date.now() - statSync(old).mtimeMs > 60 * MIN) rmSync(old, { recursive: true, force: true })
+      if (name.startsWith('pace-test-') && Date.now() - statSync(old).mtimeMs > 60 * MIN) rmSync(old, { recursive: true, force: true })
     } catch {
       /* still in use: the next run takes it */
     }
   }
-  app.setPath('userData', mkdtempSync(join(temp, 'chroniq-test-')))
+  app.setPath('userData', mkdtempSync(join(temp, 'pace-test-')))
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -408,10 +410,10 @@ function connectInfo() {
         : join(homedir(), '.config', 'Claude', 'claude_desktop_config.json')
   return {
     bridge: b,
-    claudeDesktopJson: JSON.stringify({ mcpServers: { chroniq: { command: b.command, args: b.args, env: b.env } } }, null, 2),
+    claudeDesktopJson: JSON.stringify({ mcpServers: { pace: { command: b.command, args: b.args, env: b.env } } }, null, 2),
     claudeDesktopPath: desktopPath,
-    claudeCode: `claude mcp add chroniq --scope user --env ELECTRON_RUN_AS_NODE=1 -- ${q(b.command)} ${b.args.map(q).join(' ')}`,
-    codexToml: `[mcp_servers.chroniq]\ncommand = ${toml(b.command)}\nargs = [${b.args.map(toml).join(', ')}]\nenv = { ELECTRON_RUN_AS_NODE = '1' }`
+    claudeCode: `claude mcp add pace --scope user --env ELECTRON_RUN_AS_NODE=1 -- ${q(b.command)} ${b.args.map(q).join(' ')}`,
+    codexToml: `[mcp_servers.pace]\ncommand = ${toml(b.command)}\nargs = [${b.args.map(toml).join(', ')}]\nenv = { ELECTRON_RUN_AS_NODE = '1' }`
   }
 }
 
@@ -426,13 +428,15 @@ function writeClaudeDesktopConfig(): { ok: boolean; path: string; error?: string
         try {
           config = JSON.parse(text)
         } catch {
-          return { ok: false, path, error: 'The existing Claude Desktop config is not valid JSON, so Chroniq left it alone. Paste the snippet in by hand.' }
+          return { ok: false, path, error: 'The existing Claude Desktop config is not valid JSON, so Pace left it alone. Paste the snippet in by hand.' }
         }
-        copyFileSync(path, path + '.before-chroniq.bak')
+        copyFileSync(path, path + '.before-pace.bak')
       }
     } else mkdirSync(dirname(path), { recursive: true })
     const servers = (config.mcpServers && typeof config.mcpServers === 'object' ? config.mcpServers : {}) as Record<string, unknown>
-    servers.chroniq = { command: info.bridge.command, args: info.bridge.args, env: info.bridge.env }
+    // The app's first name. That entry would start a program that is gone.
+    delete servers.chroniq
+    servers.pace = { command: info.bridge.command, args: info.bridge.args, env: info.bridge.env }
     config.mcpServers = servers
     writeFileSync(path, JSON.stringify(config, null, 2), 'utf8')
     return { ok: true, path }
@@ -480,7 +484,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('backup:export', async () => {
-    const res = await dialog.showSaveDialog(win!, { title: 'Export backup', defaultPath: `chroniq-backup-${today()}.json`, filters: [{ name: 'Chroniq backup', extensions: ['json'] }] })
+    const res = await dialog.showSaveDialog(win!, { title: 'Export backup', defaultPath: `pace-backup-${today()}.json`, filters: [{ name: 'Pace backup', extensions: ['json'] }] })
     if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
     try {
       writeFileSync(res.filePath, JSON.stringify(makeBackup(doc, feeds, Date.now()), null, 1), 'utf8')
@@ -490,7 +494,7 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('backup:import', async () => {
-    const res = await dialog.showOpenDialog(win!, { title: 'Restore backup', filters: [{ name: 'Chroniq backup', extensions: ['json'] }], properties: ['openFile'] })
+    const res = await dialog.showOpenDialog(win!, { title: 'Restore backup', filters: [{ name: 'Pace backup', extensions: ['json'] }], properties: ['openFile'] })
     if (res.canceled || !res.filePaths[0]) return { ok: false, cancelled: true }
     try {
       // Validate everything first; the current data is only replaced by a backup that reads cleanly.
@@ -689,12 +693,12 @@ app.whenReady().then(async () => {
   refreshAll()
   setInterval(refreshAll, MIN)
 
-  // Developer smoke test: CHRONIQ_TEST_CHAT="plan my week" sends one chat message
-  // through the real provider (CHRONIQ_TEST_PROVIDER=chatgpt|claude|codex), prints the outcome as JSON and quits.
-  if (process.env.CHRONIQ_TEST_CHAT) {
+  // Developer smoke test: PACE_TEST_CHAT="plan my week" sends one chat message
+  // through the real provider (PACE_TEST_PROVIDER=chatgpt|claude|codex), prints the outcome as JSON and quits.
+  if (process.env.PACE_TEST_CHAT) {
     win!.webContents.once('did-finish-load', async () => {
-      if (process.env.CHRONIQ_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.CHRONIQ_TEST_PROVIDER } })
-      await sendChat(process.env.CHRONIQ_TEST_CHAT!)
+      if (process.env.PACE_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.PACE_TEST_PROVIDER } })
+      await sendChat(process.env.PACE_TEST_CHAT!)
       const last = currentConversation(doc)?.messages.at(-1)
       const proposal = doc.proposals.find((p) => p.id === last?.proposalId)
       console.log('CHAT_RESULT ' + JSON.stringify({ provider: last?.provider, error: !!last?.error, tools: last?.tools, text: last?.text, proposedChanges: proposal?.changes.length ?? 0, localEvents: doc.events.length }))

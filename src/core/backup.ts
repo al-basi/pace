@@ -1,7 +1,7 @@
 // Reading data that may be damaged: a half-written file, an old backup, or
 // something edited by hand. Everything is checked field by field, bad entries
 // are dropped, and missing parts fall back to defaults. This never throws for
-// an object; it only rejects input that is not a Chroniq document at all.
+// an object; it only rejects input that is not a Pace document at all.
 
 import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
@@ -255,10 +255,10 @@ function look(v: unknown): Look {
 const OLD_DEFAULT_WIDGETS = 'calWeek,agenda,examStatus,lectureProgress,backlog,deadlines,studyLoad,streak,focus'
 
 export function sanitizeDoc(input: unknown, today: string): Doc {
-  if (!isObj(input)) throw new Error('Not a Chroniq data file.')
+  if (!isObj(input)) throw new Error('Not a Pace data file.')
   const base = defaultDoc(today)
   const hasAnything = ['calendars', 'events', 'settings', 'subjects'].some((k) => k in input)
-  if (!hasAnything) throw new Error('Not a Chroniq data file.')
+  if (!hasAnything) throw new Error('Not a Pace data file.')
 
   const calendars = list(input.calendars, calendar)
   const seen = new Set<string>()
@@ -393,7 +393,7 @@ export function sanitizeFeeds(v: unknown): Feeds {
 }
 
 export interface Backup {
-  app: 'chroniq'
+  app: 'pace'
   backupVersion: 1
   exportedAt: number
   doc: Doc
@@ -401,7 +401,7 @@ export interface Backup {
 }
 
 export function makeBackup(doc: Doc, feeds: Feeds, now: number): Backup {
-  return { app: 'chroniq', backupVersion: 1, exportedAt: now, doc, feeds }
+  return { app: 'pace', backupVersion: 1, exportedAt: now, doc, feeds }
 }
 
 /** Accepts a backup file, or a bare document. Throws with a readable message if it is neither. */
@@ -410,7 +410,7 @@ export function readBackup(text: string, today: string): { doc: Doc; feeds: Feed
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new Error('This file is not valid JSON, so it cannot be a Chroniq backup.')
+    throw new Error('This file is not valid JSON, so it cannot be a Pace backup.')
   }
   if (isObj(parsed) && isObj(parsed.doc)) return { doc: sanitizeDoc(parsed.doc, today), feeds: sanitizeFeeds(parsed.feeds) }
   return { doc: sanitizeDoc(parsed, today), feeds: {} }

@@ -151,7 +151,7 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await enter()
   await until(() => has('.cv h2', 'To hand in'))
   const files = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map((f) => (f.isDirectory() ? files(join(dir, f.name)) : readFileSync(join(dir, f.name), 'utf8'))).join('\n')
-  const seen = [JSON.stringify(getDoc()), await js<string>(`chroniq.getCanvas().then((v) => document.documentElement.outerHTML + JSON.stringify(v))`), files(join(userData, 'data')), readFileSync(join(userData, 'canvas.json'), 'utf8'), school.notices.join()].join('\n')
+  const seen = [JSON.stringify(getDoc()), await js<string>(`pace.getCanvas().then((v) => document.documentElement.outerHTML + JSON.stringify(v))`), files(join(userData, 'data')), readFileSync(join(userData, 'canvas.json'), 'utf8'), school.notices.join()].join('\n')
   check('the token and the feed link are nowhere to be read', seen.includes('school.example.edu') && !seen.includes(school.token) && !seen.includes(school.feedPath))
   check('nothing was asked of anyone but the school', school.requests.every((r) => r.url.startsWith(`${SCHOOL}/`)))
 }

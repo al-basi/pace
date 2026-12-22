@@ -67,7 +67,7 @@ const remote = (id: number) => school.handIns.find((h) => h.id === id)!
 
 beforeEach(() => {
   clock = Date.parse('2026-11-13T12:00:00Z')
-  dir = mkdtempSync(join(tmpdir(), 'chroniq-canvas-'))
+  dir = mkdtempSync(join(tmpdir(), 'pace-canvas-'))
   school = fakeCanvas(() => clock, TZ)
   store = new Store(dir)
   doc = { ...defaultDoc('2026-11-13', TZ), subjects: [subject('MATH2100'), subject('COMP2200'), subject('PHYS1250')] }

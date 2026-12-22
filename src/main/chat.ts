@@ -67,7 +67,7 @@ export interface ChatProvider {
   run(req: ChatRequest): { done: Promise<string>; cancel(): void }
 }
 
-const SERVER = 'chroniq'
+const SERVER = 'pace'
 const isWin = process.platform === 'win32'
 
 function which(name: string): Promise<string[]> {
@@ -163,11 +163,11 @@ const claude: ChatProvider = {
     return { installed: true, version: await version('claude', ['--version'], false) }
   },
   run(req) {
-    const dir = mkdtempSync(join(tmpdir(), 'chroniq-chat-'))
+    const dir = mkdtempSync(join(tmpdir(), 'pace-chat-'))
     const systemFile = join(dir, 'system.md')
     const mcpFile = join(dir, 'mcp.json')
     writeFileSync(systemFile, req.system, 'utf8')
-    writeFileSync(mcpFile, JSON.stringify({ mcpServers: { [SERVER]: { command: req.bridge.command, args: req.bridge.args, env: { ...req.bridge.env, CHRONIQ_SOURCE: 'chat:claude' } } } }), 'utf8')
+    writeFileSync(mcpFile, JSON.stringify({ mcpServers: { [SERVER]: { command: req.bridge.command, args: req.bridge.args, env: { ...req.bridge.env, PACE_SOURCE: 'chat:claude' } } } }), 'utf8')
     const work = join(dir, 'empty')
     mkdirSync(work)
     const env = { ...process.env }
@@ -238,20 +238,20 @@ const codex: ChatProvider = {
   name: 'Codex',
   models: [{ id: '', label: 'Default' }],
   experimental: true,
-  note: 'Experimental. Codex cannot switch off its built-in shell, so Chroniq runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
+  note: 'Experimental. Codex cannot switch off its built-in shell, so Pace runs it in its strictest sandbox instead: read-only, no network, no approval prompts, in an empty temporary folder. Inside that sandbox it could still read files on this computer.',
   async detect() {
     const cmd = await codexCommand()
     if (!cmd) return { installed: false }
     return { installed: true, version: await version('codex', ['--version'], isWin) }
   },
   run(req) {
-    const dir = mkdtempSync(join(tmpdir(), 'chroniq-codex-'))
+    const dir = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     let child: ChildProcess | undefined
     let cancelled = false
     const done = (async () => {
       const cmd = await codexCommand()
       if (!cmd) throw new Error('Codex is not installed.')
-      const benv = { ...req.bridge.env, CHRONIQ_SOURCE: 'chat:codex' }
+      const benv = { ...req.bridge.env, PACE_SOURCE: 'chat:codex' }
       const model = safeModel(req.model)
       const imageFiles = (req.images ?? []).map((img, i) => {
         const file = join(dir, `image-${i}.${img.mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'}`)

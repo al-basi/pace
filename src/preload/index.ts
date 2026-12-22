@@ -48,4 +48,4 @@ const api = {
   showInFolder: (path: string) => ipcRenderer.send('open:path', path)
 }
 
-contextBridge.exposeInMainWorld('chroniq', api)
+contextBridge.exposeInMainWorld('pace', api)

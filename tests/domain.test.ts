@@ -405,8 +405,8 @@ describe('backup and damaged data', () => {
 
   it('rejects files that are not backups, with a message', () => {
     expect(() => readBackup('{ not json', today)).toThrow(/not valid JSON/)
-    expect(() => readBackup('[1,2,3]', today)).toThrow(/Not a Chroniq data file/)
-    expect(() => readBackup('{"hello":"world"}', today)).toThrow(/Not a Chroniq data file/)
+    expect(() => readBackup('[1,2,3]', today)).toThrow(/Not a Pace data file/)
+    expect(() => readBackup('{"hello":"world"}', today)).toThrow(/Not a Pace data file/)
   })
 
   it('keeps the good parts of a damaged document', () => {

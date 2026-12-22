@@ -16,21 +16,21 @@ They open it daily, usually in the evening or on a Sunday, to see what is coming
 
 ## Product Purpose
 
-Chroniq is a personal calendar and dashboard that helps one person take charge of their day. It gathers calendars from elsewhere (1024 NTNU, Google Calendar, any iCal link) next to the user's own, tracks progress on what they have to get through (lectures per subject, deadlines, study time), and lets the user's own AI assistant propose a plan. Success is the user feeling that everything is in one tidy place and that the day is theirs.
+Pace is a personal calendar and dashboard that helps one person take charge of their day. It gathers calendars from elsewhere (1024 NTNU, Google Calendar, any iCal link) next to the user's own, tracks progress on what they have to get through (lectures per subject, deadlines, study time), and lets the user's own AI assistant propose a plan. Success is the user feeling that everything is in one tidy place and that the day is theirs.
 
 The owner's phrase for the idea: conquer the day. The owner also calls it a "second brain": organised, customisable, tidy.
 
 ## Positioning
 
 - The assistant can only propose. Nothing changes until the user accepts, and accepting is one undo step.
-- It uses the AI subscription the user already has (Claude Code, Codex, Claude Desktop via MCP). The app has no model and stores no login.
+- It uses the AI subscription the user already has: ChatGPT by signing in, or Claude Code, Codex and Claude Desktop. The sign-in stays on the computer, encrypted, and is never in a backup.
 - Everything is local: no account, no cloud, no telemetry.
 - Subscribed calendars stay read-only, but the user's check-offs and notes on them survive every refresh.
 
 ## Operating Context
 
 - A desktop window, often next to lecture notes or a browser. Mouse and keyboard.
-- Two screens: the calendar (month, week, day, agenda) and a dashboard of widgets the user arranges and resizes.
+- Four screens: a home of widgets the user arranges, the calendar (month, week, day, list), classes, and Canvas.
 - Side panels beside the calendar: a few widgets or the calendar/subject lists on the left, the assistant on the right.
 - Typical session: look at today, tick things off, ask the assistant to plan the week, review the suggestions in the calendar, accept or adjust.
 
@@ -47,7 +47,7 @@ The owner's phrase for the idea: conquer the day. The owner also calls it a "sec
 
 ## Brand Commitments
 
-- Name: Chroniq (chrono + IQ). Wordmark is lowercase.
+- Name: Pace (chrono + IQ). Wordmark is lowercase.
 - Owner's stated taste: luxurious but with personality; clean; alive; not a generic dashboard. Fond of the liquid-glass material. Dark theme must be black / dark grey, never navy or tinted blue. Likes the colours #02070A, #0297DE and #FC734D, and is open to better ones.
 - Less text in the interface; the owner has flagged wordiness more than once.
 

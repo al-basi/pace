@@ -9,7 +9,7 @@ export const MANAGE_USAGE = 'https://chatgpt.com/settings/usage'
 const ACTIONS: Record<ProblemAction, { label: string; run(): void }> = {
   signIn: { label: 'Continue with ChatGPT', run: () => api.chatGpt({ type: 'signIn', choice: { kind: 'continue' } }) },
   newAccount: { label: 'Use another account', run: () => api.chatGpt({ type: 'signIn', choice: { kind: 'new' } }) },
-  enablePlan: { label: 'Let Chroniq use my plan', run: () => api.chatGpt({ type: 'signIn', choice: { kind: 'enablePlan' } }) },
+  enablePlan: { label: 'Let Pace use my plan', run: () => api.chatGpt({ type: 'signIn', choice: { kind: 'enablePlan' } }) },
   manageUsage: { label: 'Manage usage', run: () => api.openExternal(MANAGE_USAGE) }
 }
 
@@ -37,7 +37,7 @@ export function Connect({ view }: { view: ChatGptView }) {
   return (
     <div className="connect" aria-live="polite">
       <h3>{planOff ? t('One permission is missing') : session.state === 'expired' ? t('Sign in again') : t('Use your ChatGPT plan')}</h3>
-      <p>{notice ? t(notice.text) : planOff ? t('You are signed in, but Chroniq may not use your plan yet.') : t('Your messages, and the calendar details needed to answer them, are sent to OpenAI.')}</p>
+      <p>{notice ? t(notice.text) : planOff ? t('You are signed in, but Pace may not use your plan yet.') : t('Your messages, and the calendar details needed to answer them, are sent to OpenAI.')}</p>
       <ProblemButton action={planOff ? 'enablePlan' : notice?.action === 'newAccount' ? 'newAccount' : 'signIn'} />
       {saved.length > 0 && !planOff && notice?.action !== 'newAccount' && (
         <button type="button" className="btn quiet" onClick={ACTIONS.newAccount.run}>

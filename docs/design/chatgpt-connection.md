@@ -1,10 +1,10 @@
-# How Chroniq uses a ChatGPT plan, and why this way
+# How Pace uses a ChatGPT plan, and why this way
 
 Decided in December 2026 after comparing three independent designs. How it works from the outside is in [ai-integration.md](../ai-integration.md).
 
 ## The decision
 
-Chroniq signs in with ChatGPT itself and calls `POST https://api.openai.com/v1/responses` with the user's own token. No Codex, no server, no API key. OpenAI documents this for [open-source and locally hosted apps](https://developers.openai.com/siwc/token-sharing-open-source).
+Pace signs in with ChatGPT itself and calls `POST https://api.openai.com/v1/responses` with the user's own token. No Codex, no server, no API key. OpenAI documents this for [open-source and locally hosted apps](https://developers.openai.com/siwc/token-sharing-open-source).
 
 ## The code
 
@@ -34,7 +34,7 @@ Design 3 is the base. In its types, a registration ID cannot be stored as an iss
 
 - **Taken from 2:** keep the Codex provider until a real sign-in has worked. Read each output item as it finishes. Add the assistant's question to its answer.
 - **Taken from 1:** accept tool names with or without the namespace in front.
-- **Not taken from 1:** keeping tokens in memory only when the system has no key store. Chroniq then saves them unencrypted in a file only your user can read, as OpenAI's guide allows. Otherwise some Linux users would sign in at every start.
+- **Not taken from 1:** keeping tokens in memory only when the system has no key store. Pace then saves them unencrypted in a file only your user can read, as OpenAI's guide allows. Otherwise some Linux users would sign in at every start.
 
 ## Rejected
 
@@ -50,7 +50,7 @@ Design 3 is the base. In its types, a registration ID cannot be stored as an iss
 
 The tests use the stand-in. Only a real sign-in can show:
 
-- that OpenAI accepts Chroniq's registration and this account
+- that OpenAI accepts Pace's registration and this account
 - how the model list describes intensity. The field names are inferred from Codex. If they are missing, the app offers low, medium and high
 - how tool names come back, and that pictures are accepted in the form we send
 

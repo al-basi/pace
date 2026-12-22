@@ -588,7 +588,7 @@ function Streak() {
 
 // ---- Focus timer -----------------------------------------------------------------------------------------------------
 
-const FOCUS_SUBJECT = 'chroniq.focusSubject'
+const FOCUS_SUBJECT = 'pace.focusSubject'
 
 function Focus() {
   const { doc, dispatch } = useStore()

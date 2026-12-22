@@ -144,7 +144,7 @@ export function App() {
   const breakMinutes = useRef(doc.settings.breakMinutes)
   breakMinutes.current = doc.settings.breakMinutes
   useEffect(() => {
-    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('chroniq.welcomed')) setOverlay({ kind: 'welcome' })
+    if (info.firstRun && !info.screenshotMode && !localStorage.getItem('pace.welcomed')) setOverlay({ kind: 'welcome' })
     focusTimer.onFinish((finished) => {
       if (finished.phase === 'focus') {
         api.dispatch({ type: 'focus/log', entry: { at: Date.now(), minutes: finished.minutes, ...(finished.subjectId ? { subjectId: finished.subjectId } : {}) } })
@@ -169,7 +169,7 @@ export function App() {
   useEffect(() => {
     api.onNotify((n) => {
       if (n.kind !== 'proposal') return
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('chroniq:proposal', { detail: n.proposalId })), 50)
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('pace:proposal', { detail: n.proposalId })), 50)
     })
   }, [])
   useEffect(() => {
@@ -180,8 +180,8 @@ export function App() {
       const day = proposalDay(p, doc, tz)
       if (day) dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day, view: view === 'month' || view === 'agenda' ? 'week' : view } })
     }
-    window.addEventListener('chroniq:proposal', on)
-    return () => window.removeEventListener('chroniq:proposal', on)
+    window.addEventListener('pace:proposal', on)
+    return () => window.removeEventListener('pace:proposal', on)
   }, [doc, tz, view, dispatch, toast])
 
   // ---- Keyboard ----
@@ -270,7 +270,7 @@ export function App() {
 
   const closeOverlay = () => setOverlay(null)
   const welcomed = () => {
-    localStorage.setItem('chroniq.welcomed', '1')
+    localStorage.setItem('pace.welcomed', '1')
     closeOverlay()
   }
   // While a proposal is on screen, everything that is not part of it steps back.
@@ -333,13 +333,13 @@ export function App() {
         </Modal>
       )}
       {overlay?.kind === 'welcome' && (
-        <Modal title={t('Welcome to Chroniq')} onClose={welcomed}>
+        <Modal title={t('Welcome to Pace')} onClose={welcomed}>
           <p className="lead">{t('Your timetable, your progress, and an assistant that proposes while you decide.')}</p>
           <div className="templates">
             <button
               type="button"
               onClick={() => {
-                localStorage.setItem('chroniq.welcomed', '1')
+                localStorage.setItem('pace.welcomed', '1')
                 setOverlay({ kind: 'calendar' })
               }}
             >
