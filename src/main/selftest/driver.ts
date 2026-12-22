@@ -42,7 +42,7 @@ export async function createDriver(win: BrowserWindow, hooks: Hooks) {
     return 0
   })()`).catch(() => 0), sleep(3000)])
   const wait = async (ms: number) => {
-    await still()
+    await js('0').catch(() => 0)
     await sleep(ms)
     await still()
   }
