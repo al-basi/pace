@@ -9,6 +9,7 @@ Events on a week, a day, a month or a list. They are typed in plain words or dra
 - `move` and `resize` drag a block, or its bottom edge.
 - `tick` marks an event as done. For a subscribed calendar this is stored beside the event.
 - `to-do-day` drags a to-do to another day.
+- `set-aside` drags a to-do or a hand-in onto an hour, which sets that time aside. Doing it again with a to-do moves that time.
 - `views` are month, week, day and list.
 
 ## How to get to it (user POV)

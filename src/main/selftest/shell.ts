@@ -7,7 +7,7 @@ import { DAY } from '../../core/time'
 import { PICTURES } from '../../core/pictures'
 import type { Driver } from './driver'
 
-export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait }: Driver): Promise<void> {
+export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait, until }: Driver): Promise<void> {
   const ui = () => getDoc().ui
   const focused = (selector: string) => js<boolean>(`!!document.activeElement?.closest(${JSON.stringify(selector)})`)
   const gone = async (selector: string) => !(await has(selector))
@@ -50,6 +50,8 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   for (const [id, grey] of [['bright', 235], ['dark', 30]] as const) {
     writeFileSync(join(userData, 'pictures', `${id}.jpg`), nativeImage.createFromBitmap(Buffer.alloc(1600 * 1000 * 4, grey), { width: 1600, height: 1000 }).toJPEG(80))
     dispatch({ type: 'settings/update', patch: { look: { ...getDoc().settings.look, picture: `own:${id}` } } })
+    // Reading the picture takes as long as it takes, and then it fades.
+    await until(async () => (id === 'bright' ? (await shade()) > 0.3 : (await shade()) === 0))
     await wait(400)
     shades.push(await shade())
   }

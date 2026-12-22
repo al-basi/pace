@@ -294,7 +294,15 @@
   font-weight: 600;
   padding: 4px 8px;
   z-index: 5;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.tg-draft b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ev {

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dragDays, type DayDragMode, type Span } from '../../../core/calendar-layout'
 import type { Action } from '../../../core/reducer'
-import { dayKey, diffDays } from '../../../core/time'
+import { MIN, dayKey, diffDays } from '../../../core/time'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
+import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { openDue, type Due } from './due'
 
@@ -96,6 +97,8 @@ interface DayDrag extends Press {
 interface DueDrag extends Press {
   due: Due
   to: string
+  /** Over the hours: the time it would get there. */
+  start: number | null
 }
 
 const dayAt = (x: number, y: number): string | undefined => {
@@ -103,9 +106,12 @@ const dayAt = (x: number, y: number): string | undefined => {
   return undefined
 }
 
-/** Dragging over whole days. Everything that stands for a day carries `data-day`. */
-export function useDayDrag() {
-  const { doc, tz, dispatch } = useStore()
+/**
+ * Dragging over whole days. Everything that stands for a day carries `data-day`. Where there are hours too,
+ * `hourAt` gives the time under the pointer for something of that length, and null beside the hours.
+ */
+export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number | null) {
+  const { doc, tz, dispatch, toast } = useStore()
   const ui = useUi()
   const [dropped, save] = useDropped()
   const spanOf = (d: DayDrag) => dragDays(d.occ, d.mode, diffDays(d.from, d.to), tz)
@@ -129,13 +135,34 @@ export function useDayDrag() {
   // Only a to-do has a day of the user's own choosing. The school decides when an exam or a hand-in is.
   const [heldDue, setHeldDue] = useState<{ key: string; day: string } | null>(null)
   useEffect(() => setHeldDue(null), [doc.todos])
+  /** The time already set aside for a to-do. */
+  const asideFor = (due: Due) => {
+    const event = due.kind === 'todo' ? doc.events.find((e) => e.id === doc.todos.find((x) => x.id === due.id)?.eventId) : undefined
+    return event && !event.allDay && !event.done ? event : undefined
+  }
+  const lengthOf = (due: Due): number => {
+    const event = asideFor(due)
+    return event ? (event.end - event.start) / MIN : doc.settings.defaultEventMinutes
+  }
+  const setAside = (due: Due, start: number) => {
+    const end = start + lengthOf(due) * MIN
+    const event = asideFor(due)
+    if (event) return dispatch({ type: 'event/update', id: event.id, patch: { start, end } })
+    const calendarId = defaultCalendarId(doc)
+    if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
+    const about = due.subject ? { subjectId: due.subject.id } : {}
+    if (due.kind === 'todo') dispatch({ type: 'todo/plan', id: due.id!, event: newEvent(calendarId, { title: due.title, start, end, ...about }) })
+    else dispatch({ type: 'event/add', event: newEvent(calendarId, { title: t('Work on {title}', { title: due.title }), start, end, category: 'study', ...about }) })
+  }
   const [dueDrag, beginDue] = useDrag<DueDrag>(
     (d, e) => {
-      const to = d.due.kind === 'todo' && dayAt(e.clientX, e.clientY)
-      return !to || to === d.to ? d : { ...d, to }
+      const start = d.due.kind === 'exam' || d.due.done ? null : (hourAt?.(e, lengthOf(d.due)) ?? null)
+      const to = start === null && d.due.kind === 'todo' ? (dayAt(e.clientX, e.clientY) ?? d.to) : d.due.day
+      return to === d.to && start === d.start ? d : { ...d, to, start }
     },
     (d) => {
-      if (!d.moved || d.due.kind !== 'todo') return openDue(ui, d.due)
+      if (!d.moved || d.due.kind === 'exam') return openDue(ui, d.due)
+      if (d.start !== null) return setAside(d.due, d.start)
       if (d.to === d.due.day) return
       setHeldDue({ key: d.due.key, day: d.to })
       dispatch({ type: 'todo/update', id: d.due.id!, patch: { dueOn: d.to } })
@@ -144,12 +171,14 @@ export function useDayDrag() {
   const startDue = (e: React.PointerEvent<HTMLElement>, due: Due) => {
     if (e.button !== 0) return
     e.stopPropagation()
-    beginDue({ due, to: due.day, x: e.clientX, y: e.clientY, moved: false })
+    beginDue({ due, to: due.day, start: null, x: e.clientX, y: e.clientY, moved: false })
   }
   return {
     start,
     startDue,
     dragging: drag?.moved ? drag.occ.key : dueDrag?.moved ? dueDrag.due.key : null,
+    /** The time a to-do or hand-in would get where it is held now. */
+    aside: dueDrag && dueDrag.start !== null ? { title: dueDrag.due.title, start: dueDrag.start, end: dueDrag.start + lengthOf(dueDrag.due) * MIN } : null,
     dayOf: (due: Due): string => (dueDrag?.due.key === due.key ? dueDrag.to : heldDue?.key === due.key ? heldDue.day : due.day),
     /** Where an event is right now, also in the middle of a drag. */
     now: (o: ViewOcc): Span => (drag?.moved && drag.occ.key === o.key ? spanOf(drag) : dropped(o))

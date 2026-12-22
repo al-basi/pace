@@ -69,7 +69,6 @@ export function TimeGrid({ days }: { days: string[] }) {
   const ui = useUi()
   const dues = useDues()
   const create = useCreate()
-  const dayDrag = useDayDrag()
   const { settings } = doc
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -132,14 +131,27 @@ export function TimeGrid({ days }: { days: string[] }) {
     return { day: days[i < 0 ? days.length - 1 : i], minute: (e.clientY - top) / px + offset }
   }
 
+  const scrollAtEdge = (y: number, top = 20) => {
+    const scroller = scrollRef.current!
+    const edge = scroller.getBoundingClientRect()
+    if (y > edge.bottom - 20) scroller.scrollTop += 12
+    else if (y < edge.top + top) scroller.scrollTop -= 12
+  }
+
+  const dayDrag = useDayDrag((e, minutes) => {
+    const area = scrollRef.current!.getBoundingClientRect()
+    if (e.clientX < area.left || e.clientX > area.right || e.clientY < area.top || e.clientY > area.bottom) return null
+    // It comes from above, so only the very edge scrolls up.
+    scrollAtEdge(e.clientY, 4)
+    const at = under(e)
+    return atTime(at.day, clamp(Math.floor(at.minute / SNAP) * SNAP, 0, 24 * 60 - minutes), tz)
+  })
+
   const [dropped, save] = useDropped()
   const [drag, begin] = useDrag<GridDrag>(
     (d, e) => {
       if (d.occ && d.occ.source !== 'local') return d
-      const scroller = scrollRef.current!
-      const edge = scroller.getBoundingClientRect()
-      if (e.clientY > edge.bottom - 20) scroller.scrollTop += 12
-      else if (e.clientY < edge.top + 20) scroller.scrollTop -= 12
+      scrollAtEdge(e.clientY)
       const at = under(e)
       const by = snap(at.minute - d.minute)
       let next: Span
@@ -239,7 +251,9 @@ export function TimeGrid({ days }: { days: string[] }) {
           </div>
           {days.map((day, i) => {
             const floating = moving && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
-            const draft = drag?.mode === 'create' && drag.moved && drag.day === day ? drag : null
+            const made = drag?.mode === 'create' && drag.moved && drag.day === day ? drag : null
+            const aside = dayDrag.aside && dayKey(dayDrag.aside.start, tz) === day ? dayDrag.aside : null
+            const draft = made ?? aside
             return (
               <div key={day} data-day={day} className={cx('tg-col', day === today && 'today')} onPointerDown={startCreate}>
                 <div className="tg-events enters">
@@ -251,6 +265,7 @@ export function TimeGrid({ days }: { days: string[] }) {
                 </div>
                 {draft && (
                   <div className="tg-draft" style={{ top: (minutesOfDay(draft.start, tz) - offset) * px, height: ((minutesOfDay(draft.end, tz) || 24 * 60) - minutesOfDay(draft.start, tz)) * px }}>
+                    {aside && <b>{aside.title}</b>}
                     {fmtTime(draft.start, tz, settings.hour12)}–{fmtTime(draft.end, tz, settings.hour12)}
                   </div>
                 )}

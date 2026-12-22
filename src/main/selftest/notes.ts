@@ -1,6 +1,6 @@
 // Notes, to-dos and search: writing something down and finding it again.
 
-import { addDays, dayKey } from '../../core/time'
+import { MIN, addDays, atTime, dayKey } from '../../core/time'
 import type { Driver } from './driver'
 
 export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf }: Driver): Promise<void> {
@@ -130,6 +130,26 @@ export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, 
   await js('window.pace.undo()')
   await wait(300)
   check('which can be undone', errand()?.dueOn === due)
+
+  // ---- Onto an hour: time is set aside ----
+  await js(`document.querySelector('.tg-scroll').scrollTop = 0`)
+  const hours = await js<{ top: number; hourH: number; first: number }>(`(() => { const d = document.querySelectorAll('.tg-hours div'), r = d[0].getBoundingClientRect(); return { top: r.top, hourH: r.height, first: Number(d[1].textContent.slice(0, 2)) - 1 } })()`)
+  const column = (await rectOf(`.tg-col[data-day="${other}"]`))!
+  const yOf = (hour: number) => hours.top + (hour - hours.first) * hours.hourH + 4
+  const aside = () => getDoc().events.find((e) => e.id === errand()?.eventId)
+  await drag(at.left + 40, at.top + 8, column.left + 40, yOf(hours.first + 3))
+  await wait(300)
+  const tz = getDoc().settings.timezone
+  const minutes = getDoc().settings.defaultEventMinutes
+  check('dragging it onto an hour sets that time aside', aside()?.start === atTime(other, (hours.first + 3) * 60, tz) && aside()!.end - aside()!.start === minutes * MIN && errand()?.dueOn === due, aside() && new Date(aside()!.start).toISOString())
+  const again = (await rectOf(chip))!
+  await drag(again.left + 40, again.top + 8, column.left + 40, yOf(hours.first + 4))
+  await wait(300)
+  check('doing it again moves that time', aside()?.start === atTime(other, (hours.first + 4) * 60, tz) && getDoc().events.length === events + 1)
+  await js('window.pace.undo()')
+  await js('window.pace.undo()')
+  await wait(300)
+  check('and undo gives it back', !aside() && getDoc().events.length === events)
   const back = (await rectOf(chip))!
   await click(back.left + 40, back.top + 8)
   await wait(500)
