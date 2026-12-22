@@ -8,7 +8,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
-- **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.
+- **Widgets.** Today, now, to do, free time, links, notes, a small day, week or month, hand-ins, lecture progress, catch-up list, exam status, countdown, focus timer, hours and study time, heatmap, streak. Press `E` to drag them in, move and resize them.
 - **Your look.** Four scenes or your own picture, any colour, light or dark, and sliders for blur, glass and corners.
 - **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
 
@@ -52,7 +52,7 @@ To look around without your own data, choose "Try the demo week" on first start,
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
 4. **Plan.** Press "Catch up" on a class, or press `C` and ask.
 
-Keyboard: `1` `2` `3` home, calendar, classes, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` home, calendar, classes, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
 
 ## Connecting an assistant
 
@@ -91,6 +91,7 @@ src/core/      Domain logic. Pure TypeScript, no Electron, no React. Tested in t
   planner.ts     the built-in planner
   proposals.ts   validating and applying proposed changes
   tools.ts       the assistant's tools (the only API an AI gets)
+  grid.ts        where widgets land on the home screen
   reducer.ts     every change to the document, as pure actions
   backup.ts      reading damaged or old data safely
 src/main/      Electron main process: storage, feed fetching, tool server, chat providers
@@ -110,6 +111,8 @@ Some choices worth knowing about:
 - **Overlays.** What you add to a read-only event (done, note, subject) is stored separately, keyed by the event's `UID` plus `RECURRENCE-ID`, so it survives every refresh.
 - **Text is translatable.** UI strings go through `t()` in `src/renderer/src/i18n.ts`; add a dictionary there to add a language. Only English ships.
 - **Two-way Google sync** is not included. A sync provider would sit next to `src/main/feeds.ts` and write into a calendar the same way the reducer does.
+
+- **Motion follows the document.** The home grid animates by comparing where widgets were with where they are (`home/grid-motion.ts`), so undo and reset move like a drag does.
 
 ## Contributing
 

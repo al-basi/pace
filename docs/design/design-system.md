@@ -34,6 +34,22 @@ Set `--c` on the element. The block background mixes `--c` into `--surface` by `
 
 Inter (variable), bundled with the app. Sizes run from `--text-xs` (12 px) to `--text-3xl` (34 px). Labels use sentence case. Space follows a 4 px base, `--s1` to `--s8`, with `--gap` between panels.
 
+## Widgets
+
+A widget is laid out for the box it gets, never for a fixed size. `.widget` is a size container named `tile`, and `home.css` changes the layout at three points:
+
+| Box | What happens |
+|---|---|
+| One row (under 130 px) | One line: the number and what it is. Lists show their first row |
+| Two columns (under 240 px) | Time and date move into the line under the title |
+| Anything larger | A large, light number first; the chart or the list takes the rest |
+
+`WIDGET_MIN` in `core/defaults.ts` holds the smallest size at which a widget still says something. A list that goes on below its box fades at the bottom. An empty widget says so in a few words and offers the next step.
+
+## Motion
+
+Widgets slide, grow in and shrink away on `transform` and `opacity` only (`home/grid-motion.ts`). `--slow` is for things that travel, `--med` for things that leave. The animation starts from what is on screen, so a second change in the middle of the first does not jump. A script animation has to check `prefers-reduced-motion` itself.
+
 ## Narrow windows
 
 Layout follows the width of the area, not of the window, because the assistant takes room too. See the container queries at the end of `app.css`. Below 1060 px the scene switch goes (it is also in the look panel). Below 780 px the header breaks into two rows. Day columns under 92 px show the title only.
