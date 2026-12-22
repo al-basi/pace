@@ -199,10 +199,10 @@ export const noteLines = (text: string): NoteLine[] =>
     return m ? { text: line.slice(m[0].length), ticked: /x/i.test(m[2]) } : { text: line.replace(/^(\s*)[-*]\s+(?=\S)/, '$1\u2022 ') }
   })
 
-/** The words alone, for a short look at a note: a ticked line says so with a sign. */
+/** The words alone, for a short look at a note: a ticked line says so with a sign, never as an emoji. */
 export function notePreview(text: string): { title?: string; body: string } {
   const { title, body } = noteParts(text)
-  const plain = noteLines(body).map((l) => (l.ticked === undefined ? l.text : `${l.ticked ? '\u2611' : '\u2610'} ${l.text}`))
+  const plain = noteLines(body).map((l) => (l.ticked === undefined ? l.text : `${l.ticked ? '\u2611\ufe0e' : '\u2610'} ${l.text}`))
   return { ...(title ? { title } : {}), body: plain.join('\n') }
 }
 

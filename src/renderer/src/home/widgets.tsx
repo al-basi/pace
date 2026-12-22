@@ -75,7 +75,7 @@ function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
   const code = subject?.code
   const sub = [code && !o.title.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
-  const time = o.allDay ? t('day') : fmtTime(o.start, tz, doc.settings.hour12)
+  const time = o.allDay ? t('All day') : fmtTime(o.start, tz, doc.settings.hour12)
   return (
     <li className={cx(o.done && 'done', past && 'past')} style={colorVar(o.color)}>
       <time>{time}</time>
@@ -406,7 +406,8 @@ function Deadlines() {
             <button type="button" className="row-main" onClick={() => ui.openSubject(d.s.id)}>
               <b>{d.title}</b>
               <span>
-                <i className="if-narrow">{when} </i>
+                {/* What is soon keeps its mark, also when it is narrow. */}
+                {days >= 2 && <i className="if-narrow">{when} </i>}
                 {d.s.name || d.s.code}
               </span>
             </button>

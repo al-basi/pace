@@ -465,7 +465,8 @@
 }
 
 .rows time {
-  width: 40px;
+  width: 46px;
+  white-space: nowrap;
   flex: none;
   font-size: var(--text-sm);
   color: var(--muted);

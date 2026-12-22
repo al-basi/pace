@@ -21,6 +21,8 @@
   display: grid;
   grid-row: span 5;
   grid-template-rows: subgrid;
+  /* A long word breaks instead of making the card wider. */
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   padding-bottom: 16px;
   border-radius: var(--r);
@@ -104,6 +106,7 @@
 }
 
 .class-head span span {
+  overflow-wrap: anywhere;
   font-size: var(--text-lg);
 }
 
@@ -485,7 +488,7 @@
 /* What there is to do for a class, in its column and on its page */
 .class-todo {
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   scrollbar-width: none;
   mask: linear-gradient(#000 calc(100% - 24px), transparent);
 }

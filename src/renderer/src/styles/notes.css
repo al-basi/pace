@@ -112,6 +112,12 @@
   transition: background var(--fast), color var(--fast);
 }
 
+.notes-filter button > span:last-child {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .notes-filter button:hover,
 .notes-filter button.on {
   background: var(--sunken);
@@ -120,12 +126,20 @@
 
 .class-tag {
   --c-seen: oklch(from var(--c) max(l, 0.72) c h);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 34%;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: var(--text-xs);
   color: var(--muted);
+}
+
+.class-tag > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-theme='light'] .class-tag {
@@ -170,6 +184,9 @@
 }
 
 .task-group .row-main b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   white-space: normal;
   overflow-wrap: anywhere;
 }

@@ -118,7 +118,7 @@ describe('notes', () => {
     expect(tickLine(text, from + 1, false)).toBe(text.replace('[x]', '[ ]'))
     expect(tickLine(text, from + 3, true)).toBe(text)
     expect(noteParts('[ ] boots\n[ ] coffee')).toEqual({ body: '[ ] boots\n[ ] coffee', from: 0 })
-    expect(notePreview(text).body).toBe('\u2610 boots\n\u2611 coffee\n\u2022 a dash\nplain [ ] text')
+    expect(notePreview(text).body).toBe('\u2610 boots\n\u2611\ufe0e coffee\n\u2022 a dash\nplain [ ] text')
     expect(noteParts('')).toEqual({ body: '', from: 0 })
   })
   it('puts boxes on the marked lines and takes them off again', () => {

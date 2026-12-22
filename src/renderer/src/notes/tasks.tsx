@@ -44,7 +44,7 @@ export function ClassSelect({ value, onChange }: { value?: string; onChange(id: 
 export const ClassTag = ({ s }: { s: Subject }) => (
   <span className="class-tag" style={colorVar(s.color)} title={s.name || s.code}>
     <ClassMark s={s} size={16} plain />
-    {s.code}
+    <span>{s.code}</span>
   </span>
 )
 
@@ -105,7 +105,7 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass }: { task
   return (
     <li className={cx(d.done && 'done')}>
       {check}
-      <button type="button" className="row-main" title={t('Edit')} onClick={() => setEditing(true)}>
+      <button type="button" className="row-main" title={d.title} onClick={() => setEditing(true)}>
         <b>
           <FileUp size={14} aria-label={t('Hand-in')} />
           {d.title}
@@ -168,7 +168,7 @@ function TodoRow({ todo, subject, day, hideClass, hideDay, open }: { todo: Todo;
   return (
     <li ref={row} className={cx(!!todo.doneAt && 'done')}>
       {check}
-      <button type="button" className="row-main" title={t('Edit')} onClick={() => setEditing(true)}>
+      <button type="button" className="row-main" title={todo.title} onClick={() => setEditing(true)}>
         <b>{todo.title}</b>
       </button>
       {!hideClass && subject && <ClassTag s={subject} />}

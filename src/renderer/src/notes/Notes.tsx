@@ -50,9 +50,9 @@ export function Notes({ focus }: { focus: string | null }) {
               {t('Everything')}
             </button>
             {subjects.map((s) => (
-              <button key={s.id} type="button" role="radio" aria-checked={s === subject} className={cx(s === subject && 'on')} onClick={() => choose(s === subject ? '' : s.id)}>
+              <button key={s.id} type="button" role="radio" aria-checked={s === subject} className={cx(s === subject && 'on')} title={s.name || s.code} onClick={() => choose(s === subject ? '' : s.id)}>
                 <ClassMark s={s} size={18} />
-                {s.name || s.code}
+                <span>{s.name || s.code}</span>
               </button>
             ))}
             {chips.map((x) => (
