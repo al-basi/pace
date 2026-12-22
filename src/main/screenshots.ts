@@ -11,6 +11,7 @@ import { planStudySessions } from '../core/planner'
 import type { Action } from '../core/reducer'
 import { DAY, addDays, dayKey, dayStart, startOfWeek } from '../core/time'
 import type { Doc, Feeds } from '../core/types'
+import type { fakeCanvas } from './canvas/fake'
 import type { fakeOpenAi } from './chatgpt/fake'
 
 interface Hooks {
@@ -19,13 +20,14 @@ interface Hooks {
   getFeeds(): Feeds
   /** The stand-in for OpenAI. Nothing here reaches the real one. */
   openAi: ReturnType<typeof fakeOpenAi>
+  school: ReturnType<typeof fakeCanvas>
 }
 
 const README = new Set(['home', 'home-dusk', 'home-light', 'week', 'month', 'classes', 'chat-proposal', 'look'])
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, getFeeds, openAi }: Hooks): Promise<void> {
+export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, getFeeds, openAi, school }: Hooks): Promise<void> {
   const out = join(process.env.CHRONIQ_SHOTS ?? join(process.cwd(), 'docs', 'screenshots'))
   mkdirSync(out, { recursive: true })
   win.setContentSize(1480, 920)
@@ -163,10 +165,72 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   }
   await key('Escape')
 
+  // ---- Canvas, against the stand-in school ----
+  go({ screen: 'canvas' })
+  await shot('canvas-connect')
+  look({}, 'light')
+  await shot('canvas-connect-light')
+  look({}, 'dark')
+  await clickText('.cv-connect .segmented button', 'Calendar feed')
+  await shot('canvas-connect-feed')
+  await clickText('.cv-connect .segmented button', 'Access token')
+  await wait(200)
+  await click('.cv-connect input[name="address"]')
+  await type('school.example.edu')
+  await click('.cv-connect input[name="secret"]')
+  await type('not-the-token')
+  await clickText('.cv-connect footer .btn', 'Connect')
+  await wait(500)
+  await shot('canvas-refused')
+  await js(`document.querySelector('.cv-connect input[name="secret"]').select()`)
+  await type(school.token)
+  await clickText('.cv-connect footer .btn', 'Connect')
+  await wait(1200)
+  await shot('canvas')
+  await click('.cv-note .cv-main')
+  await clickText('.cv-more', 'Done')
+  await shot('canvas-open')
+  look({}, 'light')
+  await shot('canvas-light')
+  look({ scene: 'plain' }, 'light')
+  await shot('canvas-plain-light')
+  look({ scene: 'dawn' }, 'dark')
+  school.failure = 'tokenRejected'
+  await click('.cv-refresh')
+  await wait(500)
+  await click('.cv-disconnect')
+  await shot('canvas-problem')
+  await key('Escape')
+  school.failure = null
+  go({ dockOpen: true })
+  await shot('canvas-chat')
+  go({ dockOpen: false })
+  await click('.rail [aria-label="Settings"]')
+  await clickText('.settings-nav button', 'Calendars')
+  await js(`document.querySelector('.cv-status').scrollIntoView({ block: 'center' })`)
+  await shot('canvas-settings')
+  await key('Escape')
+  go({ screen: 'canvas' })
+  await wait(300)
+  await click('.cv-disconnect')
+  await clickText('.menu button', 'Keep the hand-ins')
+  await wait(300)
+  await clickText('.cv-connect .segmented button', 'Calendar feed')
+  await wait(200)
+  await click('.cv-connect input[name="secret"]')
+  await type(`https://school.example.edu${school.feedPath}`)
+  await clickText('.cv-connect footer .btn', 'Connect')
+  await wait(1200)
+  await shot('canvas-feed')
+  go({ screen: 'dashboard' })
+  await shot('canvas-home')
+
   // ---- Small window ----
   win.setContentSize(1000, 680)
   go({ screen: 'dashboard' })
   await shot('small-home')
   go({ screen: 'calendar', view: 'week', dockOpen: true })
   await shot('small-week')
+  go({ screen: 'canvas', dockOpen: false })
+  await shot('small-canvas')
 }

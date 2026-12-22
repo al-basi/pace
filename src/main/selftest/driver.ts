@@ -4,6 +4,7 @@ import type { BrowserWindow } from 'electron'
 import { isAnswering } from '../../core/conversations'
 import type { Action } from '../../core/reducer'
 import type { Doc, Feeds } from '../../core/types'
+import type { fakeCanvas } from '../canvas/fake'
 import type { fakeOpenAi } from '../chatgpt/fake'
 
 export interface Hooks {
@@ -12,6 +13,9 @@ export interface Hooks {
   getFeeds(): Feeds
   /** The stand-in for OpenAI. Nothing here reaches the real one. */
   openAi: ReturnType<typeof fakeOpenAi>
+  /** The stand-in for a school's Canvas. */
+  school: ReturnType<typeof fakeCanvas>
+  userData: string
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))

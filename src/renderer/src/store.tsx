@@ -1,3 +1,4 @@
+import type { CanvasLogin, CanvasProblem, CanvasView } from '../../core/canvas'
 import type { ChatGptCommand, ChatGptView } from '../../core/chatgpt'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildOccurrences, termStartOf } from '../../core/occurrences'
@@ -38,7 +39,7 @@ interface Api {
   redo(): void
   onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; toast?: string }) => void): void
   onFeeds(cb: (f: Feeds) => void): void
-  onNotify(cb: (n: { kind: string; proposalId?: string }) => void): void
+  onNotify(cb: (n: { kind: string; proposalId?: string; text?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
   addFeedFile(input: { name: string; color?: string }): Promise<FeedResult>
   refreshFeeds(id?: string): Promise<void>
@@ -49,6 +50,12 @@ interface Api {
   getChatGpt(): Promise<ChatGptView>
   chatGpt(command: ChatGptCommand): void
   onChatGpt(cb: (view: ChatGptView) => void): void
+  getCanvas(): Promise<CanvasView>
+  /** null = connected. */
+  connectCanvas(login: CanvasLogin): Promise<CanvasProblem | null>
+  refreshCanvas(): Promise<void>
+  disconnectCanvas(handIns: 'keep' | 'remove'): void
+  onCanvas(cb: (view: CanvasView) => void): void
   chatProviders(): Promise<ProviderStatus[]>
   chatSend(text: string, images?: ChatAttachment[]): void
   pickImages(): Promise<ChatAttachment[]>
@@ -193,6 +200,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (s.toast) toast(s.toast)
     })
     api.onFeeds(setFeeds)
+    api.onNotify((n) => n.kind === 'canvas' && n.text && toast(n.text))
     const tick = window.setInterval(() => setNow(Date.now()), 30_000)
     return () => window.clearInterval(tick)
     // eslint-disable-next-line react-hooks/exhaustive-deps

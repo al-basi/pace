@@ -2,10 +2,12 @@
 // controls that belong to the screen. It is also the window's drag area.
 
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Plus, Sparkles } from 'lucide-react'
+import { canvasHeadline } from '../../core/canvas'
 import { classesHeadline, homeHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import type { Scene, ViewKind } from '../../core/types'
 import { shiftDate, useUi } from './app-context'
+import { useCanvas } from './canvas/use-canvas'
 import { t } from './i18n'
 import { useStore } from './store'
 import { IconButton, Menu, Segmented, cx } from './ui'
@@ -37,8 +39,9 @@ export function SceneSwitch() {
 export function Header({ editing, onEdit }: { editing: boolean; onEdit(on: boolean): void }) {
   const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
   const ui = useUi()
+  const canvas = useCanvas()
   const { screen, view, date, dockOpen, sidebarOpen } = doc.ui
-  const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
+  const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
 
   return (
     <header className="top">
