@@ -6,6 +6,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 - **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
+- **Classes you recognise at a glance.** Give each one a symbol, an emoji or your own logo. A column shows its week, what it needs now, what to catch up on and what to hand in, and you drag them into the order you like.
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step. A new day starts a new conversation, and the old ones stay searchable.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.

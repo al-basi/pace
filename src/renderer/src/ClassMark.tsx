@@ -20,7 +20,7 @@ export function ClassMark({ s, size = 28, plain }: { s: Pick<Subject, 'code' | '
   if (plain && icon.kind === 'letters') return null
   const Glyph = icon.kind === 'glyph' ? GLYPH_ICONS[icon.name] : null
   return (
-    <span className={cx('class-mark', plain && 'plain', icon.kind)} style={{ ...colorVar(s.color), '--mark': plain ? '1.15em' : `${size}px`, '--mark-ink': inkOn(s.color) } as React.CSSProperties} aria-hidden="true">
+    <span className={cx('class-mark', plain && 'plain', icon.kind, icon.kind === 'picture' && icon.plate && `plate-${icon.plate}`)} style={{ ...colorVar(s.color), '--mark': plain ? '1.15em' : `${size}px`, '--mark-ink': inkOn(s.color) } as React.CSSProperties} aria-hidden="true">
       {Glyph ? <Glyph /> : icon.kind === 'picture' ? <img src={icon.dataUrl} alt="" /> : icon.kind === 'emoji' ? icon.value : classLetters(s.code)}
     </span>
   )

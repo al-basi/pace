@@ -165,15 +165,27 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   )
 }
 
-/** Swatches for speed, plus the system colour picker for any colour. */
-export function ColorField({ value, onChange, swatches = SWATCHES }: { value: string; onChange(color: string): void; swatches?: string[] }) {
+/** Swatches for speed, plus the system colour picker for any colour. It reports once, when that picker closes, so a colour is one undo step. `live` reports every shade on the way. */
+export function ColorField({ value, onChange, swatches = SWATCHES, live }: { value: string; onChange(color: string): void; swatches?: string[]; live?: boolean }) {
+  const [draft, setDraft] = useState(value)
+  const custom = useRef<HTMLInputElement>(null)
+  const report = useRef(onChange)
+  report.current = onChange
+  useEffect(() => setDraft(value), [value])
+  // React's onChange is the browser's "input" event, so "change" is listened for directly.
+  useEffect(() => {
+    const el = custom.current!
+    const settled = () => report.current(el.value)
+    el.addEventListener('change', settled)
+    return () => el.removeEventListener('change', settled)
+  }, [])
   return (
     <div className="color-field">
       {swatches.map((c) => (
         <button key={c} type="button" className={cx('swatch', c.toLowerCase() === value.toLowerCase() && 'on')} style={{ background: c }} aria-label={t('Colour {c}', { c })} onClick={() => onChange(c)} />
       ))}
-      <label className="swatch custom" style={{ background: value }} title={t('Pick any colour')}>
-        <input type="color" value={isHexColor(value) ? value : '#3D6BFF'} onChange={(e) => onChange(e.target.value)} aria-label={t('Pick any colour')} />
+      <label className="swatch custom" style={{ background: draft }} title={t('Pick any colour')}>
+        <input ref={custom} type="color" value={isHexColor(draft) ? draft : '#3D6BFF'} onChange={(e) => (setDraft(e.target.value), live && onChange(e.target.value))} aria-label={t('Pick any colour')} />
       </label>
     </div>
   )

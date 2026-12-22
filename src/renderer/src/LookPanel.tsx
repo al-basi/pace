@@ -72,7 +72,7 @@ export function LookPanel({ onClose, onOwnPicture }: { onClose(): void; onOwnPic
           </button>
         )}
       </div>
-      <ColorField value={accent} swatches={ACCENTS} onChange={(c) => dispatch({ type: 'settings/update', patch: { accent: c } })} />
+      <ColorField live value={accent} swatches={ACCENTS} onChange={(c) => dispatch({ type: 'settings/update', patch: { accent: c } })} />
       {slider(t('Blur'), 'blur', 0, 40)}
       {slider(t('Solid'), 'tint', 30, 95)}
       {slider(t('Corners'), 'corners', 0, 28)}

@@ -1,7 +1,7 @@
 // Every change to the document is one of these actions. The reducer is pure,
 // which makes undo a matter of keeping the previous document around.
 
-import type { Calendar, ChatMessage, Conversation, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
+import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
 import { localEventTimes } from './occurrences'
@@ -24,6 +24,9 @@ export type Action =
   | { type: 'subject/update'; id: string; patch: Partial<Subject> }
   | { type: 'subject/remove'; id: string }
   | { type: 'subject/move'; id: string; to: number }
+  | { type: 'deadline/add'; subjectId: string; deadline: Deadline }
+  | { type: 'deadline/update'; subjectId: string; id: string; patch: Partial<Omit<Deadline, 'id'>> }
+  | { type: 'deadline/remove'; subjectId: string; id: string }
   | { type: 'widget/add'; widget: WidgetInstance }
   | { type: 'widget/update'; id: string; config: Record<string, unknown> }
   | { type: 'widget/remove'; id: string }
@@ -70,6 +73,9 @@ export function undoLabel(a: Action): string | null {
     case 'subject/update': return 'Class changed'
     case 'subject/remove': return 'Class deleted'
     case 'subject/move': return 'Classes reordered'
+    case 'deadline/add': return 'Hand-in added'
+    case 'deadline/update': return !('done' in a.patch) ? 'Hand-in changed' : a.patch.done ? 'Marked as handed in' : 'Marked as not handed in'
+    case 'deadline/remove': return 'Hand-in removed'
     case 'widget/add': return 'Widget added'
     case 'widget/move': return 'Widget moved'
     case 'widget/layout': return 'Widget resized'
@@ -91,6 +97,13 @@ function move<T extends { id: string }>(list: T[], id: string, to: number): T[] 
   const [item] = copy.splice(from, 1)
   copy.splice(Math.max(0, Math.min(copy.length, to)), 0, item)
   return copy
+}
+
+/** Changes one class's hand-ins and keeps them in the order they are due. `change` returns null for "nothing to do". */
+function setDeadlines(doc: Doc, subjectId: string, change: (list: Deadline[]) => Deadline[] | null): Doc {
+  const subject = doc.subjects.find((s) => s.id === subjectId)
+  const deadlines = subject && change(subject.deadlines)?.sort((a, b) => a.dueAt - b.dueAt)
+  return deadlines ? { ...doc, subjects: doc.subjects.map((s) => (s === subject ? { ...s, deadlines } : s)) } : doc
 }
 
 function setOverlay(overlays: Doc['overlays'], key: string, patch: Partial<Overlay>): Doc['overlays'] {
@@ -193,6 +206,12 @@ export function reduce(doc: Doc, a: Action): Doc {
     }
     case 'subject/move':
       return { ...doc, subjects: move(doc.subjects, a.id, a.to) }
+    case 'deadline/add':
+      return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.deadline.id) ? null : [...list, a.deadline]))
+    case 'deadline/update':
+      return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.id) ? list.map((d) => (d.id === a.id ? { ...d, ...a.patch, id: d.id } : d)) : null))
+    case 'deadline/remove':
+      return setDeadlines(doc, a.subjectId, (list) => (list.some((d) => d.id === a.id) ? list.filter((d) => d.id !== a.id) : null))
     case 'widget/add':
       return { ...doc, widgets: [...doc.widgets, a.widget] }
     case 'widget/update':

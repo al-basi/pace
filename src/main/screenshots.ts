@@ -12,6 +12,7 @@ import type { Action } from '../core/reducer'
 import { DAY, addDays, dayKey, dayStart, startOfWeek } from '../core/time'
 import type { Doc, Feeds } from '../core/types'
 import type { fakeOpenAi } from './chatgpt/fake'
+import { classShots } from './screenshots-classes'
 
 interface Hooks {
   dispatch(action: Action): void
@@ -204,6 +205,9 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
     await shot(`settings-${tab.toLowerCase().split(' ')[0]}`)
   }
   await key('Escape')
+
+  // ---- Classes ----
+  if (process.env.CHRONIQ_SHOTS) await classShots({ win, dispatch, getDoc, shot, click, key, type, js })
 
   // ---- Small window ----
   win.setContentSize(1000, 680)

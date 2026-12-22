@@ -11,12 +11,13 @@ import { MiniMonth } from './MiniMonth'
 import { useStore } from './store'
 import { cx } from './ui'
 
-function useDraft(value: string, onCommit: (v: string) => void) {
+function useDraft(value: string, onCommit: (v: string) => void, required = false) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const latest = useRef({ draft, value, onCommit })
   latest.current = { draft, value, onCommit }
   const commit = (next = latest.current.draft) => {
+    if (required && !next.trim()) return setDraft(latest.current.value)
     if (next !== latest.current.value) latest.current.onCommit(next)
     // A second commit of the same text (blur, then unmount) must do nothing.
     latest.current = { ...latest.current, draft: next, value: next }
@@ -27,8 +28,9 @@ function useDraft(value: string, onCommit: (v: string) => void) {
 
 type InputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>
 
+/** With `required`, emptying it puts the old text back. */
 export function CommitInput({ value, onCommit, onKeyDown, ...rest }: { value: string; onCommit(v: string): void } & InputProps) {
-  const { draft, setDraft, commit } = useDraft(value, onCommit)
+  const { draft, setDraft, commit } = useDraft(value, onCommit, rest.required)
   return (
     <input
       {...rest}

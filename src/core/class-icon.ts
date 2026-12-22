@@ -80,6 +80,15 @@ export function suggestGlyph(s: Pick<Subject, 'code' | 'name'>): Glyph | null {
   return GLYPH_NAMES.find((g) => (GLYPHS[g] as string[]).some((w) => w.length === 3 && code.startsWith(w))) ?? null
 }
 
+/** Symbols for a search. Both the start of a word and a longer form of one count, so "math" and "mathematics" find the same. */
+export function searchGlyphs(query: string): Glyph[] {
+  const wanted = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return GLYPH_NAMES.filter((g) => {
+    const words = [g, ...GLYPHS[g].flatMap((w) => [w, ...w.split(' ')])]
+    return wanted.every((q) => words.some((w) => w.startsWith(q) || (w.length > 3 && q.startsWith(w))))
+  })
+}
+
 /** What to draw: the user's choice, else the suggestion, else the first letters of the code. */
 export function classIcon(s: Pick<Subject, 'code' | 'name' | 'icon'>): ClassIcon {
   if (s.icon) return s.icon
@@ -94,7 +103,7 @@ export function readClassIcon(icon: unknown, emoji?: unknown): ClassIcon | undef
   const v = (typeof icon === 'object' && icon ? icon : {}) as Record<string, unknown>
   if (v.kind === 'letters') return { kind: 'letters' }
   if (v.kind === 'glyph' && GLYPH_NAMES.includes(v.name as Glyph)) return { kind: 'glyph', name: v.name as Glyph }
-  if (v.kind === 'picture' && typeof v.dataUrl === 'string' && v.dataUrl.length <= MAX_PICTURE && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.dataUrl)) return { kind: 'picture', dataUrl: v.dataUrl }
+  if (v.kind === 'picture' && typeof v.dataUrl === 'string' && v.dataUrl.length <= MAX_PICTURE && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.dataUrl)) return { kind: 'picture', dataUrl: v.dataUrl, ...(v.plate === 'light' || v.plate === 'dark' ? { plate: v.plate } : {}) }
   const text = v.kind === 'emoji' ? v.value : emoji
   return typeof text === 'string' && text.trim() ? { kind: 'emoji', value: firstGrapheme(text.trim()) } : undefined
 }
@@ -102,4 +111,9 @@ export function readClassIcon(icon: unknown, emoji?: unknown): ClassIcon | undef
 /** One emoji can be many characters (👩‍🔬), so it is cut by what the eye sees. */
 export function firstGrapheme(text: string): string {
   return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)][0]?.segment ?? ''
+}
+
+/** The first emoji in what someone typed, or null when there is none. */
+export function findEmoji(text: string): string | null {
+  return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].find((s) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(s.segment))?.segment ?? null
 }

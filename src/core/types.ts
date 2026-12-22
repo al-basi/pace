@@ -77,7 +77,8 @@ export interface SubjectRule {
   countUnlabeled: boolean
 }
 
-export type ClassIcon = { kind: 'glyph'; name: Glyph } | { kind: 'emoji'; value: string } | { kind: 'picture'; dataUrl: string } | { kind: 'letters' }
+/** `plate` is what stands behind a see-through picture. Without it the picture covers the mark. */
+export type ClassIcon = { kind: 'glyph'; name: Glyph } | { kind: 'emoji'; value: string } | { kind: 'picture'; dataUrl: string; plate?: 'light' | 'dark' } | { kind: 'letters' }
 
 export interface Subject {
   id: ID
