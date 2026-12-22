@@ -80,9 +80,9 @@ function SubjectSelect({ value, onChange, auto, open }: { value: string; onChang
   const ui = useUi()
   return (
     <span className="panel-subject">
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Subject')}>
-      <option value="auto">{auto ? t('Automatic ({name})', { name: auto }) : t('Automatic (by subject rules)')}</option>
-      <option value="none">{t('No subject')}</option>
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Class')}>
+      <option value="auto">{auto ? t('Automatic ({name})', { name: auto }) : t('Automatic (by class rules)')}</option>
+      <option value="none">{t('No class')}</option>
       {doc.subjects
         .filter((s) => !s.archived)
         .map((s) => (
@@ -93,7 +93,7 @@ function SubjectSelect({ value, onChange, auto, open }: { value: string; onChang
         ))}
     </select>
       {open && (
-        <IconButton label={t('Open the subject page')} onClick={() => ui.openSubject(open)}>
+        <IconButton label={t('Open the class page')} onClick={() => ui.openSubject(open)}>
           <ArrowUpRight size={14} />
         </IconButton>
       )}
@@ -223,7 +223,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
                 </option>
               ))}
           </select>
-          <span>{t('Subject')}</span>
+          <span>{t('Class')}</span>
           <SubjectSelect open={occ.subjectId} value={ev.subjectId ?? 'auto'} auto={!ev.subjectId ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' || v === 'none' ? undefined : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={ev.category ?? 'auto'} onChange={(v) => update({ category: v === 'auto' ? undefined : (v as Category) })} />
@@ -338,7 +338,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         </p>
         {occ.description && <p className="panel-desc">{occ.description}</p>}
         <div className="panel-grid">
-          <span>{t('Subject')}</span>
+          <span>{t('Class')}</span>
           <SubjectSelect open={occ.subjectId} value={subjectValue} auto={auto} onChange={(v) => set({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={overlay?.category ?? 'auto'} onChange={(v) => set({ category: v === 'auto' ? undefined : (v as Category) })} />

@@ -1,10 +1,8 @@
-// Built-in chat. Chroniq has no model of its own: it runs a CLI the user already
-// has (Claude Code or Codex) non-interactively, hands it the planning
-// instruction and an MCP config that points back at this app, and allows
-// nothing but the calendar tools.
+// The chat providers that run a CLI the user already has (Claude Code or
+// Codex): non-interactive, with the planning instruction and an MCP config that
+// points back at this app, and nothing allowed but the calendar tools.
 //
-// To add another provider (an API key, a local model), implement ChatProvider
-// and add it to PROVIDERS. Nothing else in the app knows about specific CLIs.
+// The user's ChatGPT plan needs no CLI: see chatgpt/provider.ts.
 
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,10 +26,14 @@ export interface ChatImage {
 export interface ChatRequest {
   system: string
   prompt: string
+  /** For a provider that runs as its own process and reaches the tools over MCP. */
   bridge: BridgeCommand
   /** Model name or alias. Empty = the CLI's default. */
   model?: string
+  effort?: string
   images?: ChatImage[]
+  /** For a provider inside this process: runs a calendar tool. Throws ToolError. */
+  callTool(name: string, args: unknown): unknown
   onText(delta: string): void
   onTool(name: string): void
 }

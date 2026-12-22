@@ -22,6 +22,13 @@ const api = {
   importBackup: () => ipcRenderer.invoke('backup:import'),
   exportIcs: (id: string) => ipcRenderer.invoke('calendar:exportIcs', id),
   loadDemo: () => ipcRenderer.invoke('demo:load'),
+  getChatGpt: () => ipcRenderer.invoke('chatgpt:get'),
+  chatGpt: (command: unknown) => ipcRenderer.send('chatgpt:do', command),
+  onChatGpt: (cb: (view: unknown) => void) => {
+    ipcRenderer.on('chatgpt', (_e, v) => cb(v))
+  },
+  pickPicture: () => ipcRenderer.invoke('picture:pick'),
+  ownPicture: () => ipcRenderer.invoke('picture:own'),
   chatProviders: () => ipcRenderer.invoke('chat:providers'),
   chatSend: (text: string, images?: unknown[]) => ipcRenderer.send('chat:send', text, images),
   pickImages: () => ipcRenderer.invoke('chat:pickImages'),
@@ -29,7 +36,7 @@ const api = {
   defaultInstruction: () => ipcRenderer.invoke('instruction:default'),
   connectInfo: () => ipcRenderer.invoke('connect:info'),
   writeClaudeDesktop: () => ipcRenderer.invoke('connect:writeClaudeDesktop'),
-  setTitleBar: (colors: { color: string; symbolColor: string }) => ipcRenderer.send('window:titlebar', colors),
+  setTitleBar: (colors: { symbolColor: string }) => ipcRenderer.send('window:titlebar', colors),
   openExternal: (url: string) => ipcRenderer.send('open:external', url),
   showInFolder: (path: string) => ipcRenderer.send('open:path', path)
 }

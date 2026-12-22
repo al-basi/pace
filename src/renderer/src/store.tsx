@@ -1,3 +1,4 @@
+import type { ChatGptCommand, ChatGptView } from '../../core/chatgpt'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildOccurrences, termStartOf } from '../../core/occurrences'
 import { previewEvent } from '../../core/proposals'
@@ -45,6 +46,9 @@ interface Api {
   importBackup(): Promise<FileResult>
   exportIcs(id: string): Promise<FileResult>
   loadDemo(): Promise<{ ok: boolean }>
+  getChatGpt(): Promise<ChatGptView>
+  chatGpt(command: ChatGptCommand): void
+  onChatGpt(cb: (view: ChatGptView) => void): void
   chatProviders(): Promise<ProviderStatus[]>
   chatSend(text: string, images?: ChatAttachment[]): void
   pickImages(): Promise<ChatAttachment[]>
@@ -52,7 +56,10 @@ interface Api {
   defaultInstruction(): Promise<string>
   connectInfo(): Promise<{ claudeDesktopJson: string; claudeDesktopPath: string; claudeCode: string; codexToml: string }>
   writeClaudeDesktop(): Promise<{ ok: boolean; path: string; error?: string }>
-  setTitleBar(colors: { color: string; symbolColor: string }): void
+  setTitleBar(colors: { symbolColor: string }): void
+  /** Lets the user choose a picture for the background; it is stored beside the document. */
+  pickPicture(): Promise<{ dataUrl?: string; error?: string }>
+  ownPicture(): Promise<string | null>
   openExternal(url: string): void
   showInFolder(path: string): void
 }
@@ -120,6 +127,28 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null)
+
+const chatGptListeners = new Set<(view: ChatGptView) => void>()
+let chatGptView: ChatGptView | null = null
+
+/** The ChatGPT connection as the main process sees it. Null until it has answered once. */
+export function useChatGpt(): ChatGptView | null {
+  const [view, setView] = useState(chatGptView)
+  useEffect(() => {
+    const receive = (v: ChatGptView) => {
+      chatGptView = v
+      chatGptListeners.forEach((l) => l(v))
+    }
+    if (!chatGptListeners.size && !chatGptView) {
+      api.onChatGpt(receive)
+      void api.getChatGpt().then(receive)
+    }
+    chatGptListeners.add(setView)
+    setView(chatGptView)
+    return () => void chatGptListeners.delete(setView)
+  }, [])
+  return view
+}
 export const useStore = (): Store => useContext(Ctx)!
 
 let toastId = 1

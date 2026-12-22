@@ -37,7 +37,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
   }
 
   return (
-    <div className="scrim side" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim at-side" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="peek" role="dialog" aria-modal="true" aria-label={fmtDayLong(day)} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <header>
           <div>

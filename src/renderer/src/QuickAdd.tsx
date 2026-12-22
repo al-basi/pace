@@ -40,7 +40,7 @@ export function QuickAdd({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <div className="scrim top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="scrim at-top" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="quick" role="dialog" aria-modal="true" aria-label={t('Add event')}>
         <input
           autoFocus

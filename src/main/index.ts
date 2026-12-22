@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
 import { makeBackup, readBackup } from '../core/backup'
+import type { ChatGptCommand } from '../core/chatgpt'
 import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
@@ -13,6 +14,10 @@ import { runTool } from '../core/tools'
 import type { Calendar, Doc, Feeds } from '../core/types'
 import { newId, pickColor } from '../core/util'
 import { PROVIDERS, detectProviders, type BridgeCommand, type ChatImage } from './chat'
+import { ChatProblem, openAccount, type ChatGptAccount } from './chatgpt/account'
+import type { fakeOpenAi } from './chatgpt/fake'
+import { chatGptProvider } from './chatgpt/provider'
+import { listModels, type ApiDeps } from './chatgpt/responses'
 import { fetchFeed, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
@@ -179,14 +184,48 @@ function handleTool(tool: string, args: unknown, source: string): unknown {
     source,
     addProposal: (p) => {
       dispatch({ type: 'proposal/add', proposal: p })
-      if (fromChat) dispatch({ type: 'chat/patch', id: activeChat!.messageId, patch: { proposalId: p.id } })
-      else {
-        win?.webContents.send('notify', { kind: 'proposal', proposalId: p.id })
-        if (win && !win.isFocused()) win.flashFrame(true)
+      if (fromChat) {
+        dispatch({ type: 'chat/patch', id: activeChat!.messageId, patch: { proposalId: p.id } })
+        if (doc.settings.reviewChanges) return 'pending'
+        dispatch({ type: 'proposal/resolve', proposalId: p.id, accept: p.changes.map((c) => c.id), reject: [], at: Date.now() })
+        return 'accepted'
       }
+      win?.webContents.send('notify', { kind: 'proposal', proposalId: p.id })
+      if (win && !win.isFocused()) win.flashFrame(true)
+      return 'pending'
     },
     ask: fromChat ? (q) => void (activeChat!.question = q) : undefined
   })
+}
+
+// ---- ChatGPT: the user's own plan -----------------------------------------------------
+
+let chatGpt: ChatGptAccount
+let chatGptApi: Pick<ApiDeps, 'fetch' | 'sleep'>
+/** Set only under --selftest and --screenshots, which must never reach OpenAI. */
+let fake: ReturnType<typeof fakeOpenAi> | null = null
+
+function openChatGpt(): void {
+  chatGptApi = { fetch: fake?.fetch ?? ((url, init) => fetch(url, init)), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) }
+  chatGpt = openAccount({
+    file: join(app.getPath('userData'), 'chatgpt.json'),
+    fetch: chatGptApi.fetch,
+    // Without a key store the file is protected by its owner-only permissions alone.
+    vault: {
+      seal: (text) => (safeStorage.isEncryptionAvailable() ? `sealed:${safeStorage.encryptString(text).toString('base64')}` : `plain:${text}`),
+      open: (sealed) => (sealed.startsWith('plain:') ? sealed.slice(6) : safeStorage.decryptString(Buffer.from(sealed.slice(7), 'base64')))
+    },
+    openBrowser: fake?.openBrowser ?? ((url) => shell.openExternal(url)),
+    listModels: (access) => listModels({ ...chatGptApi, access }),
+    now: () => Date.now(),
+    onChange: (view) => win?.webContents.send('chatgpt', view),
+    onSwitch: () => activeChat?.provider === 'chatgpt' && activeChat.cancel()
+  })
+}
+
+async function runChatGpt(command: ChatGptCommand): Promise<void> {
+  await chatGpt.run(command)
+  if (command.type === 'signIn' && !chatGpt.view().busy) win?.focus()
 }
 
 function chatPrompt(text: string): string {
@@ -230,7 +269,7 @@ function readImages(list: IncomingImage[] | undefined): ChatImage[] {
 async function sendChat(text: string, incoming?: IncomingImage[]): Promise<void> {
   const images = readImages(incoming)
   if (activeChat || (!text.trim() && !images.length)) return
-  const provider = PROVIDERS.find((p) => p.id === doc.settings.chatProvider) ?? PROVIDERS[0]
+  const provider = PROVIDERS.find((p) => p.id === doc.settings.chatProvider) ?? chatGptProvider(chatGpt, chatGptApi)
   const prompt = chatPrompt(text.trim() || 'See the attached picture.')
   dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', text: text.trim(), at: Date.now(), ...(images.length ? { images: images.map((i) => i.name) } : {}) } })
   const id = newId()
@@ -247,7 +286,9 @@ async function sendChat(text: string, incoming?: IncomingImage[]): Promise<void>
     prompt,
     bridge: bridgeCommand(),
     model: doc.settings.chatModels[provider.id] || undefined,
+    effort: doc.settings.chatEfforts[provider.id] || undefined,
     images,
+    callTool: (name, args) => handleTool(name, args, `chat:${provider.id}`),
     onText: (delta) => {
       streamed += delta
       timer ??= setTimeout(flush, 60)
@@ -266,11 +307,15 @@ async function sendChat(text: string, incoming?: IncomingImage[]): Promise<void>
   try {
     const answer = await run.done
     if (timer) clearTimeout(timer)
-    const final = answer || streamed.trim() || activeChat.question || (cancelled ? 'Stopped.' : 'No answer came back. Try again.')
+    const said = answer || streamed.trim()
+    const { question } = activeChat
+    const final = [said, question && !said.includes(question) ? question : ''].filter(Boolean).join('\n\n') || (cancelled ? 'Stopped.' : 'No answer came back. Try again.')
     dispatch({ type: 'chat/patch', id, patch: { text: final, pending: false } })
   } catch (err) {
     if (timer) clearTimeout(timer)
-    dispatch({ type: 'chat/patch', id, patch: cancelled ? { text: streamed.trim() || 'Stopped.', pending: false } : { text: (err as Error).message, pending: false, error: true } })
+    const { problem } = err instanceof ChatProblem ? err : { problem: undefined }
+    dispatch({ type: 'chat/patch', id, patch: cancelled ? { text: streamed.trim() || 'Stopped.', pending: false } : { text: [streamed.trim(), (err as Error).message].filter(Boolean).join('\n\n'), pending: false, error: true, action: problem?.action } })
+    if (problem?.code === 'modelRejected') void chatGpt.run({ type: 'reloadModels' })
   } finally {
     activeChat = null
   }
@@ -320,6 +365,9 @@ function writeClaudeDesktopConfig(): { ok: boolean; path: string; error?: string
     return { ok: false, path, error: (err as Error).message }
   }
 }
+
+const pictureFile = () => join(app.getPath('userData'), 'background.jpg')
+const ownPicture = () => (existsSync(pictureFile()) ? `data:image/jpeg;base64,${readFileSync(pictureFile()).toString('base64')}` : null)
 
 // ---- IPC --------------------------------------------------------------------------------
 
@@ -394,6 +442,18 @@ function registerIpc(): void {
     return { ok: true }
   })
 
+  ipcMain.handle('chatgpt:get', () => chatGpt.view())
+  ipcMain.on('chatgpt:do', (_e, command: ChatGptCommand) => void runChatGpt(command))
+  ipcMain.handle('picture:pick', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Choose a background', filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png'] }], properties: ['openFile'] })
+    if (res.canceled || !res.filePaths[0]) return {}
+    const image = nativeImage.createFromPath(res.filePaths[0])
+    if (image.isEmpty()) return { error: 'That picture could not be read. Use a JPG or PNG.' }
+    // Kept small enough to load at every start.
+    writeFileSync(pictureFile(), (image.getSize().width > 2560 ? image.resize({ width: 2560, quality: 'best' }) : image).toJPEG(86))
+    return { dataUrl: ownPicture() }
+  })
+  ipcMain.handle('picture:own', () => ownPicture())
   ipcMain.handle('chat:providers', () => detectProviders())
   ipcMain.on('chat:send', (_e, text: string, images?: IncomingImage[]) => void sendChat(text, images))
   ipcMain.handle('chat:pickImages', async () => {
@@ -414,9 +474,9 @@ function registerIpc(): void {
   ipcMain.handle('connect:info', () => connectInfo())
   ipcMain.handle('connect:writeClaudeDesktop', () => writeClaudeDesktopConfig())
 
-  ipcMain.on('window:titlebar', (_e, colors: { color: string; symbolColor: string }) => {
+  ipcMain.on('window:titlebar', (_e, colors: { symbolColor: string }) => {
     try {
-      if (process.platform !== 'darwin') win?.setTitleBarOverlay({ ...colors, height: 48 })
+      if (process.platform !== 'darwin') win?.setTitleBarOverlay({ color: '#00000000', symbolColor: colors.symbolColor, height: 34 })
     } catch {
       /* overlay not supported on this platform */
     }
@@ -450,9 +510,9 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     ...(screenshotMode ? { useContentSize: true } : {}),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#02070A' : '#F2F5F7',
+    backgroundColor: '#0B0B0C',
     titleBarStyle: 'hidden',
-    ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#7A819C', height: 48 } } : { trafficLightPosition: { x: 16, y: 17 } }),
+    ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#FFFFFF', height: 34 } } : { trafficLightPosition: { x: 16, y: 17 } }),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: screenshotMode }
   })
   win.once('ready-to-show', () => !screenshotMode && win?.show())
@@ -495,6 +555,8 @@ app.whenReady().then(async () => {
     store.save(doc)
   }
   nativeTheme.themeSource = doc.settings.theme
+  if (screenshotMode) fake = (await import('./chatgpt/fake')).fakeOpenAi()
+  openChatGpt()
   registerIpc()
 
   const launch = app.isPackaged ? { command: process.execPath, args: [] } : { command: process.execPath, args: [app.getAppPath()] }
@@ -510,7 +572,7 @@ app.whenReady().then(async () => {
 
   createWindow()
   if (selfTestMode) {
-    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds })
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake! })
       .catch((err) => {
         console.error('SELFTEST FAILED', err)
         return false
@@ -519,14 +581,14 @@ app.whenReady().then(async () => {
     return
   }
   if (screenshotMode) {
-    void runScreenshots(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds }).finally(() => app.quit())
+    void runScreenshots(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake! }).finally(() => app.quit())
     return
   }
   void refreshDue()
   setInterval(() => void refreshDue(), MIN)
 
   // Developer smoke test: CHRONIQ_TEST_CHAT="plan my week" sends one chat message
-  // through the real CLI (CHRONIQ_TEST_PROVIDER=claude|codex), prints the outcome as JSON and quits.
+  // through the real provider (CHRONIQ_TEST_PROVIDER=chatgpt|claude|codex), prints the outcome as JSON and quits.
   if (process.env.CHRONIQ_TEST_CHAT) {
     win!.webContents.once('did-finish-load', async () => {
       if (process.env.CHRONIQ_TEST_PROVIDER) dispatch({ type: 'settings/update', patch: { chatProvider: process.env.CHRONIQ_TEST_PROVIDER } })

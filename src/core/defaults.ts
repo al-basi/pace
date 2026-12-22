@@ -1,4 +1,4 @@
-import type { Calendar, Doc, PlanningRules, Settings, WidgetInstance, WidgetType } from './types'
+import type { Calendar, Doc, Look, PlanningRules, Settings, WidgetInstance, WidgetType } from './types'
 import { newId } from './util'
 
 export const DEFAULT_RULES: PlanningRules = {
@@ -12,10 +12,12 @@ export const DEFAULT_RULES: PlanningRules = {
   custom: ''
 }
 
+export const DEFAULT_LOOK: Look = { scene: 'dawn', picture: 'default', blur: 22, tint: 58, corners: 20 }
+
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'system',
-  accent: '#0297DE',
-  spark: '#FC734D',
+  theme: 'dark',
+  look: DEFAULT_LOOK,
+  accent: '#FFD79A',
   weekStart: 1,
   dayStartHour: 7,
   dayEndHour: 22,
@@ -26,47 +28,48 @@ export const DEFAULT_SETTINGS: Settings = {
   showWeekNumbers: true,
   showWeekends: true,
   dimPast: true,
-  chatProvider: 'claude',
+  chatProvider: 'chatgpt',
   chatModels: {},
+  chatEfforts: {},
+  reviewChanges: true,
   focusMinutes: 25,
   breakMinutes: 5
 }
 
-/** Dashboard grid: 12 columns, rows of a fixed height. Sizes are [columns, rows]. */
+/** Home grid: 12 columns, and rows that let six of them fill the window. Sizes are [columns, rows]. */
 export const GRID_COLUMNS = 12
+export const GRID_ROWS = 6
 export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
-  agenda: [4, 3],
-  nextLecture: [4, 2],
-  countdown: [4, 2],
-  examStatus: [4, 3],
-  lectureProgress: [4, 3],
-  backlog: [4, 3],
-  progress: [4, 2],
-  deadlines: [4, 3],
-  studyLoad: [4, 2],
-  weekLoad: [4, 3],
-  heatmap: [4, 3],
-  streak: [4, 2],
-  focus: [4, 2],
-  note: [4, 2],
-  calDay: [4, 5],
-  calWeek: [8, 4],
-  calMonth: [4, 4]
+  agenda: [3, 4],
+  nextLecture: [3, 2],
+  countdown: [3, 2],
+  examStatus: [3, 3],
+  lectureProgress: [3, 3],
+  backlog: [3, 3],
+  progress: [3, 2],
+  deadlines: [3, 3],
+  studyLoad: [3, 2],
+  weekLoad: [3, 3],
+  heatmap: [3, 3],
+  streak: [3, 2],
+  focus: [3, 3],
+  note: [3, 2],
+  calDay: [3, 4],
+  calWeek: [6, 3],
+  calMonth: [3, 3]
 }
-/** Widgets that also sit beside the calendar unless the user decides otherwise. */
-const SIDE_BY_DEFAULT: WidgetType[] = ['agenda', 'backlog', 'examStatus']
 
 export const widget = (type: WidgetType, config: Record<string, unknown> = {}): WidgetInstance => ({
   id: newId(),
   type,
   config,
   w: WIDGET_SIZES[type][0],
-  h: WIDGET_SIZES[type][1],
-  ...(SIDE_BY_DEFAULT.includes(type) ? { side: true } : {})
+  h: WIDGET_SIZES[type][1]
 })
 
 export function defaultWidgets(): WidgetInstance[] {
-  return (['calWeek', 'agenda', 'examStatus', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'streak', 'focus'] as WidgetType[]).map((t) => widget(t))
+  // These seven fill the 12 by 6 grid exactly.
+  return (['agenda', 'calWeek', 'focus', 'deadlines', 'weekLoad', 'lectureProgress', 'nextLecture'] as WidgetType[]).map((t) => widget(t))
 }
 
 export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone): Doc {
@@ -88,7 +91,7 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     proposals: [],
     chat: [],
     focusLog: [],
-    ui: { screen: 'calendar', view: 'week', viewId: null, date: today, dockTab: 'widgets', dockOpen: true, sidebarOpen: true }
+    ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false }
   }
 }
 
@@ -150,20 +153,20 @@ export function applyTemplate(doc: Doc, templateId: string): Doc {
 
 export const WIDGET_CATALOG: { type: WidgetType; name: string; description: string }[] = [
   { type: 'agenda', name: 'Today', description: 'What is left of today, with check-off.' },
-  { type: 'nextLecture', name: 'Next lecture', description: 'The next lecture, where it is and how long until it starts.' },
+  { type: 'nextLecture', name: 'Now', description: 'What is on now, how long is left, and what comes next.' },
   { type: 'countdown', name: 'Countdown', description: 'Days left to an exam or any date you choose.' },
   { type: 'examStatus', name: 'Exam status', description: 'Per exam: days left, lectures left, and whether your pace gets you there.' },
-  { type: 'lectureProgress', name: 'Lecture progress', description: 'Reviewed, held and total lectures per subject.' },
+  { type: 'lectureProgress', name: 'Lectures', description: 'Reviewed, held and total lectures per class.' },
   { type: 'backlog', name: 'Catch-up list', description: 'Unreviewed lectures, oldest first. Tick them off here.' },
-  { type: 'progress', name: 'Progress bar', description: 'Done versus planned for a calendar or subject, this week or today.' },
-  { type: 'deadlines', name: 'Deadlines', description: 'Hand-ins and exams coming up.' },
+  { type: 'progress', name: 'Progress bar', description: 'Done versus planned for a calendar or class, this week or today.' },
+  { type: 'deadlines', name: 'To hand in', description: 'Hand-ins and exams coming up.' },
   { type: 'studyLoad', name: 'Study time this week', description: 'Planned study hours against the free time you have left.' },
-  { type: 'weekLoad', name: 'Week at a glance', description: 'Hours per day, split into teaching, study and everything else.' },
+  { type: 'weekLoad', name: 'Hours this week', description: 'Hours per day, split into teaching, study and everything else.' },
   { type: 'heatmap', name: 'Study heatmap', description: 'Study time per day over the last weeks.' },
   { type: 'streak', name: 'Streak', description: 'Days in a row you reviewed or studied something.' },
-  { type: 'focus', name: 'Focus timer', description: 'A pomodoro timer. Finished rounds count as study time.' },
-  { type: 'note', name: 'Notepad', description: 'A sticky note for whatever you need to remember.' },
-  { type: 'calDay', name: 'Day calendar', description: 'Today as a compact timeline.' },
-  { type: 'calWeek', name: 'Week calendar', description: 'The whole week, compact.' },
-  { type: 'calMonth', name: 'Month calendar', description: 'A small month with a dot on busy days.' }
+  { type: 'focus', name: 'Focus', description: 'A pomodoro timer. Finished rounds count as study time.' },
+  { type: 'note', name: 'Note', description: 'A sticky note for whatever you need to remember.' },
+  { type: 'calDay', name: 'Day', description: 'Today as a compact timeline.' },
+  { type: 'calWeek', name: 'This week', description: 'The whole week, compact.' },
+  { type: 'calMonth', name: 'Month', description: 'A small month with a dot on busy days.' }
 ]

@@ -1,6 +1,8 @@
 // Shared data model. Everything here is plain JSON so it can be persisted,
 // sent over IPC and exported as a backup without conversion.
 
+import type { ProblemAction } from './chatgpt'
+
 export type ID = string
 
 export type CalendarKind = 'local' | 'subscribed'
@@ -115,12 +117,27 @@ export interface SavedView {
 }
 export type ThemeMode = 'light' | 'dark' | 'system'
 
+/** What the window shows behind the glass. 'plain' is neutral black (or white) with no picture. */
+export type Scene = 'dawn' | 'dusk' | 'blue' | 'night' | 'plain'
+
+export interface Look {
+  scene: Scene
+  /** Which picture the scene colours. The user's own picture is a file beside the document, not part of it. */
+  picture: 'default' | 'own'
+  /** Blur behind the panels, in px. */
+  blur: number
+  /** How solid the panels are, in percent. */
+  tint: number
+  /** Corner radius of the panels, in px. */
+  corners: number
+}
+
 export interface Settings {
+  /** Dark or light glass. */
   theme: ThemeMode
-  /** Main colour for actions and selection, #RRGGBB. */
+  look: Look
+  /** The one colour: today, "now" and everything the assistant proposes, #RRGGBB. */
   accent: string
-  /** Second colour: today, "now" and everything the assistant proposes. */
-  spark: string
   weekStart: 0 | 1
   dayStartHour: number
   dayEndHour: number
@@ -136,18 +153,22 @@ export interface Settings {
   chatProvider: string
   /** Model per chat provider id. Empty = the CLI's own default. */
   chatModels: Record<string, string>
+  /** Chosen intensity per provider id. Missing = the model's own default. */
+  chatEfforts: Record<string, string>
+  /** False = what the built-in chat suggests is accepted right away, as one undo step. */
+  reviewChanges: boolean
   focusMinutes: number
   breakMinutes: number
 }
 
+export type Screen = 'dashboard' | 'calendar' | 'classes'
+
 export interface UiState {
-  screen: 'calendar' | 'dashboard'
+  screen: Screen
   view: ViewKind
   /** Active saved view, or null for "Everything". */
   viewId: ID | null
   date: string // YYYY-MM-DD
-  /** Which tab the left panel shows. */
-  dockTab: 'widgets' | 'calendars'
   dockOpen: boolean
   sidebarOpen: boolean
 }
@@ -178,8 +199,6 @@ export interface WidgetInstance {
   /** Size on the dashboard, in grid columns (of 12) and rows. */
   w?: number
   h?: number
-  /** Also shown in the panel beside the calendar. */
-  side?: boolean
 }
 
 export type ChangeStatus = 'pending' | 'accepted' | 'rejected'
@@ -244,6 +263,8 @@ export interface ChatMessage {
   images?: string[]
   pending?: boolean
   error?: boolean
+  /** The button under a failed answer. */
+  action?: ProblemAction
 }
 
 export interface FocusEntry {

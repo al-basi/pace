@@ -3,7 +3,7 @@
 // written as real .ics text and go through the same parser as any other feed.
 
 import type { Calendar, Doc, Feeds, LocalEvent, Subject } from './types'
-import { defaultDoc, widget } from './defaults'
+import { defaultDoc } from './defaults'
 import { expandFeed, overlayKey } from './feed'
 import { parseIcs } from './ical'
 import { categorize, defaultRule } from './subjects'
@@ -145,7 +145,6 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
     { id: newId(), calendarId: life.id, title: "Emma's birthday", start: 0, end: 0, allDay: true, date: addDays(monday, 5), endDate: addDays(monday, 6) }
   ]
   doc.focusLog = [-1, -2, -2, -4, -5, -7, -9, -10, -11, -13, -14, -16].map((d, i) => ({ at: at(d, '19:00'), minutes: 25 + (i % 3) * 25 }))
-  doc.widgets = (['calWeek', 'agenda', 'examStatus', 'lectureProgress', 'backlog', 'deadlines', 'calMonth', 'studyLoad', 'weekLoad', 'streak', 'heatmap', 'focus'] as const).map((t) => widget(t))
   // A saved view: just the timetable's lectures and exams plus the study plan.
   doc.views = [{ id: newId(), name: 'Study view', calendarIds: [ntnu.id, plan.id], categories: ['lecture', 'study', 'exam'] }]
   doc.ui.date = today

@@ -57,10 +57,10 @@ export function SubjectsTab({ initial }: { initial?: string }) {
           </div>
         ))}
         <button type="button" className="btn" onClick={add}>
-          <Plus size={14} /> {t('Add subject')}
+          <Plus size={14} /> {t('Add class')}
         </button>
       </div>
-      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Subjects tie lectures, exams and deadlines together. Add one, or subscribe to your timetable and Chroniq will suggest them from the course codes.')}</p>}</div>
+      <div className="split-detail">{subject ? <SubjectEditor key={subject.id} subject={subject} onDeleted={() => setSelected(null)} /> : <p className="lead">{t('Classes tie lectures, exams and deadlines together. Add one, or subscribe to your timetable and Chroniq will suggest them from the course codes.')}</p>}</div>
     </div>
   )
 }
@@ -122,9 +122,9 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
           <CommitInput type="number" min={0} value={s.totalLectures ? String(s.totalLectures) : ''} placeholder={String(st?.total ?? 0)} onCommit={(v) => update({ totalLectures: Number(v) > 0 ? Math.round(Number(v)) : undefined })} />
         </Field>
       </div>
-      <Switch checked={!!s.autoAttend} onChange={(v) => update({ autoAttend: v || undefined })} label={t('Count attended lectures as done automatically')} hint={t('For subjects where showing up is enough. Otherwise a lecture is done only when you tick it off.')} />
+      <Switch checked={!!s.autoAttend} onChange={(v) => update({ autoAttend: v || undefined })} label={t('Count attended lectures as done automatically')} hint={t('For classes where showing up is enough. Otherwise a lecture is done only when you tick it off.')} />
 
-      <h4>{t('Which events belong to this subject')}</h4>
+      <h4>{t('Which events belong to this class')}</h4>
       <Field label={t('Text contains any of')} hint={t('Comma-separated. Usually the course code')}>
         <CommitInput value={s.rule.match.join(', ')} onCommit={(v) => rule({ match: words(v) })} placeholder={s.code} />
       </Field>
@@ -201,7 +201,7 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
 
       <div className="form-actions">
         <button type="button" className="btn" onClick={() => update({ archived: s.archived ? undefined : true })}>
-          {s.archived ? t('Bring back from archive') : t('Archive subject')}
+          {s.archived ? t('Bring back from archive') : t('Archive class')}
         </button>
         <button
           type="button"
@@ -211,10 +211,10 @@ function SubjectEditor({ subject: s, onDeleted }: { subject: Subject; onDeleted(
             onDeleted()
           }}
         >
-          <Trash2 size={14} /> {t('Delete subject')}
+          <Trash2 size={14} /> {t('Delete class')}
         </button>
       </div>
-      <p className="hint">{t('Archiving hides a finished subject but keeps its history. Deleting can be undone with Ctrl+Z.')}</p>
+      <p className="hint">{t('Archiving hides a finished class but keeps its history. Deleting can be undone with Ctrl+Z.')}</p>
     </div>
   )
 }

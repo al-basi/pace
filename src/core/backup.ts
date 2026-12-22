@@ -3,8 +3,9 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Chroniq document at all.
 
-import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
-import { DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_SIZES, defaultDoc } from './defaults'
+import type { Calendar, Category, Change, ChatMessage, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, IcalTime, LocalEvent, Look, Overlay, Proposal, SavedView, Subject, WidgetInstance } from './types'
+import { PROBLEM_ACTIONS } from './chatgpt'
+import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_SIZES, defaultDoc } from './defaults'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
 import { isHexColor } from './util'
@@ -178,7 +179,8 @@ function chatMessage(v: unknown): ChatMessage | null {
     tools: Array.isArray(v.tools) ? strList(v.tools) : undefined,
     proposalId: optStr(v.proposalId),
     images: Array.isArray(v.images) && v.images.length ? strList(v.images) : undefined,
-    error: v.error === true || undefined
+    error: v.error === true || undefined,
+    action: PROBLEM_ACTIONS.find((a) => a === v.action)
     // `pending` is deliberately dropped: nothing is still streaming after a restart.
   })
 }
@@ -189,15 +191,12 @@ function widgetInstance(w: unknown): WidgetInstance | null {
   if (!isObj(w) || !optStr(w.id) || !WIDGET_TYPES.has(str(w.type))) return null
   const type = w.type as WidgetInstance['type']
   const [dw, dh] = WIDGET_SIZES[type]
-  // Widgets saved before the dashboard existed all sat beside the calendar.
-  const legacy = w.w === undefined && w.h === undefined && w.side === undefined
   return compact({
     id: str(w.id),
     type,
     config: isObj(w.config) ? w.config : {},
     w: Math.round(range(w.w, 2, GRID_COLUMNS, dw)),
-    h: Math.round(range(w.h, 1, 8, dh)),
-    side: w.side === true || legacy || undefined
+    h: Math.round(range(w.h, 1, 8, dh))
   })
 }
 
@@ -211,6 +210,22 @@ function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {
   }
 }
 
+const perProvider = (v: unknown): Record<string, string> => (isObj(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].length < 80)) : {})
+
+function look(v: unknown): Look {
+  const l = isObj(v) ? v : {}
+  return {
+    scene: oneOf(l.scene, ['dawn', 'dusk', 'blue', 'night', 'plain'] as const, DEFAULT_LOOK.scene),
+    picture: oneOf(l.picture, ['default', 'own'] as const, DEFAULT_LOOK.picture),
+    blur: Math.round(range(l.blur, 0, 40, DEFAULT_LOOK.blur)),
+    tint: Math.round(range(l.tint, 30, 95, DEFAULT_LOOK.tint)),
+    corners: Math.round(range(l.corners, 0, 28, DEFAULT_LOOK.corners))
+  }
+}
+
+/** The widgets every document started with before the Summit look. Untouched, they give way to the new layout. */
+const OLD_DEFAULT_WIDGETS = 'calWeek,agenda,examStatus,lectureProgress,backlog,deadlines,studyLoad,streak,focus'
+
 export function sanitizeDoc(input: unknown, today: string): Doc {
   if (!isObj(input)) throw new Error('Not a Chroniq data file.')
   const base = defaultDoc(today)
@@ -223,6 +238,9 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
   const calendarIds = new Set(uniqueCalendars.map((c) => c.id))
   const localIds = new Set(uniqueCalendars.filter((c) => c.kind === 'local').map((c) => c.id))
   const s = isObj(input.settings) ? input.settings : {}
+  // Saved before the Summit look: its colours, theme and layout belonged to a different design.
+  const preSummit = !isObj(s.look)
+  const widgets = Array.isArray(input.widgets) ? list(input.widgets, widgetInstance) : base.widgets
   const r = isObj(input.rules) ? input.rules : {}
   const ui = isObj(input.ui) ? input.ui : {}
   const hhmm = (v: unknown, fallback: string) => (typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? v : fallback)
@@ -242,14 +260,12 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     events: list(input.events, (e) => event(e, localIds)),
     subjects: list(input.subjects, subject),
     overlays,
-    widgets: Array.isArray(input.widgets)
-      ? list(input.widgets, widgetInstance)
-      : base.widgets,
+    widgets: preSummit && widgets.map((w) => w.type).join() === OLD_DEFAULT_WIDGETS ? base.widgets : widgets,
     views: list(input.views, (v) => savedView(v, calendarIds)),
     settings: compact({
-      theme: oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),
-      accent: isHexColor(s.accent) ? s.accent : DEFAULT_SETTINGS.accent,
-      spark: isHexColor(s.spark) ? s.spark : DEFAULT_SETTINGS.spark,
+      theme: preSummit ? DEFAULT_SETTINGS.theme : oneOf(s.theme, ['light', 'dark', 'system'] as const, DEFAULT_SETTINGS.theme),
+      look: look(s.look),
+      accent: !preSummit && isHexColor(s.accent) ? s.accent : DEFAULT_SETTINGS.accent,
       weekStart: s.weekStart === 0 ? 0 : 1,
       dayStartHour: dayStartHour < dayEndHour ? dayStartHour : DEFAULT_SETTINGS.dayStartHour,
       dayEndHour: dayStartHour < dayEndHour ? dayEndHour : DEFAULT_SETTINGS.dayEndHour,
@@ -261,8 +277,10 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       showWeekends: s.showWeekends !== false,
       dimPast: s.dimPast !== false,
       termStart: isDayKey(s.termStart) ? s.termStart : undefined,
-      chatProvider: str(s.chatProvider, DEFAULT_SETTINGS.chatProvider),
-      chatModels: isObj(s.chatModels) ? Object.fromEntries(Object.entries(s.chatModels).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].length < 80)) : {},
+      chatProvider: preSummit ? DEFAULT_SETTINGS.chatProvider : str(s.chatProvider, DEFAULT_SETTINGS.chatProvider),
+      chatModels: perProvider(s.chatModels),
+      chatEfforts: perProvider(s.chatEfforts),
+      reviewChanges: s.reviewChanges !== false,
       focusMinutes: range(s.focusMinutes, 1, 180, DEFAULT_SETTINGS.focusMinutes),
       breakMinutes: range(s.breakMinutes, 1, 60, DEFAULT_SETTINGS.breakMinutes)
     }),
@@ -281,13 +299,12 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     chat: list(input.chat, chatMessage),
     focusLog: list(input.focusLog, (f): FocusEntry | null => (isObj(f) && optNum(f.at) !== undefined && optNum(f.minutes) !== undefined ? compact({ at: num(f.at, 0), minutes: num(f.minutes, 0), subjectId: optStr(f.subjectId) }) : null)),
     ui: {
-      screen: ui.screen === 'dashboard' ? 'dashboard' : 'calendar',
+      screen: preSummit ? 'dashboard' : oneOf(ui.screen, ['dashboard', 'calendar', 'classes'] as const, 'dashboard'),
       viewId: typeof ui.viewId === 'string' && Array.isArray(input.views) && input.views.some((v) => isObj(v) && v.id === ui.viewId) ? ui.viewId : null,
       view: oneOf(ui.view, ['month', 'week', 'day', 'agenda'] as const, 'week'),
       date: isDayKey(ui.date) ? ui.date : today,
-      dockTab: oneOf(ui.dockTab, ['widgets', 'calendars'] as const, 'widgets'),
-      dockOpen: ui.dockOpen !== false,
-      sidebarOpen: ui.sidebarOpen !== false
+      dockOpen: ui.dockOpen === true && !preSummit,
+      sidebarOpen: ui.sidebarOpen === true && !preSummit
     }
   }
 }

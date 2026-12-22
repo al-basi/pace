@@ -1,13 +1,13 @@
-import { AlertCircle, CalendarDays, Eye, EyeOff, LayoutGrid, Maximize2, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
 import { useState } from 'react'
 import { useUi } from './app-context'
-import { SideWidgets } from './dock/Dock'
 import { t } from './i18n'
 import { MiniMonth } from './MiniMonth'
 import { api, useStore } from './store'
 import { IconButton, colorVar, cx } from './ui'
 
-function CalendarsTab() {
+/** Beside the calendar: a small month, what is shown, and the classes. */
+export function Sidebar() {
   const { doc, stats, activeView, dispatch } = useStore()
   const ui = useUi()
   const [refreshing, setRefreshing] = useState(false)
@@ -44,12 +44,10 @@ function CalendarsTab() {
   )
 
   return (
-    <div className="side-scroll">
-      <div className="card side-card">
-        <MiniMonth onPick={(day) => ui.goTo(day)} />
-      </div>
+    <aside className="side glass" aria-label={t('Calendars and classes')}>
+      <MiniMonth onPick={(day) => ui.goTo(day)} />
 
-      <section className="card side-card side-section">
+      <section className="side-section">
         <header>
           <h2>{t('Views')}</h2>
           <IconButton label={t('New view')} onClick={() => ui.editView('new')}>
@@ -75,7 +73,7 @@ function CalendarsTab() {
         </ul>
       </section>
 
-      <section className="card side-card side-section">
+      <section className="side-section">
         <header>
           <h2>{t('My calendars')}</h2>
           <IconButton label={t('Add a calendar')} onClick={() => ui.openAddCalendar()}>
@@ -100,10 +98,10 @@ function CalendarsTab() {
         )}
       </section>
 
-      <section className="card side-card side-section">
+      <section className="side-section">
         <header>
-          <h2>{t('Subjects')}</h2>
-          <IconButton label={t('Add a subject')} onClick={() => ui.openSettings('subjects', 'new')}>
+          <h2>{t('Classes')}</h2>
+          <IconButton label={t('Add a class')} onClick={() => ui.openSettings('subjects', 'new')}>
             <Plus size={15} />
           </IconButton>
         </header>
@@ -131,32 +129,10 @@ function CalendarsTab() {
           </ul>
         ) : (
           <button type="button" className="side-empty" onClick={() => ui.openSettings('subjects', 'new')}>
-            <Plus size={14} /> {t('Add a subject')}
+            <Plus size={14} /> {t('Add a class')}
           </button>
         )}
       </section>
-    </div>
-  )
-}
-
-/** Left panel beside the calendar: a few widgets, or the calendars and subjects. */
-export function LeftPanel() {
-  const { doc, dispatch } = useStore()
-  const tab = doc.ui.dockTab
-  return (
-    <aside className="left" aria-label={t('Widgets and calendars')}>
-      <div className="left-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'widgets'} className={cx(tab === 'widgets' && 'on')} onClick={() => dispatch({ type: 'ui/update', patch: { dockTab: 'widgets' } })}>
-          <LayoutGrid size={14} /> {t('Widgets')}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'calendars'} className={cx(tab === 'calendars' && 'on')} onClick={() => dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })}>
-          <CalendarDays size={14} /> {t('Calendars')}
-        </button>
-        <IconButton label={t('Open the dashboard')} onClick={() => dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })}>
-          <Maximize2 size={14} />
-        </IconButton>
-      </div>
-      {tab === 'widgets' ? <SideWidgets /> : <CalendarsTab />}
     </aside>
   )
 }

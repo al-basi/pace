@@ -22,7 +22,8 @@ export interface ToolContext {
   now: number
   /** Where the request came from, recorded on proposals: 'mcp', 'chat:claude', ... */
   source: string
-  addProposal(p: Proposal): void
+  /** Files a proposal. 'accepted' means the user has chosen to have the chat's suggestions applied right away. */
+  addProposal(p: Proposal): 'pending' | 'accepted'
   /** Shows a question to the user. Present only when a chat is listening. */
   ask?(question: string): void
 }
@@ -256,12 +257,15 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
         changes,
         status: 'pending'
       }
-      ctx.addProposal(proposal)
+      const outcome = ctx.addProposal(proposal)
       return {
         proposal_id: proposal.id,
         changes_shown_to_user: changes.length,
         ...(errors.length ? { skipped: errors } : {}),
-        message: 'The proposal is now shown in the app. Nothing is saved until the user accepts it there. Tell the user what you proposed; do not say it has been added.'
+        message:
+          outcome === 'accepted'
+            ? 'The user has turned off review, so the app applied the changes. Tell the user what changed; they can undo it.'
+            : 'The proposal is now shown in the app. Nothing is saved until the user accepts it there. Tell the user what you proposed; do not say it has been added.'
       }
     }
 

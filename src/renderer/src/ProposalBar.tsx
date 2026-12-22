@@ -13,6 +13,7 @@ import { IconButton, colorVar, cx } from './ui'
 
 export function sourceName(source: string): string {
   if (source === 'autoplan') return t('the built-in planner')
+  if (source === 'chat:chatgpt') return 'ChatGPT'
   if (source === 'chat:claude') return 'Claude Code'
   if (source === 'chat:codex') return 'Codex'
   return t('your assistant (MCP)')
@@ -64,6 +65,8 @@ export function ProposalBar() {
         const todo = p.changes.filter((c) => c.status === 'pending')
         const resolve = (accept: string[], reject: string[]) => dispatch({ type: 'proposal/resolve', proposalId: p.id, accept, reject, at: Date.now() })
         const day = proposalDay(p, doc, tz)
+        // The conversation already explains it and has the buttons.
+        const inChat = doc.ui.dockOpen && doc.chat.some((m) => m.proposalId === p.id)
         return (
           <section key={p.id} className="proposal" aria-label={t('Proposal')}>
             <header>
@@ -72,7 +75,7 @@ export function ProposalBar() {
               </span>
               <button type="button" className="proposal-title" onClick={() => day && ui.goTo(day, doc.ui.view === 'month' ? 'month' : 'week')} title={t('Show in the calendar')}>
                 <strong>{t('{n} from {who}', { n: plural(todo.filter((c) => c.op !== 'create_calendar').length, 'suggestion', 'suggestions'), who: sourceName(p.source) })}</strong>
-                {p.rationale && !open && <span>{p.rationale}</span>}
+                {p.rationale && !open && !inChat && <span>{p.rationale}</span>}
               </button>
               <div className="segmented compare" role="radiogroup" aria-label={t('Compare')}>
                 <button type="button" role="radio" aria-checked={!compare} onClick={() => setCompare(false)}>
@@ -82,15 +85,19 @@ export function ProposalBar() {
                   {t('Current')}
                 </button>
               </div>
-              <button type="button" className="btn spark" onClick={() => resolve(todo.map((c) => c.id), [])}>
-                <CheckIcon size={14} /> {t('Accept all')}
-              </button>
-              <button type="button" className="btn" onClick={() => resolve([], todo.map((c) => c.id))}>
-                {t('Reject')}
-              </button>
-              <IconButton label={t('Ask for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
-                <MessageSquare size={15} />
-              </IconButton>
+              {!inChat && (
+                <>    
+                  <button type="button" className="btn spark" onClick={() => resolve(todo.map((c) => c.id), [])}>
+                    <CheckIcon size={14} /> {t('Accept all')}
+                  </button>
+                  <button type="button" className="btn" onClick={() => resolve([], todo.map((c) => c.id))}>
+                    {t('Reject')}
+                  </button>
+                  <IconButton label={t('Ask for a new version')} onClick={() => ui.askAssistant(t('Change the proposal: '))}>
+                    <MessageSquare size={15} />
+                  </IconButton>
+                </>
+              )}
               <IconButton label={open ? t('Hide details') : t('Show each change')} onClick={() => setOpen(!open)} className={cx('chev', open && 'open')}>
                 <ChevronDown size={16} />
               </IconButton>

@@ -8,7 +8,7 @@ import { DAY, dayKey, fmtDayShort, fmtTime, parseLocalIso, toLocalIso } from '..
 import type { Category, Occurrence, Subject } from '../../core/types'
 import { newId } from '../../core/util'
 import { setDone, useUi } from './app-context'
-import { usePlanner } from './dock/widgets'
+import { usePlanner } from './home/widgets'
 import { t } from './i18n'
 import { useStore } from './store'
 import { Check, ColorField, CommitInput, IconButton, colorVar, cx } from './ui'

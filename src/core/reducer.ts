@@ -2,7 +2,7 @@
 // which makes undo a matter of keeping the previous document around.
 
 import type { Calendar, ChatMessage, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
-import { applyTemplate } from './defaults'
+import { applyTemplate, defaultWidgets } from './defaults'
 import { resolveProposal } from './proposals'
 
 export type Action =
@@ -26,7 +26,8 @@ export type Action =
   | { type: 'widget/update'; id: string; config: Record<string, unknown> }
   | { type: 'widget/remove'; id: string }
   | { type: 'widget/move'; id: string; to: number }
-  | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number; side?: boolean } }
+  | { type: 'widget/reset' }
+  | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
   | { type: 'view/add'; view: SavedView }
   | { type: 'view/update'; id: string; patch: Partial<SavedView> }
   | { type: 'view/remove'; id: string }
@@ -63,6 +64,7 @@ export function undoLabel(a: Action): string | null {
     case 'subject/remove': return 'Subject deleted'
     case 'subject/move': return 'Subjects reordered'
     case 'widget/remove': return 'Widget removed'
+    case 'widget/reset': return 'Layout reset'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
     case 'template/apply': return 'Template applied'
     default: return null
@@ -181,6 +183,8 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, widgets: doc.widgets.filter((w) => w.id !== a.id) }
     case 'widget/move':
       return { ...doc, widgets: move(doc.widgets, a.id, a.to) }
+    case 'widget/reset':
+      return { ...doc, widgets: defaultWidgets() }
     case 'widget/layout':
       return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)) }
     case 'view/add':

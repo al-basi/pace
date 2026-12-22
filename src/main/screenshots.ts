@@ -1,6 +1,7 @@
 // `npm run screenshots`: starts the app off-screen with demo data in a temporary
-// data folder, walks through the main views in both themes and writes PNGs to
-// docs/screenshots. Used for the README and for checking the design.
+// data folder, walks through the main views in different looks and writes the
+// pictures the README uses to docs/screenshots. To check the design, set
+// CHRONIQ_SHOTS to a folder and get every picture there.
 
 import type { BrowserWindow } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -10,27 +11,32 @@ import { planStudySessions } from '../core/planner'
 import type { Action } from '../core/reducer'
 import { DAY, addDays, dayKey, dayStart, startOfWeek } from '../core/time'
 import type { Doc, Feeds } from '../core/types'
-import { newId } from '../core/util'
+import type { fakeOpenAi } from './chatgpt/fake'
 
 interface Hooks {
   dispatch(action: Action): void
   getDoc(): Doc
   getFeeds(): Feeds
+  /** The stand-in for OpenAI. Nothing here reaches the real one. */
+  openAi: ReturnType<typeof fakeOpenAi>
 }
+
+const README = new Set(['home', 'home-dusk', 'home-light', 'week', 'month', 'classes', 'chat-proposal', 'look'])
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, getFeeds }: Hooks): Promise<void> {
-  const out = join(process.cwd(), 'docs', 'screenshots')
+export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, getFeeds, openAi }: Hooks): Promise<void> {
+  const out = join(process.env.CHRONIQ_SHOTS ?? join(process.cwd(), 'docs', 'screenshots'))
   mkdirSync(out, { recursive: true })
   win.setContentSize(1480, 920)
   await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
   await wait(2500)
 
   const shot = async (name: string) => {
+    if (!process.env.CHRONIQ_SHOTS && !README.has(name)) return
     await wait(700)
     const image = await win.webContents.capturePage()
-    writeFileSync(join(out, `${name}.png`), image.toPNG())
+    writeFileSync(join(out, `${name}.jpg`), image.toJPEG(84))
     console.log('wrote', name)
   }
 
@@ -58,87 +64,109 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   const today = dayKey(now, tz)
   const nextMonday = addDays(startOfWeek(today, 1), 7)
 
-  // A proposal for next week from the built-in planner, plus the chat that led to it.
+  const js = (code: string) => win.webContents.executeJavaScript(code)
+  const clickText = (selector: string, text: string) => js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.includes(${JSON.stringify(text)}))?.click()`)
+  const go = (patch: Extract<Action, { type: 'ui/update' }>['patch']) => dispatch({ type: 'ui/update', patch })
+  const look = (patch: Partial<Doc['settings']['look']>, theme: 'dark' | 'light' = 'dark') => dispatch({ type: 'settings/update', patch: { theme, look: { ...getDoc().settings.look, ...patch } } })
+
+  // A plan for next week from the built-in planner, given to the stand-in for OpenAI as its answer.
   const doc = getDoc()
   const occurrences = buildOccurrences(doc, getFeeds(), { from: now - 300 * DAY, to: now + 300 * DAY, includeHidden: true })
   const plan = planStudySessions({ doc, occurrences, from: dayStart(nextMonday, tz), to: dayStart(addDays(nextMonday, 7), tz), now })
-  const proposalId = newId()
+  const changes = plan.changes.flatMap((c) => (c.op === 'create_event' ? [{ op: c.op, title: c.title, start: new Date(c.start).toISOString(), end: new Date(c.end).toISOString() }] : []))
 
-  const js = (code: string) => win.webContents.executeJavaScript(code)
-  const clickText = (selector: string, text: string) => js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.click()`)
-  const subjectId = doc.subjects[0]?.id
-
-  // Dark first: it is the look most people will use.
-  for (const theme of ['dark', 'light'] as const) {
-    dispatch({ type: 'settings/update', patch: { theme } })
-    dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: nextMonday, dockTab: 'widgets', dockOpen: true, sidebarOpen: true, viewId: null } })
-    await shot(`week-${theme}`)
-    dispatch({ type: 'ui/update', patch: { view: 'month', date: today } })
-    await shot(`month-${theme}`)
-    dispatch({ type: 'ui/update', patch: { view: 'day', date: addDays(nextMonday, 1) } })
-    await shot(`day-${theme}`)
-    dispatch({ type: 'ui/update', patch: { view: 'agenda', date: today } })
-    await shot(`agenda-${theme}`)
-    dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
-    await shot(`dashboard-${theme}`)
-
-    if (theme === 'dark') {
-      await clickText('.dash-head .btn', 'Customize')
-      await shot('dashboard-customize')
-      await key('Escape')
-      dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'month', date: today } })
-      await wait(300)
-      await click('.month-cell.today')
-      await shot('day-panel')
-      await key('Escape')
-      if (subjectId) {
-        dispatch({ type: 'ui/update', patch: { dockTab: 'calendars' } })
-        await wait(300)
-        await click('.side-subject button')
-        await shot('subject-page')
-        await key('Escape')
-        await shot('calendars')
-      }
-      // The saved "Study view": lectures and study sessions only.
-      const study = getDoc().views[0]
-      if (study) {
-        dispatch({ type: 'ui/update', patch: { view: 'week', date: nextMonday, viewId: study.id, dockTab: 'widgets' } })
-        await shot('study-view')
-        dispatch({ type: 'ui/update', patch: { viewId: null } })
-      }
-      dispatch({ type: 'chat/add', message: { id: newId(), role: 'user', at: now, text: "I want to get through 7 lectures this week. I also have work, a doctor's appointment on Tuesday and lectures in other subjects. Plan the week so the extra 7 are easy to get through." } })
-      dispatch({ type: 'chat/add', message: { id: newId(), role: 'assistant', at: now, provider: 'claude', tools: ['list_events', 'get_lecture_backlog', 'get_planning_rules', 'find_free_time', 'propose_changes'], proposalId, text: plan.rationale } })
-      dispatch({ type: 'proposal/add', proposal: { id: proposalId, createdAt: now, source: 'chat:claude', rationale: plan.rationale, changes: plan.changes, status: 'pending' } })
-    }
-    dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: nextMonday, dockTab: 'widgets' } })
-    await wait(1400) // let the sweep finish
-    await shot(`proposal-${theme}`)
-
-    if (theme === 'dark') {
-      await clickText('.compare button', 'Current')
-      await shot('proposal-compare')
-      await clickText('.compare button', 'Suggested')
-      await click('.ev.ghost')
-      await shot('panel-proposal')
-      await key('Escape')
-      dispatch({ type: 'ui/update', patch: { view: 'month', date: nextMonday } })
-      await shot('proposal-month')
-      dispatch({ type: 'ui/update', patch: { view: 'week' } })
-      await wait(300)
-      await click('.ev.readonly')
-      await shot('panel-lecture')
-      await key('Escape')
-      await click('.quick-btn')
-      await type('Math exercise fri 14-16')
-      await shot('quick-add')
-      await key('Escape')
-      await click('[aria-label^="Settings"]')
-      await shot('settings-general')
-      for (const tab of ['Subjects', 'Planning rules', 'Assistant', 'Connect', 'Data and templates', 'Calendars']) {
-        await clickText('.settings-nav button', tab)
-        await shot(`settings-${tab.toLowerCase().split(' ')[0]}`)
-      }
-      await key('Escape')
-    }
+  // ---- The three screens, in each scene ----
+  await shot('home')
+  for (const scene of ['dusk', 'blue', 'night', 'plain'] as const) {
+    look({ scene })
+    await shot(`home-${scene}`)
   }
+  look({ scene: 'dawn' }, 'light')
+  await shot('home-light')
+  go({ screen: 'calendar', view: 'week', date: nextMonday })
+  await shot('week-light')
+  look({}, 'dark')
+  await shot('week')
+  for (const view of ['month', 'day', 'agenda'] as const) {
+    go({ view, date: view === 'day' ? addDays(nextMonday, 1) : today })
+    await shot(view)
+  }
+  go({ screen: 'classes' })
+  await shot('classes')
+
+  // ---- What opens on top ----
+  go({ screen: 'dashboard' })
+  await wait(300)
+  await clickText('.top-actions .btn', 'Arrange')
+  await shot('home-arrange')
+  await key('Escape')
+  await click('.look-btn')
+  await shot('look')
+  await key('Escape')
+  go({ screen: 'calendar', view: 'month', date: today })
+  await wait(300)
+  await click('.month-cell.today')
+  await shot('day-panel')
+  await key('Escape')
+  go({ view: 'week', date: nextMonday, sidebarOpen: true })
+  await wait(300)
+  await shot('sidebar')
+  await click('.side-subject button')
+  await shot('subject-page')
+  await key('Escape')
+  go({ sidebarOpen: false })
+  await wait(300)
+  await click('.ev.readonly')
+  await shot('panel-lecture')
+  await key('Escape')
+  await click('.quick-btn')
+  await type('Math exercise fri 14-16')
+  await shot('quick-add')
+  await key('Escape')
+
+  // ---- The assistant ----
+  go({ dockOpen: true })
+  await shot('chat-connect')
+  await clickText('.connect button', 'Continue with ChatGPT')
+  await wait(1200)
+  await clickText('.connect button', 'Got it')
+  await wait(300)
+  await click('.model-btn')
+  await shot('chat-models')
+  await key('Escape')
+  openAi.replies.push({ say: 'I looked at your week. ', call: [{ name: 'propose_changes', args: { rationale: plan.rationale, changes } }] }, { say: plan.rationale })
+  await js(`document.querySelector('.composer textarea').focus()`)
+  await type('Plan the week so I catch up on lectures. I work, and I see a doctor on Tuesday.')
+  await key('Enter')
+  await wait(3000)
+  await shot('chat-proposal')
+  look({ scene: 'plain' }, 'light')
+  await shot('chat-proposal-light')
+  look({ scene: 'dawn' }, 'dark')
+  await clickText('.compare button', 'Current')
+  await shot('proposal-compare')
+  await clickText('.compare button', 'Suggested')
+  openAi.replies.push({ status: 429, code: 'subscription_sharing_usage_limit_exceeded' })
+  await js(`document.querySelector('.composer textarea').focus()`)
+  await type('And Friday?')
+  await key('Enter')
+  await wait(1200)
+  await shot('chat-limit')
+  go({ dockOpen: false })
+
+  // ---- Settings ----
+  await click('.rail [aria-label="Settings"]')
+  await shot('settings-general')
+  for (const tab of ['Classes', 'Planning rules', 'Assistant', 'Data and templates', 'Calendars']) {
+    await clickText('.settings-nav button', tab)
+    await shot(`settings-${tab.toLowerCase().split(' ')[0]}`)
+  }
+  await key('Escape')
+
+  // ---- Small window ----
+  win.setContentSize(1000, 680)
+  go({ screen: 'dashboard' })
+  await shot('small-home')
+  go({ screen: 'calendar', view: 'week', dockOpen: true })
+  await shot('small-week')
 }

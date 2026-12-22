@@ -10,16 +10,19 @@ import type { Action } from '../core/reducer'
 import { DAY, MIN, addDays, atTime, dayKey, dayStart, startOfWeek } from '../core/time'
 import type { Doc, Feeds } from '../core/types'
 import { newId } from '../core/util'
+import type { fakeOpenAi } from './chatgpt/fake'
 
 interface Hooks {
   dispatch(action: Action): void
   getDoc(): Doc
   getFeeds(): Feeds
+  /** The stand-in for OpenAI. Nothing here reaches the real one. */
+  openAi: ReturnType<typeof fakeOpenAi>
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFeeds }: Hooks): Promise<boolean> {
+export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFeeds, openAi }: Hooks): Promise<boolean> {
   win.setContentSize(1480, 920)
   await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
   await wait(2000)
@@ -58,7 +61,7 @@ export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFee
   const now = Date.now()
   const monday = addDays(startOfWeek(dayKey(now, tz), 1), 7)
   const sunday = addDays(monday, 6)
-  dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: monday, dockTab: 'widgets', dockOpen: true, sidebarOpen: true, viewId: null } })
+  dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: monday, dockOpen: false, sidebarOpen: false, viewId: null } })
   await wait(800)
 
   // Geometry of the time grid, read from the page.
@@ -152,6 +155,78 @@ export async function runSelfTest(win: BrowserWindow, { dispatch, getDoc, getFee
   const lunch = getDoc().events.find((e) => e.title === 'Selftest lunch')
   const tomorrow = addDays(dayKey(Date.now(), tz), 1)
   check('quick add understands plain text', !!lunch && lunch.start === atTime(tomorrow, 720, tz) && lunch.end === atTime(tomorrow, 780, tz))
+
+  // 8. The assistant on a ChatGPT plan: sign in, choose, ask, decide.
+  const has = (selector: string, text = '') => js<boolean>(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`)
+  const until = async (what: () => Promise<boolean>) => {
+    for (let i = 0; i < 40; i++) {
+      if (await what()) return true
+      await wait(100)
+    }
+    return false
+  }
+  const press = async (selector: string, text = '') => {
+    await js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))?.click()`)
+    await wait(300)
+  }
+  const send = async (text: string) => {
+    await js(`document.querySelector('.composer textarea').focus()`)
+    for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
+    await wait(200)
+    await key('Enter')
+    await until(async () => !getDoc().chat.some((m) => m.pending))
+    await wait(300)
+  }
+  dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', date: monday } })
+  await key('C')
+  check('C opens the assistant, which asks to connect', await has('.chat .connect button', 'Continue with ChatGPT'))
+  await press('.chat .connect button', 'Continue with ChatGPT')
+  check('signing in brings the models of the account', await until(() => has('.model-btn', 'GPT Large')))
+  check('the first sign-in says whose plan is used, once', await has('.chat .connect', 'You’re using your ChatGPT plan'))
+  await press('.chat .connect button', 'Got it')
+  check('the welcome goes away', !(await has('.chat .connect')))
+
+  await press('.model-btn')
+  await press('.effort-steps button:nth-child(3)')
+  check('intensity follows the choice', getDoc().settings.chatEfforts.chatgpt === 'high' && (await has('.model-btn', 'High')))
+  await press('.models button', 'GPT Small')
+  check('model follows the choice', getDoc().settings.chatModels.chatgpt === 'gpt-small' && (await has('.model-btn', 'GPT Small')))
+  await key('Escape')
+
+  const saturday = `${addDays(monday, 5)}T10:00`
+  const propose = (title: string) => ({ name: 'propose_changes', args: { rationale: 'A free morning.', changes: [{ op: 'create_event', title, start: saturday, end: `${addDays(monday, 5)}T11:00` }] } })
+  const events = getDoc().events.length
+  openAi.replies.push({ say: 'Looking. ', call: [propose('Read chapter 4')] }, { say: 'Saturday morning is free.' })
+  await send('Find an hour to read')
+  const sent = openAi.requests[openAi.requests.length - 1]?.body
+  check('the chosen model and intensity are what is sent', sent?.model === 'gpt-small' && sent.reasoning?.effort === 'high')
+  check('an answer proposes and changes nothing', getDoc().events.length === events && (await has('.changes', 'Read chapter 4')) && (await has('.msg.assistant', 'Saturday morning is free.')))
+  await press('.changes button', 'Accept')
+  check('accepting in the chat adds it', getDoc().events.length === events + 1)
+  await press('.changes button', 'Undo')
+  check('undo in the chat takes it back', getDoc().events.length === events)
+  await press('.changes button', 'Discard')
+
+  dispatch({ type: 'settings/update', patch: { reviewChanges: false } })
+  openAi.replies.push({ call: [propose('Go for a run')] }, { say: 'Added.' })
+  await send('Add a run')
+  check('with asking switched off, the change is made at once', getDoc().events.some((e) => e.title === 'Go for a run'))
+  await js(`document.activeElement.blur()`)
+  await key('Z', ['control'])
+  check('and one undo takes it back', getDoc().events.length === events)
+  dispatch({ type: 'settings/update', patch: { reviewChanges: true } })
+
+  openAi.replies.push({ status: 429, code: 'subscription_sharing_usage_limit_exceeded' })
+  await send('And again')
+  check('a used-up plan says so and offers the way on', await has('.msg.error button', 'Manage usage'))
+  const shown = JSON.stringify(getDoc()) + (await js<string>(`document.documentElement.outerHTML`))
+  check('no token reaches the document or the window', openAi.secrets.size > 0 && ![...openAi.secrets].some((s) => shown.includes(s)))
+
+  // 9. Home: arrange, resize with the keyboard-reachable buttons, and put back.
+  await key('Escape')
+  await js(`document.activeElement.blur()`)
+  await key('1')
+  check('1 opens home with its widgets', (await js<number>(`document.querySelectorAll('.widget').length`)) === getDoc().widgets.length)
 
   console.log(ok ? '\nSELFTEST PASSED' : '\nSELFTEST FAILED')
   return ok

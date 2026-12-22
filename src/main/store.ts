@@ -22,6 +22,12 @@ export interface LoadResult {
   firstRun: boolean
 }
 
+export function atomicWrite(path: string, text: string, mode?: number): void {
+  const tmp = `${path}.tmp-${process.pid}`
+  writeFileSync(tmp, text, { encoding: 'utf8', mode })
+  renameSync(tmp, path)
+}
+
 export class Store {
   private dir: string
   private file: string
@@ -109,19 +115,6 @@ export class Store {
     return { doc, feeds, warning, firstRun }
   }
 
-  private atomicWrite(path: string, text: string, keepBak: boolean): void {
-    const tmp = `${path}.tmp-${process.pid}`
-    writeFileSync(tmp, text, 'utf8')
-    if (keepBak && existsSync(path)) {
-      try {
-        copyFileSync(path, path + '.bak')
-      } catch {
-        /* a missing .bak is not fatal */
-      }
-    }
-    renameSync(tmp, path)
-  }
-
   /** Saves soon. Many quick changes become one write. */
   save(doc: Doc): void {
     this.pending = doc
@@ -136,7 +129,12 @@ export class Store {
     const doc = this.pending
     this.pending = null
     try {
-      this.atomicWrite(this.file, JSON.stringify(doc), true)
+      try {
+        copyFileSync(this.file, this.file + '.bak')
+      } catch {
+        /* a missing .bak is not fatal */
+      }
+      atomicWrite(this.file, JSON.stringify(doc))
     } catch (err) {
       console.error('Could not save data:', err)
       this.pending = doc // try again with the next change
@@ -145,7 +143,7 @@ export class Store {
 
   saveFeed(id: string, feed: FeedData): void {
     try {
-      this.atomicWrite(join(this.feedDir, `${id}.json`), JSON.stringify(feed), false)
+      atomicWrite(join(this.feedDir, `${id}.json`), JSON.stringify(feed))
     } catch (err) {
       console.error('Could not save feed:', err)
     }

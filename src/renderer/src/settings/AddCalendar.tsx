@@ -68,7 +68,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
     }
     return (
       <Modal
-        title={t('Subjects found in this calendar')}
+        title={t('Classes found in this calendar')}
         onClose={onClose}
         footer={
           <>

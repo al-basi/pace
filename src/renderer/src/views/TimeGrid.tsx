@@ -8,8 +8,10 @@ import { defaultCalendarId, newEvent, setDone, useUi } from '../app-context'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
+import { DueChip, useDueByDay } from './due'
 
 const SNAP = 15
+const MIN_HOUR_HEIGHT = 34
 
 interface Segment {
   occ: ViewOcc
@@ -65,6 +67,7 @@ interface Drag {
 export function TimeGrid({ days }: { days: string[] }) {
   const { doc, visible, affected, now, tz, today, dispatch, toast } = useStore()
   const ui = useUi()
+  const due = useDueByDay()
   const { settings } = doc
   const scrollRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -95,7 +98,18 @@ export function TimeGrid({ days }: { days: string[] }) {
     return { allDay, timed, firstHour: clamp(first, 0, 23), lastHour: clamp(last, first + 1, 24) }
   }, [visible, from, to, tz, settings.dayStartHour, settings.dayEndHour])
 
-  const hourH = Number(getComputedStyle(document.documentElement).getPropertyValue('--hour-h').replace('px', '')) || 52
+  // The whole day fits the window; below a readable height it scrolls instead.
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const measure = () => setRoom(el.clientHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const hourH = Math.max(MIN_HOUR_HEIGHT, (room - 1) / (lastHour - firstHour))
   const px = hourH / 60
   const offset = firstHour * 60
 
@@ -127,7 +141,7 @@ export function TimeGrid({ days }: { days: string[] }) {
     const target = days.includes(today) ? minutesOfDay(now, tz) - 120 : 8 * 60 - 30
     el.scrollTop = Math.max(0, (target - offset) * px)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days[0], days.length])
+  }, [days[0], days.length, room > 0])
 
   // ---- Dragging -------------------------------------------------------------
 
@@ -228,7 +242,7 @@ export function TimeGrid({ days }: { days: string[] }) {
   const week = isoWeek(days[0])
 
   return (
-    <div className={cx('tg', days.length === 1 && 'single')} style={{ '--days': days.length } as React.CSSProperties}>
+    <div className={cx('tg', days.length === 1 && 'single')} style={{ '--days': days.length, '--hour-h': `${hourH}px` } as React.CSSProperties}>
       <div className="tg-head">
         <div className="tg-gutter">{settings.showWeekNumbers && <span title={t('Week {n}', { n: week })}>{t('wk {n}', { n: week })}</span>}</div>
         {days.map((day) => {
@@ -244,14 +258,15 @@ export function TimeGrid({ days }: { days: string[] }) {
         })}
       </div>
 
-      {allDay.length > 0 && (
+      {(allDay.length > 0 || days.some((d) => due.has(d))) && (
         <div className="tg-allday">
-          <div className="tg-gutter">{t('all day')}</div>
+          <div className="tg-gutter" />
           {days.map((day) => {
             const d0 = dayStart(day, tz)
             const d1 = dayStart(addDays(day, 1), tz)
             return (
               <div key={day} className="tg-allday-cell">
+                {due.get(day)?.map((d) => <DueChip key={d.id} d={d} />)}
                 {allDay
                   .filter((o) => o.end > d0 && o.start < d1)
                   .map((o) => (
@@ -333,7 +348,7 @@ function EventBlock({ seg, offset, px, dragging, leaving, onDrag }: { seg: Segme
           {o.title}
         </span>
         {!compact && <span className="ev-time">{time}</span>}
-        {height > 62 && o.location && (
+        {height > 82 && o.location && (
           <span className="ev-loc">
             <MapPin size={11} />
             {o.location}

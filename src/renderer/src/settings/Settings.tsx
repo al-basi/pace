@@ -1,5 +1,7 @@
 import { AlertCircle, Check as CheckIcon, Copy, Download, FolderOpen, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import type { ChatGptView, SignInChoice } from '../../../core/chatgpt'
+import { MANAGE_USAGE } from '../chat/Connect'
 import { DEFAULT_RULES, TEMPLATES } from '../../../core/defaults'
 import { WEEKDAYS, dayKey, fmtDayShort, fmtTime, isValidTimeZone } from '../../../core/time'
 import type { PlanningRules, Settings as SettingsType } from '../../../core/types'
@@ -7,22 +9,19 @@ import type { SettingsTab } from '../app-context'
 import { useUi } from '../app-context'
 import { plural, t } from '../i18n'
 import { describeChange, sourceName } from '../ProposalBar'
-import { api, useStore, type ProviderStatus } from '../store'
+import { api, useChatGpt, useStore, type ProviderStatus } from '../store'
 import { ColorField, CommitInput, CommitTextarea, Field, IconButton, Modal, Segmented, Switch, colorVar, cx } from '../ui'
 import { SubjectsTab } from './Subjects'
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'calendars', label: 'Calendars' },
-  { id: 'subjects', label: 'Subjects' },
+  { id: 'subjects', label: 'Classes' },
   { id: 'rules', label: 'Planning rules' },
   { id: 'assistant', label: 'Assistant' },
   { id: 'connect', label: 'Connect' },
   { id: 'data', label: 'Data and templates' }
 ]
-
-const ACCENTS = ['#0297DE', '#7C6CF6', '#12B886', '#F0437A', '#F5A524', '#22B8CF', '#FC734D', '#94A3B8']
-const SPARKS = ['#FC734D', '#F5A524', '#F0437A', '#A3E635', '#C084FC', '#0297DE']
 
 export function Settings({ tab: initialTab, subjectId, onClose }: { tab?: SettingsTab; subjectId?: string; onClose(): void }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
@@ -79,17 +78,6 @@ function General() {
   const hours = Array.from({ length: 25 }, (_, i) => i)
   return (
     <>
-      <Group title={t('Look')}>
-        <Field label={t('Theme')} row>
-          <Segmented label={t('Theme')} value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'light', label: t('Light') }, { value: 'dark', label: t('Dark') }, { value: 'system', label: t('Follow system') }]} />
-        </Field>
-        <Field label={t('Accent colour')} hint={t('Buttons, selection and links')}>
-          <ColorField value={s.accent} swatches={ACCENTS} onChange={(accent) => set({ accent })} />
-        </Field>
-        <Field label={t('Highlight colour')} hint={t('Today, the current time and what the assistant suggests')}>
-          <ColorField value={s.spark} swatches={SPARKS} onChange={(spark) => set({ spark })} />
-        </Field>
-      </Group>
       <Group title={t('Calendar')}>
         <Field label={t('Week starts on')} row>
           <Segmented label={t('Week starts on')} value={String(s.weekStart)} onChange={(v) => set({ weekStart: v === '0' ? 0 : 1 })} options={[{ value: '1', label: t('Monday') }, { value: '0', label: t('Sunday') }]} />
@@ -242,7 +230,7 @@ function Rules() {
       <NumberField label={t('Buffer around appointments')} hint={t('Minutes kept free before and after')} value={r.bufferMinutes} min={0} max={240} step={5} onChange={(n) => set({ bufferMinutes: n })} />
       <NumberField label={t('Time to review one lecture')} hint={t('Minutes')} value={r.lectureMinutes} min={15} max={480} step={15} onChange={(n) => set({ lectureMinutes: n })} />
       <Field label={t('Your own rules')} hint={t('In plain words. The assistant reads them; the built-in planner cannot')}>
-        <CommitTextarea rows={4} value={r.custom} placeholder={t('Two days before an exam: only that subject. No studying after football on Wednesdays.')} onCommit={(v) => set({ custom: v })} />
+        <CommitTextarea rows={4} value={r.custom} placeholder={t('Two days before an exam: only that class. No studying after football on Wednesdays.')} onCommit={(v) => set({ custom: v })} />
       </Field>
       <button type="button" className="btn" onClick={() => set({ ...DEFAULT_RULES })}>
         {t('Reset rules to defaults')}
@@ -251,9 +239,64 @@ function Rules() {
   )
 }
 
+function ChatGptAccount({ view }: { view: ChatGptView }) {
+  const signIn = (choice: SignInChoice) => api.chatGpt({ type: 'signIn', choice })
+  const { session, busy, saved, notice } = view
+  const others = saved.filter((a) => !('account' in session) || a.clientId !== session.account.clientId)
+  return (
+    <div className="provider-account" aria-live="polite">
+      {notice && <p>{t(notice.text)}</p>}
+      <div className="form-actions">
+        {busy === 'signingIn' ? (
+          <>
+            <span className="hint">{t('Finish in your browser.')}</span>
+            <button type="button" className="btn small" onClick={() => api.chatGpt({ type: 'cancelSignIn' })}>
+              {t('Cancel')}
+            </button>
+          </>
+        ) : (
+          <>
+            {(session.state === 'signedOut' || session.state === 'expired') && (
+              <button type="button" className="btn small primary" onClick={() => signIn({ kind: 'continue' })}>
+                {t('Continue with ChatGPT')}
+              </button>
+            )}
+            {session.state === 'planOff' && (
+              <button type="button" className="btn small primary" onClick={() => signIn({ kind: 'enablePlan' })}>
+                {t('Let Chroniq use my plan')}
+              </button>
+            )}
+            {session.state === 'ready' && (
+              <button type="button" className="btn small" onClick={() => api.openExternal(MANAGE_USAGE)}>
+                {t('Manage usage')}
+              </button>
+            )}
+            {others.map((a) => (
+              <button key={a.clientId} type="button" className="btn small" onClick={() => signIn({ kind: 'saved', clientId: a.clientId })}>
+                {t('Use {account}', { account: a.label })}
+              </button>
+            ))}
+            {saved.length > 0 && (
+              <button type="button" className="btn small" onClick={() => signIn({ kind: 'new' })}>
+                {t('Use another account')}
+              </button>
+            )}
+            {session.state !== 'signedOut' && (
+              <button type="button" className="btn small" disabled={busy === 'signingOut'} onClick={() => api.chatGpt({ type: 'signOut' })}>
+                {t('Sign out')}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Assistant() {
   const { doc, tz, dispatch } = useStore()
-  const [providers, setProviders] = useState<ProviderStatus[] | null>(null)
+  const chatGpt = useChatGpt()
+  const [providers, setProviders] = useState<ProviderStatus[]>([])
   const [fallback, setFallback] = useState('')
   useEffect(() => {
     void api.chatProviders().then(setProviders)
@@ -262,9 +305,17 @@ function Assistant() {
   const history = [...doc.proposals].reverse()
   return (
     <>
-      <Group title={t('Built-in chat')} lead={t('Chroniq has no AI of its own and stores no login. The chat runs a tool you already have, with your own subscription.')}>
+      <Group title={t('Assistant')} lead={t('The assistant runs on a subscription you already have. A ChatGPT sign-in is kept on this computer only and never enters a backup.')}>
         <ul className="providers">
-          {(providers ?? []).map((p) => (
+          <li className={cx(doc.settings.chatProvider === 'chatgpt' && 'on')}>
+            <label>
+              <input type="radio" name="provider" checked={doc.settings.chatProvider === 'chatgpt'} onChange={() => dispatch({ type: 'settings/update', patch: { chatProvider: 'chatgpt' } })} />
+              <strong>ChatGPT</strong>
+              {chatGpt && 'account' in chatGpt.session && <span className="pill good">{chatGpt.session.account.label}</span>}
+            </label>
+            {chatGpt && <ChatGptAccount view={chatGpt} />}
+          </li>
+          {providers.map((p) => (
             <li key={p.id} className={cx(doc.settings.chatProvider === p.id && 'on')}>
               <label>
                 <input type="radio" name="provider" checked={doc.settings.chatProvider === p.id} onChange={() => dispatch({ type: 'settings/update', patch: { chatProvider: p.id } })} />
@@ -275,7 +326,6 @@ function Assistant() {
               <p>{t(p.note)}</p>
             </li>
           ))}
-          {!providers && <li>{t('Looking for assistants…')}</li>}
         </ul>
       </Group>
       <Group title={t('Planning instruction')} lead={t('This is the system prompt the assistant gets: its role, its limits and how it plans. Edit it to change how it works for you.')}>
@@ -395,7 +445,7 @@ function Data({ onClose }: { onClose(): void }) {
   const [confirmDemo, setConfirmDemo] = useState(false)
   return (
     <>
-      <Group title={t('Backup')} lead={t('Everything is stored on this computer and saved automatically. A backup is one file with all calendars, subjects, check-offs, widgets and settings.')}>
+      <Group title={t('Backup')} lead={t('Everything is stored on this computer and saved automatically. A backup is one file with all calendars, classes, check-offs, widgets and settings.')}>
         <div className="form-actions">
           <button
             type="button"
@@ -427,7 +477,7 @@ function Data({ onClose }: { onClose(): void }) {
         </div>
         <p className="hint">{t('Restoring replaces what is here now. Chroniq first saves a snapshot of the current data in the data folder, and it also keeps a daily snapshot for ten days.')}</p>
       </Group>
-      <Group title={t('Templates')} lead={t('A template adds calendars it needs, sets up the widget panel and adjusts the planning rules in one step. Your events and subjects are not touched, and it can be undone.')}>
+      <Group title={t('Templates')} lead={t('A template adds calendars it needs, sets up the home screen and adjusts the planning rules in one step. Your events and classes are not touched, and it can be undone.')}>
         <div className="templates">
           {TEMPLATES.map((tpl) => (
             <button

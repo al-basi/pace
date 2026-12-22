@@ -1,20 +1,22 @@
 # Chroniq
 
-A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, watch your progress in widgets, and let your own AI assistant plan the week. The assistant can only propose; nothing changes until you accept it.
+A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, arrange your own home screen, and let the assistant plan the week on your ChatGPT plan. It suggests, and you decide.
 
-![Week view with an AI proposal](docs/screenshots/proposal-light.png)
+![Home](docs/screenshots/home.jpg)
 
 - **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
-- **Lecture progress.** Subjects are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per subject.
-- **An assistant that asks first.** Use the Claude or ChatGPT subscription you already have, through Claude Code, Codex, Claude Desktop or any MCP client. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
+- **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
+- **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.
+- **Your look.** Four scenes or your own picture, any colour, light or dark, and sliders for blur, glass and corners.
 - **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
 
 | | |
 |---|---|
-| ![Month](docs/screenshots/month-light.png) | ![Dark week](docs/screenshots/week-dark.png) |
-| ![Agenda](docs/screenshots/agenda-light.png) | ![Subject settings](docs/screenshots/settings-subjects.png) |
+| ![Week with a suggestion](docs/screenshots/chat-proposal.jpg) | ![Month](docs/screenshots/month.jpg) |
+| ![Classes](docs/screenshots/classes.jpg) | ![Changing the look](docs/screenshots/look.jpg) |
+| ![Dusk](docs/screenshots/home-dusk.jpg) | ![Light](docs/screenshots/home-light.jpg) |
 
 ## Install and run
 
@@ -33,30 +35,32 @@ Other commands:
 |---|---|
 | `npm run build` then `npm start` | Build and run the production version |
 | `npm test` | Unit tests for the domain logic |
-| `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo) and checks the result |
-| `npm run screenshots` | Regenerates `docs/screenshots` from demo data |
+| `npm run selftest` | Drives the real UI off-screen (drag, check-off, proposals, undo, the ChatGPT flow against a stand-in) and checks the result |
+| `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`CHRONIQ_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
 | `npm run dist` | Build a Windows installer (`dist/Chroniq Setup <version>.exe`) with electron-builder |
 
-To look around without your own data, choose "Look around with demo data" on first start, or run `npx electron . --demo` with an empty data folder (`CHRONIQ_DATA_DIR=some/folder`).
+To look around without your own data, choose "Try the demo week" on first start, or run `npx electron . --demo` with an empty data folder (`CHRONIQ_DATA_DIR=some/folder`).
 
 ## First steps
 
-1. **Add your timetable.** Click + next to "My calendars", choose "Subscribe by link" and paste the iCal link.
+1. **Add your timetable.** Open Settings, Calendars, "Add a calendar", choose "Subscribe by link" and paste the iCal link.
    - 1024 NTNU: open your timetable in 1024, choose export or subscribe, copy the iCal link.
      Public course timetables from NTNU's TP also work, for example `https://tp.educloud.no/ntnu/timeplan/ical.php?sem=26h&id[]=COMP2200&type=course`. The lecture rule is tested against a real feed of this kind (`tests/ntnu-tp.test.ts`).
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
-2. **Accept the suggested subjects.** Chroniq finds course codes such as `MATH2100` and offers to create subjects. Rename them and pick colours.
-3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a subject.
-4. **Plan.** Use "Plan them" in the Catch-up widget, or open the Assistant tab and ask.
+2. **Accept the suggested classes.** Chroniq finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
+3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
+4. **Plan.** Press "Catch up" on a class, or press `C` and ask.
 
-Keyboard: `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` home, calendar, classes, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
 
 ## Connecting an assistant
 
-Chroniq has no AI model and stores no login. There are two ways in, and both use the same eight calendar tools.
+Chroniq has no AI model of its own. Every way in uses the same eight calendar tools.
 
-**Built-in chat.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, the Assistant tab finds it. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
+**ChatGPT.** Press `C`, then "Continue with ChatGPT", and sign in on OpenAI's page. OpenAI offers this to Plus and Pro. The sign-in stays on your computer and is never part of a backup.
+
+**Claude Code or Codex.** If [Claude Code](https://claude.com/claude-code) (`claude`) or [Codex](https://github.com/openai/codex) (`codex`) is installed and signed in, you can choose it in the model menu. Each message starts the CLI non-interactively with the planning instruction and only the calendar tools.
 
 **MCP.** Settings, Connect shows ready-made configuration for Claude Desktop (with a button that writes it for you), Claude Code and Codex. Keep Chroniq open while you chat; if it is closed, the connection starts it.
 
@@ -64,7 +68,7 @@ What works and what does not, how the CLIs are locked down, and the test that pr
 
 ## Your data
 
-Everything lives in the app's data folder (Settings, Data and templates, "Show data folder"):
+Your calendar lives in the app's data folder (Settings, Data and templates, "Show data folder"):
 
 - Windows: `%APPDATA%\Chroniq\data`
 - macOS: `~/Library/Application Support/Chroniq/data`
@@ -72,7 +76,7 @@ Everything lives in the app's data folder (Settings, Data and templates, "Show d
 
 Saving is automatic and atomic. The previous save is kept as `chroniq.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
-The only network traffic is fetching the calendars you subscribe to, and whatever your AI tool sends to its own provider.
+The only network traffic is fetching the calendars you subscribe to, and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in and background picture are kept one folder up, outside `data`, and are not in backups.
 
 ## How the code is organised
 
@@ -90,6 +94,7 @@ src/core/      Domain logic. Pure TypeScript, no Electron, no React. Tested in t
   reducer.ts     every change to the document, as pure actions
   backup.ts      reading damaged or old data safely
 src/main/      Electron main process: storage, feed fetching, tool server, chat providers
+  chatgpt/       signing in with ChatGPT and talking to it
 src/bridge/    The MCP server (stdio) that forwards to the running app
 src/preload/   The narrow API the window is allowed to use
 src/renderer/  React UI. styles/tokens.css holds every design token

@@ -1,6 +1,6 @@
 # AI integration
 
-Chroniq has no model of its own and never sees your AI login. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
+Chroniq has no model of its own. It uses a subscription you already have. An assistant reaches the calendar through one small set of tools, and none of those tools can save anything.
 
 ## The tools
 
@@ -17,7 +17,7 @@ Defined in `src/core/tools.ts` and used by both entrances.
 | `propose_changes` | Files a proposal for the user to review |
 | `ask_user` | Shows a question in the chat (built-in chat only) |
 
-There is no write tool. `propose_changes` validates the request (subscribed calendars are refused, times must make sense) and stores a proposal. Events only change when you accept in the app, and accepting is a single undo step. `tests/domain.test.ts` checks that the tool list is exactly this and that proposing leaves the document untouched.
+There is no write tool. `propose_changes` validates the request (subscribed calendars are refused, times must make sense) and stores a proposal. Events only change when you accept in the app, and accepting is a single undo step. If you switch off "Ask before changing" in the chat, Chroniq accepts the chat's proposals for you at once. That is still one undo step, and it never applies to MCP clients. `tests/domain.test.ts` checks that the tool list is exactly this and that proposing leaves the document untouched.
 
 ## How a call travels
 
@@ -45,7 +45,26 @@ Used this way, the client is a normal session of that app with its usual abiliti
 
 ## Entrance 2: built-in chat
 
-Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Chroniq's own bridge. Providers live in `src/main/chat.ts`; a third one (an API key, a local model) is one more object implementing `ChatProvider`.
+### ChatGPT: your own plan
+
+Choose "Continue with ChatGPT". Your browser opens OpenAI's page, you sign in there, and OpenAI gives Chroniq a token of its own. Chroniq then calls OpenAI's API directly and the usage counts toward your ChatGPT plan. You do not need Codex or an API key.
+
+| Question | Answer |
+|---|---|
+| Who can use it | OpenAI lists Plus and Pro, for open-source and locally hosted apps |
+| What the token allows | Asking models on your plan. It gives no access to your ChatGPT conversations |
+| Where it is kept | `chatgpt.json` in the app folder, outside `data`, so no backup contains it. It is encrypted with the system's key store. Without a key store it is unencrypted, in a file only your user can read |
+| How long it lasts | One hour, renewed when you use it. After 30 idle days you sign in again |
+| What is sent | Your message, recent conversation, the planning instruction, and what the calendar tools return. `store` is `false` |
+| What the model can do | Call the eight tools above. The request offers nothing else |
+| Models and intensity | The list comes from your account |
+| How to stop | Sign out in Settings, Assistant. You can also disconnect Chroniq in ChatGPT's settings |
+
+The reasons for this route, and what only a real sign-in can prove, are in [design/chatgpt-connection.md](design/chatgpt-connection.md).
+
+### Claude Code and Codex: a CLI you have installed
+
+Each message starts the CLI once, non-interactively, with the planning instruction, a short context (date, subjects, calendars), the recent conversation, and an MCP config that points at Chroniq's own bridge. Providers live in `src/main/chat.ts`; another one (an API key, a local model) is one more object implementing `ChatProvider`.
 
 ### Claude Code: locked to the calendar tools
 

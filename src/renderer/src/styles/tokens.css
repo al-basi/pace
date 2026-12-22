@@ -1,23 +1,22 @@
 /* Design tokens. Every colour, size and motion value the app uses is defined
    here. See docs/design/design-system.md.
 
-   Two colours belong to the user and are set from Settings at run time:
-     --accent  actions, selection, links
-     --spark   today, the current time, and everything the assistant suggests
-   Everything derived from them (soft fills, readable text) is computed below,
-   so any colour the user picks works in both themes. */
+   The look belongs to the user. App.tsx sets these from Settings at run time:
+     --spark    the one colour: today, now, and everything the assistant suggests
+     --picture, --blur, --tint, --r   the picture and the glass on top of it
+   Everything derived from them is computed below. */
 
 :root {
   /* Type */
-  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Instrument Sans Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
-  --text-xs: 11.5px;
-  --text-sm: 12.5px;
-  --text-md: 13.5px;
+  --font-ui: 'Inter Variable', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+  --font-display: var(--font-ui);
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
   --text-lg: 15px;
-  --text-xl: 19px;
+  --text-xl: 20px;
   --text-2xl: 26px;
-  --text-3xl: 38px;
+  --text-3xl: 34px;
 
   /* Space (4px base) */
   --s1: 4px;
@@ -27,84 +26,98 @@
   --s5: 20px;
   --s6: 24px;
   --s8: 32px;
+  --gap: 12px;
 
-  /* Corners: the grid is square, the things on it are rounded. */
-  --r-sm: 7px;
-  --r-md: 10px;
-  --r-lg: 14px;
-  --r-full: 999px;
+  /* Corners. The user sets --r for the panels; what sits on them follows, up to a limit. */
+  --r: 20px;
+  --r-sm: min(var(--r), 9px);
+  --r-md: min(var(--r), 12px);
+  --r-lg: min(var(--r), 18px);
+  --r-full: min(calc(var(--r) * 4), 999px);
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --fast: 120ms;
   --med: 220ms;
   --slow: 420ms;
 
   /* Layout */
-  --topbar-h: 52px;
-  --sidebar-w: 288px;
-  --dock-w: 340px;
-  --hour-h: 52px;
-  --gap: 12px;
+  --rail-w: 56px;
+  --side-w: 256px;
+  --chat-w: 340px;
+  /* Room for the window buttons, which float over the top right corner. */
+  --titlebar-h: 36px;
 
-  /* The user's colours; these are the fallbacks until Settings are applied. */
-  --accent: #0297de;
-  --accent-ink: #02070a;
-  --spark: #fc734d;
-  --spark-ink: #02070a;
+  /* Fallbacks until Settings are applied. */
+  --spark: #ffd79a;
+  --spark-ink: #15161b;
+  --blur: 22px;
+  --tint: 58%;
   --study: #f5a524;
 }
 
-/* ---- Light ---- */
+/* ---- Dark glass: neutral black and grey, so the picture and the events carry the colour ---- */
 :root {
-  --paper: #f1f4f6;
-  --surface: #ffffff;
-  --raised: #ffffff;
-  --sunken: #eaeff2;
-  --ink: #02070a;
-  --ink-2: #30414c;
-  --muted: #607482;
-  --line: #e0e7ec;
-  --line-strong: #c6d2da;
-  --done: #12956a;
-  --warn: #c77d00;
-  --danger: #e03e52;
-  --shadow-1: 0 1px 2px rgb(2 7 10 / 5%);
-  --shadow-2: 0 4px 14px rgb(2 7 10 / 10%), 0 18px 44px rgb(2 7 10 / 16%);
-  --event-mix: 14%;
-  --event-ink-mix: 58%;
-  --tint: 12%;
-  color-scheme: light;
-}
-
-/* ---- Dark: near-black with a breath of blue ---- */
-[data-theme='dark'] {
-  --paper: #02070a;
-  --surface: #071016;
-  --raised: #0c1820;
-  --sunken: #040b10;
-  --ink: #e9f2f7;
-  --ink-2: #b6c6d0;
-  --muted: #6d8391;
-  --line: #101e27;
-  --line-strong: #1d313e;
-  --done: #2fcf96;
-  --warn: #f5a524;
-  --danger: #ff6b7a;
-  --shadow-1: none;
-  --shadow-2: 0 8px 24px rgb(0 0 0 / 55%), 0 24px 60px rgb(0 0 0 / 60%);
-  --event-mix: 20%;
-  --event-ink-mix: 34%;
-  --tint: 16%;
+  --paper: #0b0b0c;
+  --glass: color-mix(in srgb, #121214 var(--tint), transparent);
+  --surface: #1a1a1c;
+  --raised: #1e1e21;
+  --sunken: rgb(255 255 255 / 11%);
+  --field: rgb(255 255 255 / 8%);
+  --ink: #ffffff;
+  --ink-2: rgb(255 255 255 / 86%);
+  --muted: rgb(255 255 255 / 74%);
+  --line: rgb(255 255 255 / 14%);
+  --line-strong: rgb(255 255 255 / 26%);
+  --accent: #ffffff;
+  --accent-ink: #15161b;
+  --done: #5fd6a4;
+  --warn: #ffc46b;
+  --danger: #ff8f98;
+  --shadow-2: 0 0 0 1px rgb(255 255 255 / 12%), 0 24px 60px rgb(0 0 0 / 50%);
+  --event-mix: 40%;
+  --event-ink-mix: 0%;
+  --spark-text: var(--spark);
+  --spark-line: var(--spark);
+  --on-picture: #ffffff;
   color-scheme: dark;
 }
 
-/* Derived from the user's colours */
+/* ---- Light glass ---- */
+[data-theme='light'] {
+  --paper: #ececee;
+  --glass: color-mix(in srgb, #ffffff max(var(--tint), 72%), transparent);
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: rgb(20 20 24 / 8%);
+  --field: rgb(255 255 255 / 60%);
+  --ink: #17181b;
+  --ink-2: #36373c;
+  --muted: #43444a;
+  --line: rgb(20 20 24 / 14%);
+  --line-strong: rgb(20 20 24 / 28%);
+  --accent: #17181b;
+  --accent-ink: #ffffff;
+  --done: #0d7a55;
+  --warn: #8a5600;
+  --danger: #b8263a;
+  --shadow-2: 0 0 0 1px rgb(20 20 24 / 10%), 0 20px 50px rgb(20 20 24 / 24%);
+  --event-mix: 24%;
+  --event-ink-mix: 30%;
+  /* The user's colour is often pale: darken it where it has to be read on white. */
+  --spark-text: color-mix(in srgb, var(--spark) 34%, var(--ink));
+  --spark-line: color-mix(in srgb, var(--spark) 62%, var(--ink));
+  color-scheme: light;
+}
+
+[data-theme='light'][data-scene='plain'] {
+  --on-picture: #17181b;
+}
+
+/* Derived */
 :root,
-[data-theme='dark'] {
-  --accent-soft: color-mix(in srgb, var(--accent) var(--tint), var(--surface));
-  --accent-text: color-mix(in srgb, var(--accent) 72%, var(--ink));
-  --spark-soft: color-mix(in srgb, var(--spark) var(--tint), var(--surface));
-  --spark-text: color-mix(in srgb, var(--spark) 72%, var(--ink));
+[data-theme='light'] {
+  --accent-soft: var(--sunken);
+  --accent-text: var(--ink);
+  --spark-soft: color-mix(in srgb, var(--spark) 14%, var(--surface));
 }

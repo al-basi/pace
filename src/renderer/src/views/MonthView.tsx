@@ -4,11 +4,12 @@ import { defaultCalendarId, newEvent, setDone, useUi } from '../app-context'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
-
+import { DueChip, useDueByDay } from './due'
 
 export function MonthView() {
   const { doc, visible, affected, tz, today, dispatch, toast } = useStore()
   const ui = useUi()
+  const due = useDueByDay()
   const { settings } = doc
   const [dropDay, setDropDay] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -106,7 +107,9 @@ export function MonthView() {
             {showDays.map((i) => {
               const day = row[i]
               const list = byDay.get(day) ?? []
-              const shown = list.length > maxRows ? list.slice(0, Math.max(1, maxRows - 1)) : list
+              const dues = due.get(day) ?? []
+              const rows = Math.max(1, maxRows - dues.length)
+              const shown = list.length > rows ? list.slice(0, Math.max(dues.length ? 0 : 1, rows - 1)) : list
               return (
                 <div
                   key={day}
@@ -127,6 +130,9 @@ export function MonthView() {
                       +
                     </button>
                   </div>
+                  {dues.map((d) => (
+                    <DueChip key={d.id} d={d} />
+                  ))}
                   {shown.map((o) => (
                     <div
                       key={o.key}

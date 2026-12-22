@@ -4,22 +4,25 @@ import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
 import { DayPeek } from './DayPeek'
-import { Dashboard } from './dock/Dashboard'
-import { Dock } from './dock/Dock'
-import type { ChatDraft } from './dock/Chat'
-import { focusTimer } from './dock/focus-timer'
+import { Chat, type ChatDraft } from './chat/Chat'
+import { Classes } from './Classes'
 import { EventPanel } from './EventPanel'
+import { Header } from './Header'
+import { Home } from './home/Home'
+import { focusTimer } from './home/focus-timer'
 import { t } from './i18n'
+import { LookPanel } from './LookPanel'
 import { ProposalBar, proposalDay, sourceName } from './ProposalBar'
 import { QuickAdd } from './QuickAdd'
+import { Rail } from './Rail'
 import { AddCalendar } from './settings/AddCalendar'
 import { Settings } from './settings/Settings'
-import { LeftPanel } from './Sidebar'
+import { Sidebar } from './Sidebar'
 import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
-import { TopBar } from './TopBar'
 import { Modal, Toasts, cx } from './ui'
 import { ViewEditor } from './ViewEditor'
+import defaultPicture from './assets/default-picture.jpg'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
 import { TimeGrid } from './views/TimeGrid'
@@ -39,8 +42,8 @@ const SHORTCUTS: [string, string][] = [
   ['N', 'Add an event by typing'],
   ['T', 'Go to today'],
   ['← →', 'Previous and next'],
-  ['D W M A', 'Day, week, month, agenda'],
-  ['1  2', 'Calendar and dashboard'],
+  ['D W M A', 'Day, week, month, list'],
+  ['1 2 3', 'Home, calendar, classes'],
   ['C', 'Open the assistant'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
@@ -56,7 +59,7 @@ function inkOn(hex: string): string {
   const n = parseInt(hex.slice(1), 16)
   const lin = (c: number) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
   const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
-  return lum > 0.3 ? '#02070A' : '#FFFFFF'
+  return lum > 0.3 ? '#15161B' : '#FFFFFF'
 }
 
 export function App() {
@@ -67,7 +70,12 @@ export function App() {
   const [draft, setDraft] = useState<ChatDraft | null>(null)
   const { view, date, screen } = doc.ui
 
-  // ---- Theme and the user's two colours ----
+  const [editing, setEditing] = useState(false)
+  const [lookOpen, setLookOpen] = useState(false)
+  const [ownPicture, setOwnPicture] = useState<string | null>(null)
+  const { look } = doc.settings
+
+  // ---- The look ----
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -77,15 +85,23 @@ export function App() {
   }, [])
   const dark = doc.settings.theme === 'dark' || (doc.settings.theme === 'system' && systemDark)
   useEffect(() => {
+    if (look.picture === 'own' && !ownPicture) void api.ownPicture().then(setOwnPicture)
+  }, [look.picture, ownPicture])
+  // A picture that has gone missing falls back to the built-in one.
+  const picture = (look.picture === 'own' && ownPicture) || defaultPicture
+  useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
-    root.style.setProperty('--accent', doc.settings.accent)
-    root.style.setProperty('--accent-ink', inkOn(doc.settings.accent))
-    root.style.setProperty('--spark', doc.settings.spark)
-    root.style.setProperty('--spark-ink', inkOn(doc.settings.spark))
-    const css = getComputedStyle(root)
-    api.setTitleBar({ color: css.getPropertyValue('--paper').trim(), symbolColor: css.getPropertyValue('--muted').trim() })
-  }, [dark, doc.settings.accent, doc.settings.spark])
+    root.dataset.scene = look.scene
+    const set = (name: string, value: string) => root.style.setProperty(name, value)
+    set('--spark', doc.settings.accent)
+    set('--spark-ink', inkOn(doc.settings.accent))
+    set('--blur', `${look.blur}px`)
+    set('--tint', `${look.tint}%`)
+    set('--r', `${look.corners}px`)
+    set('--picture', `url("${picture}")`)
+    api.setTitleBar({ symbolColor: dark || look.scene !== 'plain' ? '#FFFFFF' : '#17181B' })
+  }, [dark, doc.settings.accent, look, picture])
 
   const ui: Ui = useMemo(
     () => ({
@@ -164,6 +180,7 @@ export function App() {
         e.preventDefault()
         return setOverlay({ kind: 'quick' })
       }
+      if (e.key === 'Escape' && editing && !overlay && !panel) return setEditing(false)
       if (e.key === 'Escape' && overlay && (overlay.kind === 'subject' || overlay.kind === 'day') && !panel) return setOverlay(null)
       if (typing || mod || e.altKey || overlay || panel) return
       const setView = (v: ViewKind) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: v } })
@@ -173,9 +190,11 @@ export function App() {
           e.preventDefault()
           return setOverlay({ kind: 'quick' })
         case '1':
-          return dispatch({ type: 'ui/update', patch: { screen: 'calendar' } })
-        case '2':
           return dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+        case '2':
+          return dispatch({ type: 'ui/update', patch: { screen: 'calendar' } })
+        case '3':
+          return dispatch({ type: 'ui/update', patch: { screen: 'classes' } })
         case 't':
         case 'T':
           return ui.goTo(today)
@@ -202,7 +221,7 @@ export function App() {
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [overlay, panel, date, view, screen, today, ui, dispatch])
+  }, [overlay, panel, editing, date, view, screen, today, ui, dispatch])
 
   const days = useMemo(() => {
     if (view === 'day') return [date]
@@ -218,28 +237,34 @@ export function App() {
   }
   // While a proposal is on screen, everything that is not part of it steps back.
   const proposing = pending.length > 0 && !compare
-  const calendar = screen === 'calendar'
+  const closeLook = useCallback(() => setLookOpen(false), [])
 
   return (
     <UiContext.Provider value={ui}>
-      <div className={cx('app', calendar ? 'on-calendar' : 'on-dashboard', (!calendar || !doc.ui.sidebarOpen) && 'no-sidebar', !doc.ui.dockOpen && 'no-dock')}>
-        <TopBar />
-        {calendar && doc.ui.sidebarOpen && <LeftPanel />}
-        {calendar ? (
-          <main className={cx('main', proposing && 'proposing')}>
-            <ProposalBar />
-            <div className="view" key={view}>
-              {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
-            </div>
-            {proposing && <span className="sweep" key={pending[0].id} aria-hidden="true" />}
+      <div className={cx('backdrop', `scene-${look.scene}`)} aria-hidden="true" />
+      <div className={cx('app', info.platform === 'darwin' && 'mac')}>
+        <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} />
+        <div className="stage">
+          <Header editing={editing} onEdit={setEditing} />
+          <main className={cx('screen', `screen-${screen}`)} key={screen}>
+            {screen === 'dashboard' && <Home editing={editing} onDone={() => setEditing(false)} />}
+            {screen === 'classes' && <Classes />}
+            {screen === 'calendar' && (
+              <>
+                {doc.ui.sidebarOpen && <Sidebar />}
+                <div className={cx('cal glass', proposing && 'proposing')}>
+                  <ProposalBar />
+                  <div className="view" key={view}>
+                    {view === 'month' ? <MonthView /> : view === 'agenda' ? <AgendaView /> : <TimeGrid days={days} />}
+                  </div>
+                </div>
+              </>
+            )}
           </main>
-        ) : (
-          <main className="main dash-main">
-            <Dashboard />
-          </main>
-        )}
-        {doc.ui.dockOpen && <Dock draft={draft} />}
+        </div>
+        {doc.ui.dockOpen && <Chat draft={draft} onClose={() => dispatch({ type: 'ui/update', patch: { dockOpen: false } })} />}
       </div>
+      {lookOpen && <LookPanel onClose={closeLook} onOwnPicture={setOwnPicture} />}
 
       {overlay?.kind === 'subject' && <SubjectPage id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'day' && <DayPeek day={overlay.day} onClose={closeOverlay} />}

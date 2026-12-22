@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
-import { defaultDoc, DEFAULT_RULES } from '../src/core/defaults'
+import { DEFAULT_LOOK, DEFAULT_RULES, GRID_COLUMNS, GRID_ROWS, defaultDoc, defaultWidgets } from '../src/core/defaults'
 import { demoData } from '../src/core/demo'
 import { freeSlots } from '../src/core/freetime'
+import { classesHeadline, homeHeadline } from '../src/core/headline'
 import { parseIcs } from '../src/core/ical'
 import { buildOccurrences } from '../src/core/occurrences'
 import { planStudySessions } from '../src/core/planner'
@@ -316,7 +317,7 @@ describe('assistant tools', () => {
   const setup = () => {
     const { doc, feeds } = demoData(NOW, OSLO)
     const proposals: Proposal[] = []
-    const ctx: ToolContext = { doc, feeds, now: NOW, source: 'test', addProposal: (p) => proposals.push(p) }
+    const ctx: ToolContext = { doc, feeds, now: NOW, source: 'test', addProposal: (p) => (proposals.push(p), 'pending') }
     return { doc, feeds, ctx, proposals }
   }
 
@@ -434,7 +435,7 @@ describe('backup and damaged data', () => {
     expect(doc.subjects[0].rule.match).toEqual(['MATH2100'])
     expect(doc.overlays).toEqual({ 'uid::': { done: true } })
     expect(doc.widgets.map((w) => w.type)).toEqual(['agenda'])
-    expect(doc.settings).toMatchObject({ theme: 'system', timezone: OSLO, weekStart: 0, dayStartHour: 7 })
+    expect(doc.settings).toMatchObject({ theme: 'dark', look: DEFAULT_LOOK, timezone: OSLO, weekStart: 0, dayStartHour: 7, reviewChanges: true })
     expect(doc.rules).toMatchObject({ earliestStart: '08:00', maxStudyHoursPerDay: 4, daysOff: [0] })
     expect(doc.ui).toMatchObject({ view: 'week', date: today })
   })
@@ -475,21 +476,55 @@ describe('repeat, views and layout', () => {
     expect(removedView.ui.viewId).toBeNull()
   })
 
-  it('stores widget size and where it shows', () => {
+  it('resizes a widget and puts the starting layout back', () => {
     const { doc } = demoData(NOW, OSLO)
-    const w = doc.widgets[0]
-    expect(w).toMatchObject({ type: 'calWeek', w: 8, h: 4 })
-    const d = reduce(doc, { type: 'widget/layout', id: w.id, patch: { w: 12, h: 5, side: true } })
-    expect(d.widgets[0]).toMatchObject({ w: 12, h: 5, side: true })
+    const w = doc.widgets[1]
+    expect(w).toMatchObject({ type: 'calWeek', w: 6, h: 3 })
+    const d = reduce(doc, { type: 'widget/layout', id: w.id, patch: { w: 12, h: 5 } })
+    expect(d.widgets[1]).toMatchObject({ w: 12, h: 5 })
+    expect(reduce(d, { type: 'widget/reset' }).widgets.map((x) => [x.type, x.w, x.h])).toEqual(defaultWidgets().map((x) => [x.type, x.w, x.h]))
+  })
+
+  it('fills the 12 by 6 home grid exactly with the starting layout', () => {
+    expect(defaultWidgets().reduce((sum, w) => sum + w.w! * w.h!, 0)).toBe(GRID_COLUMNS * GRID_ROWS)
   })
 
   it('reads old data: widgets get sizes, colours and views get defaults', () => {
     const old = { calendars: [{ id: 'c1', name: 'Mine', color: '#112233', kind: 'local' }], widgets: [{ id: 'w1', type: 'agenda', config: {} }], settings: { palette: 'lilac', accent: 'blue' }, views: [{ id: 'v1', name: 'V', calendarIds: ['c1', 'gone'], categories: ['lecture', 'nonsense'] }], ui: { viewId: 'v1', screen: 'dashboard' } }
     const doc = sanitizeDoc(old, '2026-11-13')
-    expect(doc.widgets[0]).toMatchObject({ w: 4, h: 3, side: true })
-    expect(doc.settings).toMatchObject({ accent: '#0297DE', spark: '#FC734D', chatModels: {} })
+    expect(doc.widgets[0]).toMatchObject({ type: 'agenda', w: 3, h: 4 })
+    expect(doc.settings).toMatchObject({ accent: '#FFD79A', look: DEFAULT_LOOK, chatModels: {} })
     expect(doc.views).toEqual([{ id: 'v1', name: 'V', calendarIds: ['c1'], categories: ['lecture'] }])
     expect(doc.ui).toMatchObject({ viewId: 'v1', screen: 'dashboard' })
+  })
+
+  it('gives an untouched old layout the new one, and leaves an arranged one alone', () => {
+    const at = (types: string[]) => sanitizeDoc({ settings: { theme: 'light', accent: '#0297DE' }, widgets: types.map((type, i) => ({ id: `w${i}`, type, config: {}, w: 4, h: 3 })) }, '2026-11-13')
+    const untouched = at(['calWeek', 'agenda', 'examStatus', 'lectureProgress', 'backlog', 'deadlines', 'studyLoad', 'streak', 'focus'])
+    expect(untouched.widgets.map((w) => w.type)).toEqual(defaultWidgets().map((w) => w.type))
+    expect(untouched.settings.theme).toBe('dark')
+    expect(at(['note', 'agenda']).widgets.map((w) => w.type)).toEqual(['note', 'agenda'])
+  })
+
+  it('keeps the look the user chose and repairs values out of range', () => {
+    const saved = { settings: { theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own', blur: 999, tint: 70, corners: 4 } }, ui: { screen: 'classes', dockOpen: true } }
+    const doc = sanitizeDoc(saved, '2026-11-13')
+    expect(doc.settings).toMatchObject({ theme: 'light', accent: '#112233', look: { scene: 'night', picture: 'own', blur: DEFAULT_LOOK.blur, tint: 70, corners: 4 } })
+    expect(doc.ui).toMatchObject({ screen: 'classes', dockOpen: true })
+  })
+
+  it('sums up the day in one sentence', () => {
+    const subject = { id: 's', code: 'MA', name: '', color: '#000000', deadlines: [{ id: 'd', title: 'Exercise 2', dueAt: NOW + DAY }], rule: defaultRule('MA') }
+    const occ = (start: number, done = false) => ({ key: String(start), source: 'local' as const, calendarId: 'c', title: 'Gym', start, end: start + HOUR, allDay: false, done, category: 'other' as const, color: '#000000' })
+    expect(homeHeadline([occ(NOW + HOUR), occ(NOW - 3 * HOUR), occ(NOW + HOUR, true)], [subject], NOW, OSLO)).toEqual({ fact: 'One left today.', next: 'Exercise 2 is due tomorrow.' })
+    expect(homeHeadline([], [], NOW, OSLO)).toEqual({ fact: 'Nothing left today.', next: 'The calendar is clear.' })
+    // Trouble comes first: an exam that is close, then what is late.
+    const late = { ...subject, deadlines: [...subject.deadlines, { id: 'late', title: 'Exercise 1', dueAt: NOW - HOUR }] }
+    expect(homeHeadline([], [late], NOW, OSLO).next).toBe('Exercise 1 is overdue.')
+    expect(classesHeadline([late], NOW, OSLO).next).toBe('Exercise 1 is overdue.')
+    expect(homeHeadline([], [late, { ...late, id: 'other' }], NOW, OSLO).next).toBe('Two hand-ins are overdue.')
+    expect(homeHeadline([], [{ ...late, examAt: NOW + 24 * HOUR }], NOW, OSLO).next).toBe('The MA exam is tomorrow.')
+    expect(homeHeadline([], [{ ...late, examAt: NOW + HOUR }], NOW, OSLO)).toEqual({ fact: 'Exam day.', next: 'MA is today.' })
   })
 
   it('lets the assistant move events into a calendar that does not exist yet', () => {
