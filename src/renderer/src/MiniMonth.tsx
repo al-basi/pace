@@ -5,10 +5,10 @@ import { t } from './i18n'
 import { useStore } from './store'
 import { IconButton, cx } from './ui'
 
-/** A small month. Used beside the calendar (follows the main view) and as a dashboard widget. */
-export function MiniMonth({ onPick, follow = true }: { onPick(day: string): void; follow?: boolean }) {
+/** A small month. Used beside the calendar (follows the main view), as a widget, and with `value` to pick a day in a field. */
+export function MiniMonth({ onPick, follow = true, value }: { onPick(day: string): void; follow?: boolean; value?: string }) {
   const { doc, visible, tz, today } = useStore()
-  const anchor = follow ? doc.ui.date : today
+  const anchor = value ?? (follow ? doc.ui.date : today)
   const [cursor, setCursor] = useState(startOfMonth(anchor))
   const [followed, setFollowed] = useState(anchor)
   // Follow the main view when it moves to another month.
@@ -23,7 +23,7 @@ export function MiniMonth({ onPick, follow = true }: { onPick(day: string): void
     for (const o of visible) set.add(dayKey(o.start, tz))
     return set
   }, [visible, tz])
-  const onCalendar = follow && doc.ui.screen === 'calendar'
+  const onCalendar = value === undefined && follow && doc.ui.screen === 'calendar'
   const selectedWeek = onCalendar && (doc.ui.view === 'week' || doc.ui.view === 'agenda') ? startOfWeek(doc.ui.date, doc.settings.weekStart) : null
 
   return (
@@ -48,7 +48,7 @@ export function MiniMonth({ onPick, follow = true }: { onPick(day: string): void
         {Array.from({ length: 42 }, (_, i) => {
           const day = addDays(start, i)
           const inWeek = selectedWeek !== null && startOfWeek(day, doc.settings.weekStart) === selectedWeek
-          const selected = onCalendar && (doc.ui.view === 'day' || doc.ui.view === 'month') && day === doc.ui.date
+          const selected = day === value || (onCalendar && (doc.ui.view === 'day' || doc.ui.view === 'month') && day === doc.ui.date)
           return (
             <button key={day} type="button" className={cx('mini-day', parseDayKey(day).m !== m && 'other', day === today && 'today', selected && 'selected', inWeek && 'in-week', busy.has(day) && 'busy')} onClick={() => onPick(day)} aria-label={day}>
               {parseDayKey(day).d}

@@ -120,7 +120,8 @@ export function parseDuration(value: string): number | null {
 }
 
 export function parseIcs(text: string): FeedData {
-  const lines = unfold(text)
+  // Some programs start the file with a byte order mark.
+  const lines = unfold(text.replace(/^\uFEFF/, ''))
   const events: FeedEvent[] = []
   let name: string | undefined
   let timezone: string | undefined

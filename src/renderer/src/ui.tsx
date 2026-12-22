@@ -48,25 +48,54 @@ export function IconButton({ label, onClick, children, active, className }: { la
   )
 }
 
+const escapes: { current: () => void }[] = []
+/** Esc closes only what was opened last: a menu before the panel it is in, a dialog before the one under it. */
+export function useEscape(onEscape: () => void, active = true) {
+  const latest = useRef(onEscape)
+  latest.current = onEscape
+  useEffect(() => {
+    if (!active) return
+    const keys = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || escapes[escapes.length - 1] !== latest) return
+      e.preventDefault()
+      e.stopPropagation()
+      latest.current()
+    }
+    escapes.push(latest)
+    document.addEventListener('keydown', keys)
+    return () => {
+      escapes.splice(escapes.indexOf(latest), 1)
+      document.removeEventListener('keydown', keys)
+    }
+  }, [active])
+}
+
 export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose(): void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  useEscape(onClose)
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     const first = ref.current?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.modal-close)')
     first?.focus()
-    return () => previous?.focus?.()
+    // Tab stays inside. On the document, because a click on a heading takes the focus out of the dialog.
+    const keys = (e: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('.modal')
+      if (e.key !== 'Tab' || dialogs[dialogs.length - 1] !== ref.current) return
+      const stops = [...ref.current!.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')].filter((el) => el.offsetParent)
+      const [head, tail] = [stops[0], stops[stops.length - 1]]
+      const inside = ref.current!.contains(document.activeElement)
+      if (inside && document.activeElement !== (e.shiftKey ? head : tail)) return
+      e.preventDefault()
+      ;(e.shiftKey ? tail : head)?.focus()
+    }
+    document.addEventListener('keydown', keys)
+    return () => {
+      document.removeEventListener('keydown', keys)
+      previous?.focus?.()
+    }
   }, [])
   return (
-    <div
-      className="scrim"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-    >
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={cx('modal', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal-head">
           <h2>{title}</h2>
@@ -148,14 +177,10 @@ export function Menu({ items, label, children, buttonClass }: { items: MenuItem[
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
     document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      document.removeEventListener('keydown', esc)
-    }
+    return () => document.removeEventListener('mousedown', close)
   }, [open])
+  useEscape(() => setOpen(false), open)
   return (
     <div className="menu-wrap" ref={ref}>
       {buttonClass ? (
@@ -218,26 +243,4 @@ export function Toasts() {
   )
 }
 
-/** Text input that saves when you leave it or press Enter, so typing is not one undo step per key. */
-export function CommitInput({ value, onCommit, ...rest }: { value: string; onCommit(v: string): void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-  return (
-    <input
-      {...rest}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        rest.onKeyDown?.(e)
-      }}
-    />
-  )
-}
-
-export function CommitTextarea({ value, onCommit, ...rest }: { value: string; onCommit(v: string): void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
-  return <textarea {...rest} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== value && onCommit(draft)} />
-}
+export { CommitInput, CommitTextarea } from './fields'

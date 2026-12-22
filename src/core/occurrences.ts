@@ -15,7 +15,7 @@ export function localEventTimes(e: LocalEvent, tz: string): { start: number; end
 
 function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: Map<string, Subject>, tz: string): Occurrence {
   const explicit = e.subjectId ? byId.get(e.subjectId) : undefined
-  const subject = explicit ?? findSubject(subjects, e.calendarId, e.title)
+  const subject = e.subjectId === null ? undefined : (explicit ?? findSubject(subjects, e.calendarId, e.title))
   const category = e.category ?? (e.linkedLectureKeys?.length ? 'study' : categorize(e.title, subject))
   const { start, end } = localEventTimes(e, tz)
   return {

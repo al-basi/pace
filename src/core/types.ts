@@ -38,7 +38,8 @@ export interface LocalEvent {
   notes?: string
   done?: boolean
   doneAt?: number
-  subjectId?: ID
+  /** null = no class, whatever the text says. Missing = decided by the class rules. */
+  subjectId?: ID | null
   category?: Category
   /** Occurrence keys of lectures this study session covers. */
   linkedLectureKeys?: string[]

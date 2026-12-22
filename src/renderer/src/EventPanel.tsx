@@ -2,16 +2,20 @@
 
 import { ArrowUpRight, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
+import { DAY, MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
 import { newId } from '../../core/util'
 import { rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
-import { Check, CommitInput, CommitTextarea, IconButton, Menu, Switch, colorVar, cx } from './ui'
+import { CommitInput, CommitTextarea, DateField, TimeField } from './fields'
+import { Check, IconButton, Menu, Switch, colorVar, cx, useEscape } from './ui'
 
 const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
+
+/** Messages sit at the bottom of the window. The panel's buttons stay clear of them. */
+const MESSAGE_ROOM = 72
 
 export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor?: DOMRect; onClose(): void }) {
   const { visible, all } = useStore()
@@ -38,7 +42,7 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
     let left = a.right + 10
     if (left + w > vw - 12) left = a.left - w - 10
     if (left < 12) left = Math.min(vw - w - 12, Math.max(12, a.left))
-    setPos({ left, top: Math.max(58, Math.min(a.top - 8, vh - h - 12)) })
+    setPos({ left, top: Math.max(58, Math.min(a.top - 8, vh - h - MESSAGE_ROOM)) })
     // Re-measure once the content exists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [occKey, !!occ])
@@ -46,17 +50,13 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
   useEffect(() => {
     const down = (e: MouseEvent) => {
       const target = e.target as HTMLElement
-      if (ref.current?.contains(target) || target.closest('.ev, .mchip, .chip, .agenda-row, .peek-row, .sp-row, .tl-ev, .w-row, .modal, .toasts, .menu')) return
+      if (ref.current?.contains(target) || target.closest('.date-pop, .ev, .mchip, .chip, .agenda-row, .peek-row, .sp-row, .tl-ev, .w-row, .modal, .toasts, .menu')) return
       onClose()
     }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', down)
-      document.removeEventListener('keydown', esc)
-    }
+    return () => document.removeEventListener('mousedown', down)
   }, [onClose])
+  useEscape(onClose, !!occ)
 
   if (!occ) return null
   return (
@@ -122,6 +122,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const startMin = minutesOfDay(ev.start, tz)
   const duration = ev.end - ev.start
   const endMin = minutesOfDay(ev.end, tz)
+  const lastDay = ev.allDay && ev.endDate ? addDays(ev.endDate, -1) : dayKey(ev.end, tz)
   const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
   const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => o.key === k) }))
   const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !ev.linkedLectureKeys?.includes(o.key)) : []
@@ -133,10 +134,12 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const [count, setCount] = useState(4)
   const [until, setUntil] = useState(addDays(day, 8 * 7))
   const copies: string[] = []
-  for (let k = 1; k <= 60; k++) {
+  // Days the series already has are left alone, so adding again never doubles it.
+  const taken = new Set(ev.seriesId ? doc.events.filter((e) => e.seriesId === ev.seriesId).map((e) => (e.allDay && e.date ? e.date : dayKey(e.start, tz))) : [])
+  for (let k = 1; k <= 60 && (mode === 'until' || copies.length < count); k++) {
     const d = addDays(day, 7 * every * k)
-    if (mode === 'count' ? k > count : !isDayKey(until) || d > until) break
-    copies.push(d)
+    if (mode === 'until' && d > until) break
+    if (!taken.has(d)) copies.push(d)
   }
   const createCopies = () => {
     const seriesId = ev.seriesId ?? newId()
@@ -171,16 +174,23 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const setEnd = (v: string) => {
     const m = parseHHMM(v, -1)
     if (m < 0) return
-    let end = atTime(day, m, tz)
+    let end = atTime(lastDay, m, tz)
     if (end <= ev.start) end = atTime(addDays(day, 1), m, tz)
+    // An evening that ran past midnight and is cut short ends the same day again.
+    else if (end - ev.start > DAY && lastDay === addDays(day, 1)) end = atTime(day, m, tz)
     update({ end })
   }
+  const setLastDay = (next: string) => {
+    if (ev.allDay) return update({ date: day, endDate: addDays(next < day ? day : next, 1) })
+    const end = atTime(next, endMin, tz)
+    if (end > ev.start) update({ end })
+  }
   const toggleAllDay = (on: boolean) => {
-    if (on) update({ allDay: true, date: day, endDate: addDays(day, 1) })
-    else {
-      const start = atTime(day, 9 * 60, tz)
-      update({ allDay: false, date: undefined, endDate: undefined, start, end: start + doc.settings.defaultEventMinutes * MIN })
-    }
+    // The time stays in the event, so switching back finds it again.
+    if (on) return update({ allDay: true, date: day, endDate: addDays(dayKey(ev.end - 1, tz), 1) })
+    const timed = ev.start > 0 && duration > 0
+    const start = atTime(day, timed ? startMin : 9 * 60, tz)
+    update({ allDay: false, date: undefined, endDate: undefined, start, end: start + (timed ? duration : doc.settings.defaultEventMinutes * MIN) })
   }
 
   return (
@@ -194,12 +204,18 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       </header>
       <div className="panel-body">
         <div className="panel-when">
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label={t('Date')} />
+          <DateField value={day} onCommit={setDay} aria-label={t('Date')} />
           {!ev.allDay && (
             <>
-              <input type="time" value={fmtHHMM(startMin)} step={300} onChange={(e) => setStart(e.target.value)} aria-label={t('Start')} />
+              <TimeField value={fmtHHMM(startMin)} onCommit={setStart} aria-label={t('Start')} />
               <span>{t('to')}</span>
-              <input type="time" value={fmtHHMM(endMin)} step={300} onChange={(e) => setEnd(e.target.value)} aria-label={t('End')} />
+              <TimeField value={fmtHHMM(endMin)} onCommit={setEnd} aria-label={t('End')} />
+            </>
+          )}
+          {(ev.allDay || ev.end - ev.start > DAY) && (
+            <>
+              <span>{t('to')}</span>
+              <DateField value={lastDay} onCommit={setLastDay} aria-label={t('Last day')} />
             </>
           )}
         </div>
@@ -223,7 +239,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
               ))}
           </select>
           <span>{t('Class')}</span>
-          <SubjectSelect open={occ.subjectId} value={ev.subjectId ?? 'auto'} auto={!ev.subjectId ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' || v === 'none' ? undefined : v })} />
+          <SubjectSelect open={occ.subjectId} value={ev.subjectId === null ? 'none' : (ev.subjectId ?? 'auto')} auto={ev.subjectId === undefined ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={ev.category ?? 'auto'} onChange={(v) => update({ category: v === 'auto' ? undefined : (v as Category) })} />
           <span>{t('Where')}</span>
@@ -271,7 +287,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             <option value="count">{t('this many times')}</option>
             <option value="until">{t('until')}</option>
           </select>
-          {mode === 'count' ? <input type="number" min={1} max={52} value={count} onChange={(e) => setCount(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label={t('How many more')} /> : <input type="date" value={until} min={addDays(day, 1)} onChange={(e) => setUntil(e.target.value)} aria-label={t('Last date')} />}
+          {mode === 'count' ? <input type="number" min={1} max={52} value={count} onChange={(e) => setCount(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label={t('How many more')} /> : <DateField value={until} onCommit={setUntil} aria-label={t('Last date')} />}
           <button type="button" className="btn primary small" disabled={!copies.length} onClick={createCopies}>
             {t('Add {n}', { n: copies.length })}
           </button>
@@ -279,14 +295,14 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       )}
       <footer className="panel-foot">
         <button type="button" className={cx('btn ghost', repeating && 'on')} onClick={() => setRepeating(!repeating)}>
-          <Repeat2 size={14} /> {ev.seriesId ? t('Repeats') : t('Repeat')}
+          <Repeat2 size={14} /> {ev.seriesId ? t('Repeat more') : t('Repeat')}
         </button>
         {ev.seriesId ? (
           <Menu
             label={t('Delete')}
             items={[
               { label: t('Delete this one'), onSelect: () => (dispatch({ type: 'event/remove', id: ev.id }), onClose()), danger: true },
-              { label: t('Delete this and later ones'), onSelect: () => (dispatch({ type: 'event/removeSeries', seriesId: ev.seriesId!, from: ev.start }), onClose()), danger: true },
+              { label: t('Delete this and later ones'), onSelect: () => (dispatch({ type: 'event/removeSeries', seriesId: ev.seriesId!, from: ev.id }), onClose()), danger: true },
               { label: t('Delete the whole series'), onSelect: () => (dispatch({ type: 'event/removeSeries', seriesId: ev.seriesId! }), onClose()), danger: true }
             ]}
           >

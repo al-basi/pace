@@ -4,6 +4,7 @@
 import type { Calendar, ChatMessage, Conversation, Doc, FocusEntry, LocalEvent, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, UiState, WidgetInstance } from './types'
 import { addMessage } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
+import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
 
 export type Action =
@@ -15,8 +16,8 @@ export type Action =
   | { type: 'event/remove'; id: string }
   /** `series` also tags an existing event, so a repeat and its original belong together. */
   | { type: 'event/addMany'; events: LocalEvent[]; series?: { eventId: string; seriesId: string } }
-  /** Removes the events of a repeat series; with `from`, only those starting at or after it. */
-  | { type: 'event/removeSeries'; seriesId: string; from?: number }
+  /** Removes the events of a repeat series; with `from`, only that event and those after it. */
+  | { type: 'event/removeSeries'; seriesId: string; from?: string }
   | { type: 'done/set'; key: string; done: boolean; at: number }
   | { type: 'overlay/set'; key: string; patch: Partial<Overlay> }
   | { type: 'subject/add'; subject: Subject }
@@ -77,6 +78,8 @@ export function undoLabel(a: Action): string | null {
     case 'widget/reset': return 'Layout reset'
     case 'proposal/resolve': return a.accept.length ? 'Proposal applied' : 'Proposal rejected'
     case 'template/apply': return 'Template applied'
+    case 'rules/update': return 'Planning rules changed'
+    case 'instruction/set': return 'Instruction changed'
     default: return null
   }
 }
@@ -150,6 +153,7 @@ export function reduce(doc: Doc, a: Action): Doc {
         const cal = doc.calendars.find((c) => c.id === a.patch.calendarId)
         if (!cal || cal.kind !== 'local') return doc
       }
+      if (!doc.events.some((e) => e.id === a.id)) return doc
       return { ...doc, events: doc.events.map((e) => (e.id === a.id ? { ...e, ...a.patch, id: e.id } : e)) }
     }
     case 'event/remove':
@@ -161,8 +165,12 @@ export function reduce(doc: Doc, a: Action): Doc {
       const tagged = a.series ? doc.events.map((e) => (e.id === a.series!.eventId ? { ...e, seriesId: a.series!.seriesId } : e)) : doc.events
       return { ...doc, events: [...tagged, ...events] }
     }
-    case 'event/removeSeries':
-      return { ...doc, events: doc.events.filter((e) => e.seriesId !== a.seriesId || (a.from !== undefined && e.start < a.from)) }
+    case 'event/removeSeries': {
+      const from = doc.events.find((e) => e.id === a.from)
+      if (a.from !== undefined && !from) return doc
+      const tz = doc.settings.timezone
+      return { ...doc, events: doc.events.filter((e) => e.seriesId !== a.seriesId || (from && localEventTimes(e, tz).start < localEventTimes(from, tz).start)) }
+    }
     case 'done/set':
       return setDone(doc, a.key, a.done, a.at, true)
     case 'overlay/set':

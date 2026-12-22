@@ -94,14 +94,16 @@ export function guessName(title: string, code: string): string {
   return s.length >= 3 && s.length <= 60 ? s : ''
 }
 
-export function suggestSubjects(items: { title: string; description?: string }[], existing: Subject[]): SubjectSuggestion[] {
-  const found = new Map<string, SubjectSuggestion & { names: Map<string, number> }>()
+export function suggestSubjects(items: { title: string; description?: string; repeats?: boolean }[], existing: Subject[]): SubjectSuggestion[] {
+  const found = new Map<string, SubjectSuggestion & { names: Map<string, number>; repeats?: boolean }>()
   for (const it of items) {
     const text = `${it.title}\n${it.description ?? ''}`
     for (const code of new Set(findCourseCodes(text))) {
       let s = found.get(code)
       if (!s) found.set(code, (s = { code, name: '', events: 0, lectures: 0, names: new Map() }))
       s.events++
+      // One repeating entry is a whole term of lectures.
+      s.repeats ||= it.repeats
       if (classifyText(text) === 'lecture') s.lectures++
       const n = guessName(it.title, code)
       if (n) s.names.set(n, (s.names.get(n) ?? 0) + 1)
@@ -109,8 +111,8 @@ export function suggestSubjects(items: { title: string; description?: string }[]
   }
   const known = new Set(existing.flatMap((s) => [s.code.toUpperCase(), ...s.rule.match.map((m) => m.toUpperCase())]))
   return [...found.values()]
-    .filter((s) => !known.has(s.code.toUpperCase()) && s.events >= 2)
-    .map(({ names, ...s }) => ({ ...s, name: [...names.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' }))
+    .filter((s) => !known.has(s.code.toUpperCase()) && (s.events >= 2 || s.repeats))
+    .map(({ names, repeats: _, ...s }) => ({ ...s, name: [...names.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' }))
     .sort((a, b) => b.events - a.events)
 }
 

@@ -34,7 +34,8 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
       return { ...s, on: s.lectures > 0, color: c }
     })
     if (!list.length) {
-      toast(t('Calendar added with {n}.', { n: plural(res.events ?? 0, 'event', 'events') }))
+      // The undo message already says it was added.
+      if (!res.events) toast(t('This calendar is empty so far.'))
       return onClose()
     }
     setFound({ calendarId: res.calendarId!, list, events: res.events ?? 0 })

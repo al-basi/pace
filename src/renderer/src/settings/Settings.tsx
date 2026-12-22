@@ -1,6 +1,7 @@
 import { AlertCircle, Check as CheckIcon, Copy, Download, FolderOpen, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ChatGptView, SignInChoice } from '../../../core/chatgpt'
+import { DateField, TimeField } from '../fields'
 import { MANAGE_USAGE } from '../chat/Connect'
 import { DEFAULT_RULES, TEMPLATES } from '../../../core/defaults'
 import { WEEKDAYS, dayKey, fmtDayShort, fmtTime, isValidTimeZone } from '../../../core/time'
@@ -125,7 +126,7 @@ function General() {
           ))}
         </datalist>
         <Field label={t('Term starts')} hint={t('Optional. Lectures before this date are left out of progress')} row>
-          <input type="date" value={s.termStart ?? ''} onChange={(e) => set({ termStart: e.target.value || undefined })} />
+          <DateField value={s.termStart ?? ''} clearable onCommit={(v) => set({ termStart: v || undefined })} />
         </Field>
         <NumberField label={t('Update subscribed calendars every')} hint={t('Minutes')} value={s.refreshMinutes} min={5} max={1440} step={5} onChange={(n) => set({ refreshMinutes: n })} />
       </Group>
@@ -211,9 +212,9 @@ function Rules() {
     <Group title={t('Planning rules')} lead={t('The assistant and the built-in planner both follow these when they look for study time.')}>
       <Field label={t('Study between')} row>
         <span className="inline">
-          <input type="time" value={r.earliestStart} onChange={(e) => e.target.value && set({ earliestStart: e.target.value })} aria-label={t('Earliest start')} />
+          <TimeField value={r.earliestStart} onCommit={(v) => set({ earliestStart: v })} aria-label={t('Earliest start')} />
           {t('and')}
-          <input type="time" value={r.latestEnd} onChange={(e) => e.target.value && set({ latestEnd: e.target.value })} aria-label={t('Latest end')} />
+          <TimeField value={r.latestEnd} onCommit={(v) => set({ latestEnd: v })} aria-label={t('Latest end')} />
         </span>
       </Field>
       <NumberField label={t('Most study per day')} hint={t('Hours, on top of lectures')} value={r.maxStudyHoursPerDay} min={0} max={16} step={0.5} onChange={(n) => set({ maxStudyHoursPerDay: n })} />

@@ -1,8 +1,9 @@
 // Proposals are the only way the assistant can change anything. This module
 // validates what the assistant asks for and applies the parts the user accepts.
 
-import type { Calendar, Change, CreateEventChange, Doc, LocalEvent, Proposal, Subject } from './types'
-import { parseLocalIso } from './time'
+import type { Calendar, Change, CreateEventChange, Doc, LocalEvent, Proposal, Subject, UpdateEventChange } from './types'
+import { localEventTimes } from './occurrences'
+import { addDays, dayKey, diffDays, parseLocalIso } from './time'
 import { isHexColor, newId, pickColor } from './util'
 
 export const STUDY_PLAN = 'Study plan'
@@ -111,8 +112,10 @@ export function normalizeChanges(raw: unknown, doc: Doc): NormalizeResult {
         if (item.end !== undefined) patch.end = parseLocalIso(item.end, tz)
         if (item.notes !== undefined) patch.notes = String(item.notes)
         if (item.location !== undefined) patch.location = String(item.location)
-        const start = (patch.start as number | undefined) ?? ev.start
-        const end = (patch.end as number | undefined) ?? ev.end
+        const was = localEventTimes(ev, tz)
+        const start = (patch.start as number | undefined) ?? was.start
+        // An all-day event that is given a new day keeps its length.
+        const end = (patch.end as number | undefined) ?? (ev.allDay ? start + was.end - was.start : was.end)
         if (isNaN(start) || isNaN(end)) return void errors.push(`${at}: start and end must be times like 2026-11-16T10:15.`)
         if (end <= start) return void errors.push(`${at}: the event would end before it starts.`)
         if (item.subject !== undefined) {
@@ -177,10 +180,19 @@ export function previewEvent(change: Change, doc: Doc): (LocalEvent & { calendar
   if (change.op === 'update_event') {
     const ev = doc.events.find((e) => e.id === change.eventId)
     if (!ev) return null
-    const merged = { ...ev, ...change.patch }
+    const merged = patched(ev, change.patch, doc.settings.timezone)
     return { ...merged, calendarName: change.toCalendar ?? doc.calendars.find((c) => c.id === merged.calendarId)?.name ?? '' }
   }
   return null
+}
+
+/** Suggestions speak in times. An all-day event keeps whole days instead, so it moves by days. */
+function patched(ev: LocalEvent, patch: UpdateEventChange['patch'], tz: string): LocalEvent {
+  if (!ev.allDay || !ev.date) return { ...ev, ...patch }
+  const { start, end, ...rest } = patch
+  const date = start === undefined ? ev.date : dayKey(start, tz)
+  const length = Math.max(1, end === undefined ? diffDays(ev.date, ev.endDate ?? addDays(ev.date, 1)) : diffDays(date, dayKey(end - 1, tz)) + 1)
+  return { ...ev, ...rest, date, endDate: addDays(date, length) }
 }
 
 export function proposalStatus(changes: Change[]): Proposal['status'] {
@@ -226,7 +238,7 @@ export function resolveProposal(doc: Doc, proposalId: string, accept: string[], 
       if (!events.some((e) => e.id === ch.eventId)) return { ...ch, status: 'rejected' }
       const target = ch.toCalendar ? ensureCalendar(ch.toCalendar) : null
       if (ch.toCalendar && !target) return { ...ch, status: 'rejected' }
-      events = events.map((e) => (e.id === ch.eventId ? { ...e, ...ch.patch, ...(target ? { calendarId: target } : {}) } : e))
+      events = events.map((e) => (e.id === ch.eventId ? { ...patched(e, ch.patch, doc.settings.timezone), ...(target ? { calendarId: target } : {}) } : e))
     } else if (ch.op === 'delete_event') {
       events = events.filter((e) => e.id !== ch.eventId)
     }

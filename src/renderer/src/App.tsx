@@ -1,6 +1,6 @@
 import { Canvas } from './canvas/Canvas'
 import { CalendarPlus, FlaskConical, Rss } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
@@ -116,6 +116,8 @@ export function App() {
   const closePanel = useCallback(() => setPanel(null), [])
 
   // ---- One-time wiring ----
+  const breakMinutes = useRef(doc.settings.breakMinutes)
+  breakMinutes.current = doc.settings.breakMinutes
   useEffect(() => {
     if (info.firstRun && !info.screenshotMode && !localStorage.getItem('chroniq.welcomed')) setOverlay({ kind: 'welcome' })
     focusTimer.onFinish((finished) => {
@@ -126,7 +128,7 @@ export function App() {
         } catch {
           /* notifications are optional */
         }
-        focusTimer.start('break', doc.settings.breakMinutes)
+        focusTimer.start('break', breakMinutes.current)
       } else {
         try {
           new Notification(t('Break is over'), { body: t('Ready for another round?') })

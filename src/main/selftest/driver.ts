@@ -21,6 +21,9 @@ export async function createDriver(win: BrowserWindow, hooks: Hooks) {
   win.setContentSize(1480, 920)
   await new Promise<void>((resolve) => win.webContents.once('did-finish-load', () => resolve()))
   await wait(2000)
+  // The window is off-screen and never in front, where fields get no focus or blur events.
+  win.webContents.debugger.attach('1.3')
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   const js = <T>(code: string): Promise<T> => win.webContents.executeJavaScript(code)
   const mouse = (type: 'mouseDown' | 'mouseUp' | 'mouseMove', x: number, y: number) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 })
   const drag = async (x0: number, y0: number, x1: number, y1: number) => {

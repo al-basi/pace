@@ -950,7 +950,8 @@ input.panel-title:hover {
 
 .toast button:not(.toast-x) {
   font-weight: 700;
-  color: var(--spark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
   padding: 2px 8px;
   border-radius: var(--r-sm);
 }
@@ -1585,3 +1586,39 @@ textarea.instruction {
   color: var(--ink-2);
 }
 
+
+/* ---- Date and time fields ---- */
+.time-field {
+  width: 72px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-field {
+  width: 128px;
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.moment-field {
+  display: flex;
+  gap: 6px;
+}
+
+.date-pop {
+  position: fixed;
+  z-index: 80;
+  width: 244px;
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  animation: panel-in var(--fast) var(--ease);
+}
+
+.date-pop .btn {
+  margin-top: 8px;
+}

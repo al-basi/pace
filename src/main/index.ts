@@ -9,6 +9,7 @@ import { currentConversation } from '../core/conversations'
 import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
+import { travel } from '../core/undo'
 import { suggestSubjects } from '../core/subjects'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
@@ -47,24 +48,18 @@ const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 
 // ---- State, undo and broadcasting -------------------------------------------------
 
-type SliceKey = 'calendars' | 'events' | 'subjects' | 'overlays' | 'widgets' | 'proposals' | 'rules'
 interface UndoEntry {
+  /** Tells the window a new change from the same one shown again. */
+  id: number
   label: string
-  undo(d: Doc): Doc
-  redo(d: Doc): Doc
+  before: Doc
+  after: Doc
 }
+let undoId = 1
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
-const BASE_SLICES: SliceKey[] = ['calendars', 'events', 'subjects', 'overlays', 'widgets']
-
-function pick(d: Doc, keys: SliceKey[]): Partial<Doc> {
-  const out: Partial<Doc> = {}
-  for (const k of keys) (out as Record<string, unknown>)[k] = d[k]
-  return out
-}
-
 function undoState() {
-  return { undo: undoStack[undoStack.length - 1]?.label ?? null, redo: redoStack[redoStack.length - 1]?.label ?? null }
+  return { undo: undoStack[undoStack.length - 1]?.label ?? null, undoId: undoStack[undoStack.length - 1]?.id ?? 0, redo: redoStack[redoStack.length - 1]?.label ?? null }
 }
 
 function broadcast(extra: Record<string, unknown> = {}): void {
@@ -83,16 +78,7 @@ function dispatch(action: Action, internal = false): void {
   doc = next
   const label = internal ? null : undoLabel(action)
   if (label) {
-    // Accepting a proposal also restores the proposal itself, so undo brings the suggestion back.
-    const keys: SliceKey[] = action.type === 'proposal/resolve' ? [...BASE_SLICES, 'proposals'] : action.type === 'template/apply' ? [...BASE_SLICES, 'rules'] : BASE_SLICES
-    const [was, is] = [pick(before, keys), pick(next, keys)]
-    const removed = action.type === 'chat/remove' && before.conversations.find((c) => c.id === action.conversationId)
-    undoStack.push(
-      // Messages may have been added elsewhere since, so a deleted conversation is put back on its own.
-      removed
-        ? { label, undo: (d) => reduce(d, { type: 'chat/restore', conversation: removed }), redo: (d) => reduce(d, action) }
-        : { label, undo: (d) => ({ ...d, ...was }), redo: (d) => ({ ...d, ...is }) }
-    )
+    undoStack.push({ id: undoId++, label, before, after: next })
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
   }
@@ -104,7 +90,7 @@ function dispatch(action: Action, internal = false): void {
 function undo(): void {
   const entry = undoStack.pop()
   if (!entry) return
-  doc = entry.undo(doc)
+  doc = travel(doc, entry.after, entry.before)
   redoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Undone: ${entry.label.toLowerCase()}` })
@@ -113,7 +99,7 @@ function undo(): void {
 function redo(): void {
   const entry = redoStack.pop()
   if (!entry) return
-  doc = entry.redo(doc)
+  doc = travel(doc, entry.before, entry.after)
   undoStack.push(entry)
   store.save(doc)
   broadcast({ toast: `Redone: ${entry.label.toLowerCase()}` })
@@ -160,7 +146,7 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
   store.saveFeed(cal.id, feed)
   broadcastFeeds()
   dispatch({ type: 'calendar/add', calendar: cal })
-  const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description })), doc.subjects)
+  const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description, repeats: !!e.rrule })), doc.subjects)
   return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
 }
 
@@ -429,8 +415,10 @@ function registerIpc(): void {
     try {
       // Validate everything first; the current data is only replaced by a backup that reads cleanly.
       const restored = readBackup(readFileSync(res.filePaths[0], 'utf8'), today())
-      store.snapshot(`before-restore-${Date.now()}`)
-      replaceAll(restored.doc, restored.feeds)
+      store.snapshot(`before-restore-${Date.now()}`, makeBackup(doc, feeds, Date.now()))
+      // A daily snapshot holds only the document; the calendars it names may still be here.
+      const kept = Object.fromEntries(restored.doc.calendars.flatMap((c) => (feeds[c.id] ? [[c.id, feeds[c.id]]] : [])))
+      replaceAll(restored.doc, { ...kept, ...restored.feeds })
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
@@ -445,7 +433,7 @@ function registerIpc(): void {
     return { ok: true, path: res.filePath }
   })
   ipcMain.handle('demo:load', () => {
-    store.snapshot(`before-demo-${Date.now()}`)
+    store.snapshot(`before-demo-${Date.now()}`, makeBackup(doc, feeds, Date.now()))
     const demo = demoData(Date.now(), doc.settings.timezone)
     replaceAll({ ...demo.doc, settings: { ...doc.settings }, ui: { ...doc.ui, date: today() } }, demo.feeds)
     return { ok: true }

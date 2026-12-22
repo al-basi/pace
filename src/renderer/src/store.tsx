@@ -1,6 +1,6 @@
 import type { ChatGptCommand, ChatGptView } from '../../core/chatgpt'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { buildOccurrences, termStartOf } from '../../core/occurrences'
+import { buildOccurrences, localEventTimes, termStartOf } from '../../core/occurrences'
 import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
@@ -32,11 +32,11 @@ export interface ChatAttachment {
 }
 
 interface Api {
-  getState(): Promise<{ doc: Doc; feeds: Feeds; undo: string | null; redo: string | null; info: AppInfo }>
+  getState(): Promise<{ doc: Doc; feeds: Feeds; undo: string | null; redo: string | null; undoId: number; info: AppInfo }>
   dispatch(action: Action): void
   undo(): void
   redo(): void
-  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; toast?: string }) => void): void
+  onState(cb: (s: { doc: Doc; undo: string | null; redo: string | null; undoId: number; toast?: string }) => void): void
   onFeeds(cb: (f: Feeds) => void): void
   onNotify(cb: (n: { kind: string; proposalId?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
@@ -157,7 +157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [doc, setDoc] = useState<Doc | null>(null)
   const [feeds, setFeeds] = useState<Feeds>({})
   const [info, setInfo] = useState<AppInfo | null>(null)
-  const [labels, setLabels] = useState<{ undo: string | null; redo: string | null }>({ undo: null, redo: null })
+  const [labels, setLabels] = useState<{ undo: string | null; redo: string | null; newest: number }>({ undo: null, redo: null, newest: 0 })
   const [now, setNow] = useState(Date.now())
   const [toasts, setToasts] = useState<Toast[]>([])
   const [compare, setCompare] = useState(false)
@@ -180,15 +180,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setDoc(s.doc)
       setFeeds(s.feeds)
       setInfo(s.info)
-      setLabels({ undo: s.undo, redo: s.redo })
+      setLabels({ undo: s.undo, redo: s.redo, newest: s.undoId })
       if (s.info.warning) toast(s.info.warning, { error: true })
     })
     api.onState((s) => {
       setDoc(s.doc)
       setLabels((prev) => {
         // A new undo entry means the user just changed something: offer to undo it.
-        if (s.undo && !s.toast && s.undo !== prev.undo) toast(s.undo, { undo: true })
-        return { undo: s.undo, redo: s.redo }
+        if (s.undo && !s.toast && s.undoId > prev.newest) toast(s.undo, { undo: true })
+        return { undo: s.undo, redo: s.redo, newest: Math.max(prev.newest, s.undoId) }
       })
       if (s.toast) toast(s.toast)
     })
@@ -250,13 +250,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           calendarId: ev.calendarId,
           calendarName: ev.calendarName,
           title: ev.title,
-          start: ev.start,
-          end: ev.end,
-          allDay: false,
+          ...localEventTimes(ev, tz),
+          allDay: !!ev.allDay,
           notes: ev.notes,
           location: ev.location,
           done: false,
-          subjectId: ev.subjectId,
+          subjectId: ev.subjectId ?? undefined,
           category: ev.category ?? 'other',
           linkedLectureKeys: ev.linkedLectureKeys,
           color: subject?.color ?? calendars.get(ev.calendarId)?.color ?? '#8B5CF6',

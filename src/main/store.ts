@@ -10,7 +10,7 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { sanitizeDoc, sanitizeFeed } from '../core/backup'
+import { readBackup, sanitizeFeed, type Backup } from '../core/backup'
 import { defaultDoc } from '../core/defaults'
 import type { Doc, FeedData, Feeds } from '../core/types'
 
@@ -46,7 +46,7 @@ export class Store {
 
   private tryRead(path: string, today: string): Doc | null {
     try {
-      return sanitizeDoc(JSON.parse(readFileSync(path, 'utf8')), today)
+      return readBackup(readFileSync(path, 'utf8'), today).doc
     } catch {
       return null
     }
@@ -149,15 +149,10 @@ export class Store {
     }
   }
 
-  /** Copy of the current file, e.g. before importing a backup over it. */
-  snapshot(label: string): void {
+  /** Everything as it is now, calendars included, before something replaces it. Throws if it cannot be written. */
+  snapshot(label: string, backup: Backup): void {
     this.flush()
-    if (!existsSync(this.file)) return
-    try {
-      copyFileSync(this.file, join(this.snapDir, `chroniq-${label}.json`))
-    } catch {
-      /* ignore */
-    }
+    atomicWrite(join(this.snapDir, `chroniq-${label}.json`), JSON.stringify(backup))
   }
 
   private dailySnapshot(today: string): void {

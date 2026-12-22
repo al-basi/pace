@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { defaultDoc } from '../src/core/defaults'
+import { reduce, type Action } from '../src/core/reducer'
+import type { Doc, LocalEvent, Proposal } from '../src/core/types'
+import { travel } from '../src/core/undo'
+
+const start = (): Doc => {
+  const d = defaultDoc('2026-12-22')
+  return { ...d, calendars: [{ id: 'a', name: 'A', color: '#112233', visible: true, kind: 'local' }, { id: 'b', name: 'B', color: '#112233', visible: true, kind: 'local' }] }
+}
+const event = (id: string, title = id): LocalEvent => ({ id, calendarId: 'a', title, start: 1, end: 2 })
+const run = (doc: Doc, ...actions: Action[]) => actions.reduce(reduce, doc)
+/** Does `action`, then `later`, then undoes only `action`. */
+const undone = (doc: Doc, action: Action, ...later: Action[]) => {
+  const after = reduce(doc, action)
+  const now = run(after, ...later)
+  return { now, back: travel(now, after, doc), again: travel(travel(now, after, doc), doc, after) }
+}
+
+describe('undo', () => {
+  it('leaves a calendar hidden that was hidden after the action', () => {
+    const { now, back, again } = undone(start(), { type: 'event/add', event: event('e') }, { type: 'calendar/update', id: 'b', patch: { visible: false } })
+    expect(back.events).toEqual([])
+    expect(back.calendars[1].visible).toBe(false)
+    expect(again).toEqual(now)
+  })
+
+  it('keeps a suggestion that arrived after another was accepted', () => {
+    const p = (id: string): Proposal => ({ id, createdAt: 1, source: 'mcp', rationale: '', status: 'pending', changes: [{ id: `${id}1`, op: 'create_event', status: 'pending', calendar: 'A', title: 'x', start: 1, end: 2 }] })
+    const doc = run(start(), { type: 'proposal/add', proposal: p('one') })
+    const { back } = undone(doc, { type: 'proposal/resolve', proposalId: 'one', accept: ['one1'], reject: [], at: 5 }, { type: 'proposal/add', proposal: p('two') })
+    expect(back.events).toEqual([])
+    expect(back.proposals.map((x) => [x.id, x.status])).toEqual([['one', 'pending'], ['two', 'pending']])
+  })
+
+  it('brings back a deleted view, and the views that used a deleted calendar', () => {
+    const doc = run(start(), { type: 'view/add', view: { id: 'v', name: 'V', calendarIds: ['a', 'b'], categories: null } }, { type: 'ui/update', patch: { viewId: 'v' } })
+    const gone = undone(doc, { type: 'view/remove', id: 'v' }, { type: 'ui/update', patch: { date: '2027-01-01' } }).back
+    expect([gone.views, gone.ui.viewId, gone.ui.date]).toEqual([doc.views, 'v', '2027-01-01'])
+    expect(undone(doc, { type: 'calendar/remove', id: 'a' }).back.views).toEqual(doc.views)
+  })
+
+  it('changes back only the field that was changed', () => {
+    const doc = run(start(), { type: 'event/add', event: event('e', 'Old') })
+    const { back } = undone(doc, { type: 'event/update', id: 'e', patch: { title: 'New' } }, { type: 'event/update', id: 'e', patch: { notes: 'Later' } })
+    expect(back.events[0]).toMatchObject({ title: 'Old', notes: 'Later' })
+  })
+
+  it('puts deleted things back where they stood, and moved things in their old order', () => {
+    const doc = run(start(), ...['1', '2', '3', '4'].map((id): Action => ({ type: 'event/add', event: event(id) })))
+    expect(undone(doc, { type: 'event/remove', id: '2' }, { type: 'event/add', event: event('5') }).back.events.map((e) => e.id)).toEqual(['1', '2', '3', '4', '5'])
+    const widgets = doc.widgets.map((w) => w.id)
+    const move = undone(doc, { type: 'widget/move', id: widgets[0], to: 3 })
+    expect(move.now.widgets.map((w) => w.id)).not.toEqual(widgets)
+    expect(move.back.widgets.map((w) => w.id)).toEqual(widgets)
+    expect(move.again.widgets).toEqual(move.now.widgets)
+  })
+
+  it('undoes a tick without touching later ticks', () => {
+    const { back } = undone(start(), { type: 'done/set', key: 'f:x', done: true, at: 1 }, { type: 'done/set', key: 'f:y', done: true, at: 2 })
+    expect(back.overlays).toEqual({ y: { done: true, doneAt: 2 } })
+  })
+})

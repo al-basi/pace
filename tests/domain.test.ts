@@ -456,7 +456,7 @@ describe('repeat, views and layout', () => {
     d = reduce(d, { type: 'event/addMany', events: copies, series: { eventId: 'r0', seriesId: 'S' } })
     expect(d.events.filter((e) => e.seriesId === 'S').map((e) => e.id)).toEqual(['r0', 'r1', 'r2', 'r3'])
     expect(undoLabel({ type: 'event/addMany', events: copies })).toBe('Events added')
-    const later = reduce(d, { type: 'event/removeSeries', seriesId: 'S', from: NOW + 2 * 7 * DAY })
+    const later = reduce(d, { type: 'event/removeSeries', seriesId: 'S', from: 'r2' })
     expect(later.events.filter((e) => e.seriesId === 'S').map((e) => e.id)).toEqual(['r0', 'r1'])
     expect(reduce(d, { type: 'event/removeSeries', seriesId: 'S' }).events.some((e) => e.seriesId === 'S')).toBe(false)
     // Copies aimed at a subscribed calendar are refused.

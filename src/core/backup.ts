@@ -67,7 +67,7 @@ function event(v: unknown, calendarIds: Set<string>): LocalEvent | null {
     notes: optStr(v.notes),
     done: v.done === true || undefined,
     doneAt: optNum(v.doneAt),
-    subjectId: optStr(v.subjectId),
+    subjectId: v.subjectId === null ? null : optStr(v.subjectId),
     category: optCategory(v.category),
     linkedLectureKeys: Array.isArray(v.linkedLectureKeys) && v.linkedLectureKeys.length ? strList(v.linkedLectureKeys) : undefined,
     seriesId: optStr(v.seriesId)
