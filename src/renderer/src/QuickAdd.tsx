@@ -1,36 +1,141 @@
 // Type an event in plain words. The preview shows how it was understood before anything is added.
 
-import { CalendarPlus, Sparkles } from 'lucide-react'
+import { CalendarPlus, EyeOff, Repeat, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { parseQuickAdd } from '../../core/quickadd'
-import { addDays, atTime, fmtDayLong, fmtHHMM } from '../../core/time'
-import type { LocalEvent } from '../../core/types'
-import { newId } from '../../core/util'
+import { buildOccurrences } from '../../core/occurrences'
+import { eventsFrom, findCalendar, parseQuickAdd, type QuickAddResult, type QuickRepeat } from '../../core/quickadd'
+import { WEEKDAYS, addDays, dayKey, diffDays, fmtDayLong, fmtDayShort, fmtTime, minutesOfDay, weekdayOf } from '../../core/time'
+import type { Calendar, LocalEvent, Occurrence } from '../../core/types'
 import { defaultCalendarId, useUi } from './app-context'
+import { ClassMark } from './ClassMark'
 import { t } from './i18n'
 import { useStore } from './store'
 import { colorVar, cx } from './ui'
 
-const EXAMPLES = ['Math exercise fri 14-16', 'Dentist tomorrow 9:30 for 45min', 'Hand in report 25.11', 'Gym mon 6pm #personal']
+interface Draft {
+  parsed: QuickAddResult
+  events: LocalEvent[]
+  /** The first event as the calendar will show it, with its class and colour. */
+  first?: Occurrence
+  calendar?: Calendar
+  /** Why the new event would not be seen where the user ends up. */
+  hidden?: string
+}
+
+/** Reads the text into the events it would make. `day` is the open day in the day panel. */
+export function useQuickAdd(text: string, day?: string): { draft: Draft | null; add(): boolean } {
+  const { doc, tz, today, now, activeView, subjects, dispatch, toast } = useStore()
+
+  const draft = useMemo((): Draft | null => {
+    const local = doc.calendars.filter((c) => c.kind === 'local')
+    const parsed = parseQuickAdd(text, today, doc.settings.defaultEventMinutes, { day, now: minutesOfDay(now, tz), calendars: local })
+    if (!parsed) return null
+    const calendar = (parsed.calendarHint && findCalendar(parsed.calendarHint, local)) || local.find((c) => c.id === defaultCalendarId(doc))
+    const events = eventsFrom(parsed, calendar?.id ?? '', tz)
+    if (!calendar) return { parsed, events }
+    const [first] = buildOccurrences({ ...doc, events: events.slice(0, 1) }, {}, { from: -Infinity, to: Infinity, includeHidden: true })
+    const subject = first.subjectId ? subjects.get(first.subjectId) : undefined
+
+    const inWeekend = (e: LocalEvent) => {
+      const from = e.date ?? dayKey(e.start, tz)
+      const last = e.endDate ? addDays(e.endDate, -1) : dayKey(e.end - 1, tz)
+      return diffDays(from, last) < 2 && [from, last].every((d) => [0, 6].includes(weekdayOf(d)))
+    }
+    let hidden: string | undefined
+    if (activeView && (activeView.calendarIds?.includes(calendar.id) === false || activeView.categories?.includes(first.category) === false)) hidden = t('Hidden by the view "{name}"', { name: activeView.name })
+    else if (!activeView?.calendarIds && !calendar.visible) hidden = t('{name} is hidden', { name: calendar.name })
+    else if (subject?.hide?.includes(first.category)) hidden = t('{code} hides this type of event', { code: subject.code })
+    // The day panel shows its own day, weekend or not. So do day view and the list.
+    else if (!doc.settings.showWeekends && ['week', 'month'].includes(doc.ui.view) && events.some((e, i) => (parsed.dates?.[i] ?? parsed.date) !== day && inWeekend(e))) hidden = t('Weekends are hidden')
+    return { parsed, events, first, calendar, hidden }
+  }, [text, day, today, now, tz, doc, activeView, subjects])
+
+  const add = () => {
+    if (!draft) return false
+    if (!draft.calendar) {
+      toast(t('Add a calendar of your own first. Subscribed calendars are read-only.'), { error: true })
+      return false
+    }
+    dispatch(draft.events.length === 1 ? { type: 'event/add', event: draft.events[0] } : { type: 'event/addMany', events: draft.events })
+    return true
+  }
+  return { draft, add }
+}
+
+function repeatText({ unit, every, weekdays = [] }: QuickRepeat): string {
+  if (unit === 'week') {
+    if (weekdays.length === 5 && every === 1 && !weekdays.some((d) => d === 0 || d === 6)) return t('Every weekday')
+    const days = weekdays.map((d) => t(WEEKDAYS[d])).join(', ')
+    return every === 1 ? t('Every {days}', { days }) : every === 2 ? t('Every other {days}', { days }) : t('Every {n} weeks, {days}', { n: every, days })
+  }
+  if (every === 1) return t({ day: 'Every day', month: 'Every month', year: 'Every year' }[unit])
+  return t({ day: 'Every {n} days', month: 'Every {n} months', year: 'Every {n} years' }[unit], { n: every })
+}
+
+/** When, how often, where, and whether it will be seen: the text as it was understood. */
+export function QuickPreview({ draft: { parsed, events, first, calendar, hidden } }: { draft: Draft }) {
+  const { doc, tz, today, subjects } = useStore()
+  const { date, dates, lastDate, repeat, allDay } = parsed
+  const subject = first?.subjectId ? subjects.get(first.subjectId) : undefined
+  const year = (day: string) => (day.slice(0, 4) === today.slice(0, 4) ? '' : ` ${day.slice(0, 4)}`)
+  const long = (day: string) => fmtDayLong(day) + year(day)
+  const short = (day: string) => fmtDayShort(day) + year(day)
+
+  const days = lastDate ? t('{from} to {to}', { from: short(date), to: short(lastDate) }) : dates && !repeat ? dates.map(short).join(', ') : long(date)
+  // The saved times, not the typed ones, so the preview cannot promise something else.
+  const clock = (ms: number) => fmtTime(ms, tz, doc.settings.hour12)
+  const nights = !allDay ? diffDays(date, dayKey(events[0].end - 1, tz)) : 0
+  let when = `${days}, ${t('all day')}`
+  if (!allDay) {
+    const [from, to] = [clock(events[0].start), clock(events[0].end)]
+    when = nights > 1 ? t('{from} to {to}', { from: `${short(date)} ${from}`, to: `${short(addDays(date, nights))} ${to}` }) : `${days}, ${from}–${to}${nights ? ` ${t('the next day')}` : ''}`
+  }
+
+  return (
+    <span className="quick-when">
+      <span>{when}</span>
+      {repeat && (
+        <span>
+          <Repeat size={13} />
+          {t('{every} until {day}, {n} times', { every: repeatText(repeat), day: short(dates!.at(-1)!).slice(4), n: dates!.length })}
+        </span>
+      )}
+      {calendar && (
+        <span>
+          <i className="quick-dot" style={colorVar(calendar.color)} />
+          {calendar.name}
+          {subject && (
+            <span className="quick-class">
+              <ClassMark s={subject} plain />
+              {subject.code}
+            </span>
+          )}
+        </span>
+      )}
+      {hidden && (
+        <span className="quick-hidden">
+          <EyeOff size={13} />
+          {hidden}
+        </span>
+      )}
+    </span>
+  )
+}
 
 export function QuickAdd({ onClose }: { onClose(): void }) {
-  const { doc, tz, today, dispatch, toast } = useStore()
+  const { doc } = useStore()
   const ui = useUi()
   const [text, setText] = useState('')
   const [choice, setChoice] = useState<0 | 1>(0)
-  const parsed = useMemo(() => parseQuickAdd(text, today, doc.settings.defaultEventMinutes), [text, today, doc.settings.defaultEventMinutes])
-  const local = doc.calendars.filter((c) => c.kind === 'local')
-  const hinted = parsed?.calendarHint ? local.find((c) => c.name.toLowerCase().replace(/\s+/g, '').startsWith(parsed.calendarHint!.toLowerCase())) : undefined
-  const calendar = hinted ?? local.find((c) => c.id === defaultCalendarId(doc))
+  const quick = useQuickAdd(text)
+  const { draft } = quick
+  // An example that names a calendar has to name one that exists.
+  const own = doc.calendars.find((c) => c.kind === 'local' && /^[\p{L}\p{N} ]+$/u.test(c.name))
+  const examples = ['Math exercise fri 14-16', 'Dentist tomorrow 9:30 for 45min', 'Yoga every monday 18-19', 'Ski trip 27.12-30.12', ...(own ? [`Gym mon 6pm #${own.name.toLowerCase().replace(/ /g, '')}`] : [])]
 
   const add = () => {
-    if (!parsed) return
-    if (!calendar) return toast('Add a calendar of your own first. Subscribed calendars are read-only.', { error: true })
-    const ev: LocalEvent = parsed.allDay
-      ? { id: newId(), calendarId: calendar.id, title: parsed.title, start: 0, end: 0, allDay: true, date: parsed.date, endDate: addDays(parsed.date, 1) }
-      : { id: newId(), calendarId: calendar.id, title: parsed.title, start: atTime(parsed.date, parsed.startMin!, tz), end: atTime(parsed.date, parsed.endMin!, tz) }
-    dispatch({ type: 'event/add', event: ev })
-    ui.goTo(parsed.date)
+    if (!quick.add()) return
+    ui.goTo(draft!.parsed.date)
     onClose()
   }
   const ask = () => {
@@ -44,6 +149,7 @@ export function QuickAdd({ onClose }: { onClose(): void }) {
       <div className="quick" role="dialog" aria-modal="true" aria-label={t('Add event')}>
         <input
           autoFocus
+          spellCheck={false}
           value={text}
           placeholder={t('Math exercise fri 14-16')}
           aria-label={t('Describe the event')}
@@ -57,17 +163,13 @@ export function QuickAdd({ onClose }: { onClose(): void }) {
             if (e.key === 'Enter') (choice === 0 ? add : ask)()
           }}
         />
-        {parsed ? (
+        {draft ? (
           <div className="quick-options" role="listbox">
-            <button type="button" role="option" aria-selected={choice === 0} className={cx('quick-option', choice === 0 && 'on')} onMouseEnter={() => setChoice(0)} onClick={add} style={colorVar(calendar?.color ?? '#888')}>
+            <button type="button" role="option" aria-selected={choice === 0} className={cx('quick-option', choice === 0 && 'on')} onMouseEnter={() => setChoice(0)} onClick={add} style={colorVar(draft.first?.color ?? '#888')}>
               <CalendarPlus size={16} />
               <span className="quick-main">
-                <strong>{parsed.title}</strong>
-                <span>
-                  {fmtDayLong(parsed.date)}
-                  {parsed.allDay ? `, ${t('all day')}` : `, ${fmtHHMM(parsed.startMin!)}–${fmtHHMM(parsed.endMin!)}`}
-                  {calendar ? ` ${t('in')} ${calendar.name}` : ''}
-                </span>
+                <strong>{draft.parsed.title}</strong>
+                <QuickPreview draft={draft} />
               </span>
               <kbd>Enter</kbd>
             </button>
@@ -84,7 +186,7 @@ export function QuickAdd({ onClose }: { onClose(): void }) {
           <div className="quick-help">
             <p>{t('Write what and when. Add #calendar to choose a calendar. Try:')}</p>
             <div className="quick-examples">
-              {EXAMPLES.map((ex) => (
+              {examples.map((ex) => (
                 <button key={ex} type="button" onClick={() => setText(ex)}>
                   {ex}
                 </button>

@@ -456,6 +456,7 @@ input.panel-title:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 12px 16px 16px;
   border-top: 1px solid var(--line);
   color: var(--muted);
@@ -463,6 +464,12 @@ input.panel-title:hover {
 
 .peek-add input {
   flex: 1;
+  color: var(--ink);
+}
+
+.peek-add .quick-when {
+  flex-basis: 100%;
+  padding-left: 23px;
 }
 
 /* Subject page */
@@ -1059,6 +1066,49 @@ input.panel-title:hover {
 .quick-main span {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+.quick-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.quick-when > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quick-when > span:first-child {
+  flex-basis: 100%;
+  color: var(--ink);
+}
+
+.quick-when svg {
+  flex: none;
+}
+
+.quick-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: var(--r-full);
+  background: var(--c);
+}
+
+.quick-class {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.quick-when > .quick-hidden {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* ---- Settings ---- */
