@@ -14,7 +14,7 @@ Defined in `src/core/tools.ts` and used by both entrances.
 | `get_lecture_backlog` | Held but unreviewed lectures per subject |
 | `get_planning_rules` | The planning rules, current time and time zone |
 | `find_free_time` | Free slots after applying the rules |
-| `get_canvas` | Announcements and grades from the school's Canvas, marked as written by others |
+| `get_canvas` | Announcements and grades from the school's Canvas, marked as written by others. Only when the switch on the Canvas screen is on |
 | `propose_changes` | Files a proposal for the user to review |
 | `ask_user` | Shows a question in the chat (built-in chat only) |
 

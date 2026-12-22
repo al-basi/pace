@@ -82,6 +82,8 @@ export interface CanvasChoices {
   courses: Record<string, ID | null>
   /** Hand-ins the user removed, by their id in Canvas. */
   removed: string[]
+  /** Whether the assistant may read announcements and grades. Not chosen: see `assistantReads`. */
+  assistant?: boolean
 }
 
 /** Something to do, with no time of its own until it is planned. */

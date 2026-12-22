@@ -5,7 +5,7 @@
 import { DAY, HOUR, addDays, atTime, dayKey, zonedParts } from '../../core/time'
 import type { Fetch } from './client'
 
-export type FakeFailure = 'offline' | 'tokenRejected' | 'refused' | 'busy' | 'busyOnce' | 'server' | 'moved' | 'webPage' | 'foreignPage' | 'huge'
+export type FakeFailure = 'offline' | 'tokenRejected' | 'loggedOut' | 'refused' | 'busy' | 'busyOnce' | 'server' | 'moved' | 'webPage' | 'foreignPage' | 'huge'
 
 export interface FakeHandIn {
   id: number
@@ -31,6 +31,10 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
   const at = (days: number, h = 23, m = 59) => atTime(addDays(today, days), h * 60 + m, tz)
   const fake = {
     token: '7~stand-in-token-that-must-never-be-seen',
+    /** The login as it is now. Canvas renews it when it is used, and the old one then no longer works here. */
+    cookie: 'canvas_session=stand-in-login-that-must-never-be-seen-0',
+    /** Set = the next answer renews the login. */
+    renews: false,
     feedPath: '/feeds/calendars/user_stand-in-link-that-must-never-be-seen.ics',
     failure: null as FakeFailure | null,
     /** Courses that keep their announcements to themselves. */
@@ -100,8 +104,8 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
         message: '<p>Kom innom kontoret mellom 10 og 12.</p>'
       }
     ] as Record<string, unknown>[],
-    /** What the app asked for, and with which token. */
-    requests: [] as { url: string; bearer: string | null }[],
+    /** What the app asked for, and with which token or login. */
+    requests: [] as { url: string; bearer: string | null; cookie: string | null }[],
     /** Addresses the app opened in the browser. */
     opened: [] as string[],
     /** System notifications the app would have shown. */
@@ -137,7 +141,8 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
   fake.fetch = async (address, init) => {
     const url = new URL(address)
     const bearer = new Headers(init?.headers).get('authorization')?.replace('Bearer ', '') ?? null
-    fake.requests.push({ url: address, bearer })
+    const cookie = new Headers(init?.headers).get('cookie')
+    fake.requests.push({ url: address, bearer, cookie })
     init?.signal?.throwIfAborted()
     if (url.origin !== SCHOOL || fake.failure === 'offline') throw new TypeError(`fetch failed: ${address}`)
     if (fake.failure === 'busyOnce') {
@@ -151,12 +156,25 @@ export function fakeCanvas(now: () => number = Date.now, tz = 'Europe/Oslo') {
     if (fake.failure === 'huge') return new Response('x', { headers: { 'content-length': '99000000' } })
     if (url.pathname === fake.feedPath) return new Response(ical(), { headers: { 'content-type': 'text/calendar' } })
     if (!url.pathname.startsWith('/api/v1/')) return new Response('Not found', { status: 404 })
-    if (bearer !== fake.token || fake.failure === 'tokenRejected') return json({ errors: [{ message: 'Invalid access token.' }] }, { 'WWW-Authenticate': 'Bearer realm="canvas-lms"' }, 401)
+    // A login ended in another browser: Canvas leaves the header out.
+    if (fake.failure === 'loggedOut') return json({ errors: [{ message: 'An error occurred.', error_code: 'unauthorized' }] }, {}, 401)
+    if ((bearer !== fake.token && cookie !== fake.cookie) || fake.failure === 'tokenRejected') return json({ errors: [{ message: 'Invalid access token.' }] }, { 'WWW-Authenticate': 'Bearer realm="canvas-lms"' }, 401)
     if (fake.failure === 'refused') return json({ status: 'unauthorized', errors: [{ message: 'user not authorized to perform that action' }] }, {}, 403)
+
+    if (fake.renews && cookie) {
+      fake.renews = false
+      fake.cookie = fake.cookie.replace(/\d+$/, (n) => String(Number(n) + 1))
+      const answer = await fake.fetch(address, { ...init, headers: { cookie: fake.cookie } })
+      answer.headers.append('set-cookie', `${fake.cookie}; path=/; secure; HttpOnly`)
+      answer.headers.append('set-cookie', 'something_else=1; path=/')
+      return answer
+    }
 
     const q = url.searchParams
     const range = (ms: number) => ms >= Date.parse(q.get('start_date') ?? '') && ms <= Date.parse(q.get('end_date') ?? '')
     switch (url.pathname.slice('/api/v1/'.length)) {
+      case 'users/self':
+        return json({ id: '1', name: 'Student' })
       case 'courses':
         return pages(url, [
           ...fake.courses.map(({ score, grade, ...c }) => ({ ...c, id: String(c.id), workflow_state: 'available', enrollments: [{ type: 'student', enrollment_state: 'active', ...(q.getAll('include[]').includes('total_scores') ? { computed_current_score: score ?? null, computed_current_grade: grade ?? null } : {}) }] })),

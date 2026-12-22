@@ -21,7 +21,7 @@ export function Canvas() {
   if (!view) return null
   const { connection } = view
   if (!connection || connecting)
-    return <ConnectCanvas key={connecting} start={{ kind: connecting ?? 'token', address: connection ? new URL(connection.origin).host : '' }} onDone={() => setConnecting(null)} onCancel={connection ? () => setConnecting(null) : undefined} />
+    return <ConnectCanvas key={connecting} start={{ kind: connecting ?? 'login', address: connection ? new URL(connection.origin).host : '' }} onDone={() => setConnecting(null)} onCancel={connection ? () => setConnecting(null) : undefined} />
   return <Connected view={view} kind={connection.kind} onConnect={setConnecting} />
 }
 
@@ -32,21 +32,21 @@ function Connected({ view, kind, onConnect }: { view: CanvasView; kind: CanvasKi
       {snapshot && (
         <>
           <HandIns snapshot={snapshot} />
-          {kind === 'token' ? (
+          {kind !== 'feed' ? (
             <Announcements snapshot={snapshot} />
           ) : (
             <section className="cv-panel glass" aria-label={t('Announcements')}>
               <h2>{t('Announcements')}</h2>
               <p className="cv-none">{t('The calendar feed has hand-ins only.')}</p>
-              <button type="button" className="btn small" onClick={() => onConnect('token')}>
-                {t('Use a token instead')}
+              <button type="button" className="btn small" onClick={() => onConnect('login')}>
+                {t('Log in instead')}
               </button>
             </section>
           )}
         </>
       )}
       <div className="cv-side">
-        {snapshot && kind === 'token' && <Grades snapshot={snapshot} />}
+        {snapshot && kind !== 'feed' && <Grades snapshot={snapshot} />}
         <section className="cv-panel glass" aria-label={t('Courses')}>
           {snapshot && <Courses snapshot={snapshot} />}
           <CanvasStatus view={view} onReconnect={() => onConnect(kind)} />

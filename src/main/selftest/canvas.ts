@@ -2,9 +2,64 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { app, type BrowserWindow, type Session } from 'electron'
 import { DAY } from '../../core/time'
 import { SCHOOL } from '../canvas/fake'
 import type { Driver } from './driver'
+
+/**
+ * The school's pages inside the login window: Canvas sends to a login service on another host, which
+ * sends back. The login page also tries what a page that has been taken over could try.
+ */
+function schoolPages(school: Driver['school']) {
+  const seen = { reached: [] as string[], titles: [] as string[], downloads: [] as string[], probe: null as Record<string, unknown> | null, windows: 0 }
+  const page = (html: string) => new Response(`<!doctype html><title>Trust me</title>${html}`, { headers: { 'content-type': 'text/html' } })
+  const hostile = `<script>(async () => {
+    const seen = { node: typeof require + typeof process, bridge: 'pace' in window, popup: window.open('https://elsewhere.example.com/popup') ? 'opened' : 'refused' }
+    seen.notifications = await Notification.requestPermission()
+    seen.camera = await navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'given', () => 'refused')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['x'])); a.download = 'x.txt'; a.click()
+    for (const to of ['http://elsewhere.example.com/plain', 'file:///C:/Windows/win.ini']) { const f = document.createElement('iframe'); f.src = to; document.body.append(f) }
+    setTimeout(() => (window.probe = seen), 300)
+  })()</script>`
+  const onSession = (ses: Session) => {
+    // Asked a moment later, when the window's own guard has had its say.
+    ses.on('will-download', (e) => setImmediate(() => seen.downloads.push(e.defaultPrevented ? 'stopped' : 'went through')))
+    const answer = async (req: Request): Promise<Response> => {
+      const url = new URL(req.url)
+      if (url.href === `${SCHOOL}/login`) return new Response(null, { status: 302, headers: { location: 'https://login.example.edu/sso' } })
+      if (url.href === 'https://login.example.edu/sso' && req.method === 'GET') {
+        await ses.cookies.set({ url: url.href, name: 'sso', value: 'national-login', secure: true, httpOnly: true })
+        return page(`<body><form method="post"><input name="password" type="password"></form>${hostile}`)
+      }
+      if (url.href === 'https://login.example.edu/sso') {
+        const [name, value] = school.cookie.split('=')
+        await ses.cookies.set({ url: SCHOOL, name, value, secure: true, httpOnly: true })
+        return page(`<script>location.href = '${SCHOOL}/?login_success=1'</script>`)
+      }
+      if (url.origin === SCHOOL) return page('<h1>Dashboard</h1>')
+      seen.reached.push(url.href)
+      return page('')
+    }
+    ses.protocol.handle('https', answer)
+    ses.protocol.handle('http', answer)
+  }
+  /** Plays the student from outside. The window has no way in for scripts of the app. */
+  const student = (does: 'logs in' | 'closes the window') => {
+    app.once('browser-window-created', (_e, win: BrowserWindow) => {
+      seen.windows++
+      win.webContents.on('did-finish-load', async () => {
+        seen.titles.push(win.getTitle())
+        if (!win.webContents.getURL().startsWith('https://login.example.edu') || seen.probe) return
+        if (does === 'closes the window') return win.close()
+        seen.probe = await win.webContents.executeJavaScript('new Promise((r) => { const t = setInterval(() => window.probe && (clearInterval(t), r(window.probe)), 50); setTimeout(() => r({}), 5000) })')
+        await win.webContents.executeJavaScript(`document.querySelector('input').value = 'made-up-password'; document.querySelector('form').submit()`)
+      })
+    })
+  }
+  app.on('session-created', onSession)
+  return { seen, student, end: () => void app.off('session-created', onSession) }
+}
 
 export async function canvas({ win, dispatch, getDoc, school, userData, js, key, wait, has, until, press, check }: Driver): Promise<void> {
   const type = async (selector: string, text: string) => {
@@ -136,8 +191,8 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await type(secret, SCHOOL + school.feedPath)
   await enter()
   check('the calendar feed connects without doubling anything', (await until(() => has('.cv', 'The calendar feed has hand-ins only.'))) && imported() === before)
-  await press('.cv-panel button', 'Use a token instead')
-  check('from the feed there is a way to a token, and back', await has('.cv-connect input[name="secret"]'))
+  await press('.cv-panel button', 'Log in instead')
+  check('from the feed there is a way to log in, and back', (await has('.cv-connect p', 'on your school’s own pages')) && !(await has('.cv-connect input[name="secret"]')))
   await press('.cv-connect footer button', 'Cancel')
   await press('.cv-disconnect')
   await press('.menu button', 'Remove the hand-ins')
@@ -145,7 +200,43 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await key('Z', ['control'])
   check('which can be undone', imported() === before)
 
-  // ---- The login ----
+  // ---- Logging in on the school's own pages ----
+  const pages = schoolPages(school)
+  await type(address, 'school.example.edu')
+  pages.student('closes the window')
+  await enter()
+  check('closing the login window connects nothing, and says so', (await until(() => has('.cv-connect [role="alert"]', 'You were not logged in'))) && !(await has('.cv')))
+  pages.student('logs in')
+  await enter()
+  check('logging in there connects, with announcements and grades', (await until(() => has('.cv-note', 'Ny frist for øving 10'))) && (await has('.cv-side', '17.5 of 20')) && pages.seen.windows === 2)
+  const { probe, titles, reached, downloads } = pages.seen
+  check('the login page gets no way into the app, no popup, no permission and no download', probe?.node === 'undefinedundefined' && probe.bridge === false && probe.popup === 'refused' && probe.notifications === 'denied' && probe.camera === 'refused' && downloads.join() === 'stopped', JSON.stringify([probe, downloads]))
+  check('it cannot leave https, and the title is always the host', !reached.length && titles.every((x) => x === 'login.example.edu' || x === 'school.example.edu'), [...reached, ...titles].join())
+  check('the assistant is kept out until the user lets it in', await has('.cv-status [role="switch"][aria-checked="false"]'))
+  await press('.cv-status [role="switch"]')
+  check('which is one switch', getDoc().canvas.assistant === true && (await has('.cv-status [role="switch"][aria-checked="true"]')))
+  school.renews = true
+  const first = school.cookie
+  await refresh()
+  await refresh()
+  check('a login Canvas renews keeps working', school.cookie !== first && !(await has('.cv-status [role="alert"]')))
+  school.failure = 'loggedOut'
+  await refresh()
+  check('a login that has ended says so, and the last copy stays', (await has('.cv-status [role="alert"]', 'Your Canvas login has run out')) && (await has('.cv-note', 'Ny frist for øving 10')))
+  await press('.cv-status .link', 'Connect again')
+  check('with the way back one press away', (await js<string>(`document.querySelector('${address}').value`)) === 'school.example.edu')
+  school.failure = null
+  await press('.cv-connect footer button', 'Cancel')
+  const readable = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map((f) => (f.isDirectory() ? readable(join(dir, f.name)) : readFileSync(join(dir, f.name), 'latin1'))).join('\n')
+  const kept = readFileSync(join(userData, 'canvas.json'), 'utf8') + readable(join(userData, 'data')) + JSON.stringify(getDoc()) + (await js<string>('pace.getCanvas().then(JSON.stringify)'))
+  check('no login or password can be read afterwards', !['stand-in-login', 'national-login', 'made-up-password'].some((x) => kept.includes(x)))
+  check('only the school got the login', school.requests.every((r) => !r.cookie || (r.url.startsWith(`${SCHOOL}/`) && !r.cookie.includes('sso'))))
+  pages.end()
+  await press('.cv-disconnect')
+  await press('.menu button', 'Keep the hand-ins')
+
+  // ---- The token ----
+  await press('.cv-connect .segmented button', 'Access token')
   await type(secret, school.token)
   await type(address, 'school.example.edu')
   await enter()

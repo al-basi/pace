@@ -18,6 +18,7 @@ import type { Calendar, Doc, Feeds } from '../core/types'
 import { newId, pickColor } from '../core/util'
 import { openConnection, type CanvasConnection } from './canvas/connection'
 import type { fakeCanvas } from './canvas/fake'
+import { logIn } from './canvas/login'
 import { PROVIDERS, detectProviders, type BridgeCommand, type ChatImage } from './chat'
 import { ChatProblem, openAccount, type ChatGptAccount, type Vault } from './chatgpt/account'
 import type { fakeOpenAi } from './chatgpt/fake'
@@ -195,6 +196,7 @@ function openCanvas(): void {
     fetch: fakeSchool?.fetch ?? ((url, init) => fetch(url, init)),
     sleep: (ms) => new Promise((r) => setTimeout(r, fakeSchool ? 0 : ms)),
     vault,
+    logIn: (origin, works, signal) => logIn(origin, works, signal, !fakeSchool),
     now: () => Date.now(),
     timezone: () => doc.settings.timezone,
     snapshot: store.loadCanvas(),

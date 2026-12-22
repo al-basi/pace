@@ -5,18 +5,18 @@
 // contain it, and the secret in it is encrypted with the system's key store.
 
 import { readFileSync, rmSync } from 'node:fs'
-import { canvasProblem, feedLink, schoolOrigin, type CanvasKind, type CanvasLogin, type CanvasProblem, type CanvasSnapshot, type CanvasView } from '../../core/canvas'
+import { canvasProblem, feedLink, isCanvasKind, schoolOrigin, type CanvasKind, type CanvasLogin, type CanvasProblem, type CanvasSnapshot, type CanvasView } from '../../core/canvas'
 import { MIN } from '../../core/time'
 import type { Vault } from '../chatgpt/account'
 import { atomicWrite } from '../store'
-import { CanvasError, fetchWithFeed, fetchWithToken, type ClientDeps } from './client'
+import { CanvasError, fetchWithFeed, fetchWithKey, isLoggedIn, type CanvasKey, type ClientDeps } from './client'
 
 interface ConnectionFile {
   version: 1
   /** Outlives the connection, so coming back to another school is noticed. */
   origin: string
   kind: CanvasKind
-  /** The token or the feed link, sealed. null = disconnected. */
+  /** The cookies of the login, the token or the feed link, sealed. null = disconnected. */
   secret: string | null
 }
 
@@ -24,6 +24,8 @@ export interface ConnectionDeps extends ClientDeps {
   file: string
   vault: Vault
   timezone(): string
+  /** Lets the student log in on the school's own pages. null = the window was closed. */
+  logIn(origin: string, works: (cookies: string) => Promise<boolean>, signal: AbortSignal): Promise<string | null>
   /** The last snapshot, from the data folder. */
   snapshot: CanvasSnapshot | null
   onChange(view: CanvasView): void
@@ -45,7 +47,7 @@ export interface CanvasConnection {
 function load(file: string): ConnectionFile | null {
   try {
     const f = JSON.parse(readFileSync(file, 'utf8')) as ConnectionFile
-    return f.version === 1 && typeof f.origin === 'string' && (f.kind === 'token' || f.kind === 'feed') ? f : null
+    return f.version === 1 && typeof f.origin === 'string' && isCanvasKind(f.kind) ? f : null
   } catch {
     return null
   }
@@ -72,7 +74,12 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
 
   const view = (): CanvasView => ({ connection: file?.secret ? { kind: file.kind, origin: file.origin } : null, busy, problem, snapshot })
   const changed = () => deps.onChange(view())
-  const ask = (kind: CanvasKind, origin: string, key: string, signal: AbortSignal) => (kind === 'token' ? fetchWithToken(deps, origin, key, signal) : fetchWithFeed(deps, key, deps.timezone(), signal))
+  /** The snapshot, and the secret as it is after asking. */
+  const ask = async (kind: CanvasKind, origin: string, secret: string, signal: AbortSignal): Promise<[CanvasSnapshot, string]> => {
+    if (kind === 'feed') return [await fetchWithFeed(deps, secret, deps.timezone(), signal), secret]
+    const key: CanvasKey = kind === 'token' ? { kind, token: secret } : { kind, cookies: secret }
+    return [await fetchWithKey(deps, origin, key, signal), key.kind === 'login' ? key.cookies : secret]
+  }
   const reason = (err: unknown): CanvasProblem => canvasProblem(err instanceof CanvasError ? err.code : 'unexpected')
 
   const save = (next: ConnectionFile): boolean => {
@@ -94,8 +101,13 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
     lastTry = deps.now()
     changed()
     try {
-      const next = await ask(file.kind, file.origin, secret, signal)
+      const [next, renewed] = await ask(file.kind, file.origin, secret, signal)
       if (ended()) return
+      if (renewed !== secret) {
+        secret = renewed
+        file.secret = deps.vault.seal(renewed)
+        save(file)
+      }
       const before = snapshot
       snapshot = next
       problem = null
@@ -114,25 +126,28 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
   const self: CanvasConnection = {
     view,
     async connect(login) {
-      const key = login.kind === 'token' ? login.token.trim() : feedLink(login.link)
-      const origin = schoolOrigin(login.kind === 'token' ? login.address : (key ?? ''))
-      if (login.kind === 'token' && !origin) return canvasProblem('address')
-      if (!origin || !key) return canvasProblem(login.kind === 'token' ? 'token' : 'feedLink')
+      let key = login.kind === 'token' ? login.token.trim() : login.kind === 'feed' ? feedLink(login.link) : null
+      const origin = schoolOrigin(login.kind === 'feed' ? (key ?? '') : login.address)
+      if (login.kind !== 'feed' && !origin) return canvasProblem('address')
+      if (!origin || (!key && login.kind !== 'login')) return canvasProblem(login.kind === 'token' ? 'token' : 'feedLink')
       // Anything else cannot be put in a request header.
-      if (login.kind === 'token' && !/^[\x21-\x7e]{8,512}$/.test(key)) return canvasProblem('token')
+      if (login.kind === 'token' && !/^[\x21-\x7e]{8,512}$/.test(key!)) return canvasProblem('token')
 
       stop.abort()
       const { signal } = (stop = new AbortController())
       busy = true
       changed()
       try {
-        const first = await ask(login.kind, origin, key, signal)
+        key ??= await deps.logIn(origin, (cookies) => isLoggedIn(deps, origin, cookies, signal), signal)
         if (signal.aborted) return null
-        const next: ConnectionFile = { version: 1, origin, kind: login.kind, secret: deps.vault.seal(key) }
+        if (!key) return canvasProblem('loginStopped')
+        const [first, renewed] = await ask(login.kind, origin, key, signal)
+        if (signal.aborted) return null
+        const next: ConnectionFile = { version: 1, origin, kind: login.kind, secret: deps.vault.seal(renewed) }
         if (!save(next)) return canvasProblem('notSaved')
         if (file && file.origin !== origin) deps.onNewSchool()
         file = next
-        secret = key
+        secret = renewed
         snapshot = first
         problem = null
         lastTry = deps.now()
@@ -149,6 +164,8 @@ export function openConnection(deps: ConnectionDeps): CanvasConnection {
     },
     refresh: () => (running ??= refresh().finally(() => (running = null))),
     async refreshDue(minutes) {
+      // Only the user can log in again. Asking every hour until then is of no use to anyone.
+      if (problem?.code === 'loginOver') return
       // Being offline passes quickly, so that is tried again soon.
       const wait = problem?.code === 'offline' ? Math.min(minutes, 2) : minutes
       if (deps.now() - lastTry >= wait * MIN) await self.refresh()

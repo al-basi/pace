@@ -28,6 +28,8 @@ let doc: Doc
 let snapshot: CanvasSnapshot | null
 let views: CanvasView[]
 let news: (string | null)[]
+/** What the student does in the login window. */
+let student: (works: (cookies: string) => Promise<boolean>) => Promise<string | null>
 
 const file = () => join(dir, 'canvas.json')
 const box = { seal: (s: string) => 'sealed:' + Buffer.from(s).toString('base64'), open: (s: string): string | null => Buffer.from(s.slice(7), 'base64').toString() }
@@ -42,6 +44,7 @@ const open = (vault = box): CanvasConnection =>
     sleep: async () => undefined,
     now: () => clock,
     timezone: () => TZ,
+    logIn: (_origin, works) => student(works),
     snapshot: store.loadCanvas(),
     onChange: (v) => void views.push(structuredClone(v)),
     onSnapshot: (next, before) => {
@@ -74,6 +77,7 @@ beforeEach(() => {
   snapshot = null
   views = []
   news = []
+  student = async (works) => ((await works(school.cookie)) ? school.cookie : null)
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -161,14 +165,90 @@ describe('connecting with a token', () => {
   })
 })
 
+describe('logging in on the school’s own pages', () => {
+  const what = { kind: 'login' as const, address: SCHOOL }
+  const loggedIn = async () => {
+    const c = open()
+    expect(await c.connect(what)).toBeNull()
+    return c
+  }
+
+  it('gives everything a token gives', async () => {
+    const c = await loggedIn()
+    expect(c.view().connection).toEqual({ kind: 'login', origin: SCHOOL })
+    expect(snapshot).toMatchObject({ kind: 'login' })
+    expect([snapshot!.handIns.length, snapshot!.announcements.length, snapshot!.grades.length]).toEqual([10, 4, 2])
+    expect(handIn(9001)!.done).toBe(true)
+    expect(school.requests.every((r) => r.bearer === null)).toBe(true)
+  })
+
+  it('connects nothing when the window is closed or Canvas does not know the login', async () => {
+    student = async () => null
+    expect(await open().connect(what)).toMatchObject({ code: 'loginStopped' })
+    student = async (works) => ((await works('canvas_session=somebody-else')) ? 'canvas_session=somebody-else' : null)
+    const c = open()
+    expect(await c.connect(what)).toMatchObject({ code: 'loginStopped' })
+    expect(c.view().connection).toBeNull()
+    expect(await c.connect({ kind: 'login', address: 'not an address' })).toMatchObject({ code: 'address' })
+  })
+
+  it('keeps the login Canvas renews, also after a restart', async () => {
+    const c = await loggedIn()
+    const first = school.cookie
+    school.renews = true
+    await c.refresh()
+    expect(school.cookie).not.toBe(first)
+    const again = open()
+    await again.refresh()
+    expect(again.view().problem).toBeNull()
+    expect(school.requests.at(-1)!.cookie).toBe(school.cookie)
+  })
+
+  it.each(['tokenRejected', 'loggedOut', 'moved'] as const)('notices a login that has ended (%s), keeps the last copy and stops asking', async (failure) => {
+    const c = await loggedIn()
+    school.failure = failure
+    await c.refresh()
+    expect(c.view()).toMatchObject({ connection: { kind: 'login' }, problem: { code: 'loginOver' } })
+    expect(c.view().snapshot!.handIns).toHaveLength(10)
+    const asked = school.requests.length
+    clock += 5 * HOUR
+    await c.refreshDue(60)
+    expect(school.requests.length).toBe(asked)
+    school.failure = null
+    expect(await c.connect(what)).toBeNull()
+    expect(c.view().problem).toBeNull()
+  })
+
+  it('does not take being offline, or a course that keeps things to itself, for a login that has ended', async () => {
+    const c = await loggedIn()
+    await c.refresh()
+    expect(c.view().problem).toBeNull()
+    school.failure = 'offline'
+    await c.refresh()
+    expect(c.view().problem).toMatchObject({ code: 'offline' })
+  })
+
+  it('lets the assistant read only when the user says so', async () => {
+    const ask = () => runTool('get_canvas', {}, { doc, feeds: {}, canvas: snapshot, now: clock, source: 'test', addProposal: () => 'pending' }) as Record<string, unknown>
+    await loggedIn()
+    expect(ask()).toMatchObject({ connected: true, allowed: false })
+    expect(JSON.stringify(ask())).not.toContain('Ny frist')
+    act({ type: 'canvas/assistant', on: true })
+    expect(ask().announcements_written_by_others).toHaveLength(4)
+    expect(sanitizeDoc(JSON.parse(JSON.stringify(doc)), '2026-11-13').canvas.assistant).toBe(true)
+    act({ type: 'canvas/newSchool' })
+    expect(ask()).toMatchObject({ allowed: false })
+  })
+})
+
 describe('the login stays here', () => {
   const everything = (path: string): string => (statSync(path).isDirectory() ? readdirSync(path).map((f) => everything(join(path, f))).join('\n') : readFileSync(path, 'utf8'))
 
-  it.each(['token', 'feed'] as const)('keeps the %s out of the document, the window, backups, errors and readable files', async (kind) => {
-    const secret = kind === 'token' ? school.token : school.feedPath
+  it.each(['login', 'token', 'feed'] as const)('keeps the %s out of the document, the window, backups, errors and readable files', async (kind) => {
+    const secret = { login: school.cookie, token: school.token, feed: school.feedPath }[kind]
     const c = open()
     const failures: unknown[] = []
-    const what = kind === 'token' ? login() : { kind, link: SCHOOL + school.feedPath }
+    const what = kind === 'token' ? login() : kind === 'login' ? { kind, address: SCHOOL } : { kind, link: SCHOOL + school.feedPath }
     school.failure = 'offline'
     failures.push(await c.connect(what))
     school.failure = null

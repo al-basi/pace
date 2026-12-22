@@ -3,7 +3,7 @@
 // tool that writes. `propose_changes` only files a proposal for the user.
 
 import type { Doc, Feeds, Occurrence, Proposal } from './types'
-import { classOf, isIgnored, isUnread, type CanvasSnapshot } from './canvas'
+import { assistantReads, classOf, isIgnored, isUnread, type CanvasSnapshot } from './canvas'
 import { blocksToText } from './canvas-html'
 import { freeSlots } from './freetime'
 import { buildOccurrences, termStartOf } from './occurrences'
@@ -224,6 +224,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
     case 'get_canvas': {
       if (!ctx.canvas) return { connected: false, message: 'Canvas is not connected. The user can connect it on the Canvas screen.' }
       const snapshot = ctx.canvas
+      if (!assistantReads(doc.canvas, snapshot.kind)) return { connected: true, allowed: false, message: 'The user has not let the assistant read Canvas. They can turn it on under Courses on the Canvas screen. Hand-ins are the deadlines in list_subjects.' }
       const ref = typeof args.subject === 'string' ? args.subject.trim().toLowerCase() : ''
       const courses = new Map(
         snapshot.courses.flatMap((c) => {

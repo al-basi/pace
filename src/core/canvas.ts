@@ -11,7 +11,8 @@ import { defaultRule, findCourseCodes, hasWord } from './subjects'
 import { DAY, atTime, dayKey, dayKeyOf, diffDays, zonedToUtc } from './time'
 import { newId, pickColor } from './util'
 
-export type CanvasKind = 'token' | 'feed'
+export type CanvasKind = 'login' | 'token' | 'feed'
+export const isCanvasKind = (v: unknown): v is CanvasKind => v === 'login' || v === 'token' || v === 'feed'
 
 export interface CanvasCourse {
   id: string
@@ -78,6 +79,8 @@ const PROBLEMS = {
   moved: 'Your Canvas has another address. Copy it from the browser when you are logged in.',
   token: 'That does not look like a token. Copy all of it.',
   tokenRejected: 'Canvas did not accept the token. It may have run out. Make a new one.',
+  loginOver: 'Your Canvas login has run out. Log in again.',
+  loginStopped: 'You were not logged in. If Canvas did open, use the address from the top of that window.',
   refused: 'Your school does not allow this. Try the calendar feed instead.',
   feedLink: 'Paste the calendar feed link from Canvas. It ends in .ics.',
   feedGone: 'The calendar feed no longer answers. Copy the link again.',
@@ -104,7 +107,13 @@ export interface CanvasView {
   snapshot: CanvasSnapshot | null
 }
 
-export type CanvasLogin = { kind: 'token'; address: string; token: string } | { kind: 'feed'; link: string }
+/**
+ * Canvas' rules want outside tools approved by the school, and a login of the user's own is no such
+ * approval. So there the assistant waits for the user to say yes.
+ */
+export const assistantReads = (choices: CanvasChoices, kind: CanvasKind): boolean => choices.assistant ?? kind !== 'login'
+
+export type CanvasLogin = { kind: 'login'; address: string } | { kind: 'token'; address: string; token: string } | { kind: 'feed'; link: string }
 
 /** "school.instructure.com", a page inside Canvas, or a full address: always https. null = not an address. */
 export function schoolOrigin(input: string): string | null {
@@ -250,7 +259,7 @@ export function readFeedHandIns(feed: FeedData, tz: string): Pick<CanvasSnapshot
 export function readSnapshot(v: unknown): CanvasSnapshot | null {
   const each = (list: unknown, ok: (x: Obj) => boolean) => Array.isArray(list) && list.every((x) => isObj(x) && typeof x.id === 'string' && ok(x))
   const inCourse = (at: string) => (x: Obj) => typeof x.course === 'string' && typeof x.title === 'string' && typeof x[at] === 'number'
-  if (!isObj(v) || v.version !== 1 || (v.kind !== 'token' && v.kind !== 'feed') || [v.fetchedAt, v.from, v.to].some((n) => typeof n !== 'number')) return null
+  if (!isObj(v) || v.version !== 1 || !isCanvasKind(v.kind) || [v.fetchedAt, v.from, v.to].some((n) => typeof n !== 'number')) return null
   if (!each(v.courses, (c) => typeof c.code === 'string' && typeof c.name === 'string') || !each(v.handIns, inCourse('dueAt')) || !each(v.grades, inCourse('gradedAt'))) return null
   if (!each(v.announcements, (a) => inCourse('postedAt')(a) && Array.isArray(a.body) && a.body.every((b) => isObj(b) && Array.isArray(b.runs)))) return null
   return v as unknown as CanvasSnapshot
@@ -320,7 +329,7 @@ export function applyCanvas(doc: Doc, snapshot: CanvasSnapshot | null): Doc {
     const { id, course } = d.canvas!
     if (removed.has(id) || fresh.has(id)) return false
     // A course that has ended is no longer listed. What was handed in there is history, not gone.
-    if (!matched.has(course)) return snapshot.kind === 'token' || !!snapshot.cut || d.dueAt < snapshot.from || d.dueAt > snapshot.to
+    if (!matched.has(course)) return snapshot.kind !== 'feed' || !!snapshot.cut || d.dueAt < snapshot.from || d.dueAt > snapshot.to
     if (matched.get(course) !== s.id) return false
     return !!snapshot.cut || d.dueAt < snapshot.from || d.dueAt > snapshot.to
   }

@@ -337,6 +337,15 @@
   font-weight: 700;
 }
 
+/* One thing to fill in is not a list of steps. */
+.cv-connect li:only-child {
+  padding-left: 0;
+}
+
+.cv-connect li:only-child::before {
+  content: none;
+}
+
 .cv-connect input {
   width: 100%;
 }
@@ -345,6 +354,10 @@
   display: flex;
   gap: 8px;
   padding-left: 36px;
+}
+
+.cv-connect ol:has(> li:only-child) ~ footer {
+  padding-left: 0;
 }
 
 /* ---- Unread, on the button in the rail ---- */

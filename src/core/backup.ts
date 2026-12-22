@@ -83,6 +83,7 @@ function canvasSource(v: unknown): CanvasSource | undefined {
 function canvasChoices(v: unknown): CanvasChoices {
   const c = isObj(v) ? v : {}
   return {
+    ...(typeof c.assistant === 'boolean' ? { assistant: c.assistant } : {}),
     courses: isObj(c.courses) ? Object.fromEntries(Object.entries(c.courses).filter((e): e is [string, string | null] => e[1] === null || !!optStr(e[1]))) : {},
     removed: strList(c.removed)
   }

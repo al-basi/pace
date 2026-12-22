@@ -2,18 +2,23 @@
 
 The school's Canvas can be connected so hand-ins, announcements and grades arrive by themselves. The app only reads. It never hands anything in, answers, or marks anything as read in Canvas.
 
-## Two ways in
+## Three ways in
 
-| | Access token | Calendar feed |
-|---|---|---|
-| Hand-ins with due dates | yes | yes |
-| What you have handed in | yes | no |
-| Announcements, grades | yes | no |
-| Where in Canvas | Account, Settings, New Access Token | Calendar, Calendar Feed |
+| | Log in | Access token | Calendar feed |
+|---|---|---|---|
+| Hand-ins with due dates | yes | yes | yes |
+| What you have handed in | yes | yes | no |
+| Announcements, grades | yes | yes | no |
+| Lasts | until Canvas ends the login, by default a day without use | until the date you choose | until you reset it |
+| Where | the school's own login page, in a window | Account, Settings, New Access Token | Calendar, Calendar Feed |
 
-Press `4`, type the address of your Canvas, and follow the steps. A school can switch off tokens for students, and a token can run out. The feed is the way in then.
+Press `4`, type the address of your Canvas, and follow the steps.
 
-**If this app is given to others.** Canvas' API policy says that an application with many users must use OAuth, and that asking *other* people to make a token by hand and paste it in breaks the policy. A token you make for your own use is what they are for. Before the app is shared, the token way must be replaced by OAuth, with a developer key from each school. The calendar feed is not affected.
+**Is logging in here allowed?** Ask your school's IT first. Canvas' own login works for its API, but Canvas documents OAuth for apps and not this. Its API policy says use must be authorised, and that you may not break your school's rules. A school that has switched off tokens for students may not want this either. If the answer is no, use the calendar feed, which Canvas offers to students.
+
+> I use a calendar on my own computer that reads my hand-ins, announcements and grades from Canvas. It never writes. May I log in to Canvas inside it, or can you give me a read-only token or a developer key with read scopes?
+
+**If this app is given to others.** Then the login and the token must be replaced by OAuth, with a developer key from each school. The calendar feed is not affected.
 
 ## What happens to the hand-ins
 
@@ -28,11 +33,15 @@ The app asks when it starts, at the interval set for calendars, and when you pre
 
 ## Your login
 
-The token or feed link is encrypted with the system's key store in `canvas.json`, one folder above `data`. Where there is no key store (some Linux systems) only the file's permissions protect it. It is never in the document, a backup, a log, an error or the window. What Canvas said last is in `data/canvas.json`, without the login.
+**The login window** shows the school's own pages in a browser session that is only in memory and is wiped when the window closes. The app does not read what you type. It keeps the cookies Canvas itself gets, and none from the login service. The page gets no way into the app, no popups, downloads or permissions, and stays on https. The title is always the real host. Canvas renews the login while it is used, so asking every hour can keep it alive. When it ends, the last copy stays, the app stops asking, and you log in again.
+
+**Disconnect** deletes the login here. It does not log you out of Canvas, because that would log you out everywhere. To end the login everywhere, log out of Canvas in your browser.
+
+The login, token or feed link is encrypted with the system's key store in `canvas.json`, one folder above `data`. Where there is no key store (some Linux systems) only the file's permissions protect it. The encryption does not stop another program that runs as you. It is never in the document, a backup, a log, an error or the window. What Canvas said last is in `data/canvas.json`, without the login.
 
 Requests are GET, https and to the school's own address. A redirect or a next page somewhere else is refused, not followed. Text from Canvas is reduced to paragraphs, lists and web links, and is never shown as HTML.
 
-The assistant can read announcements and grades with `get_canvas`, and what it reads goes to the AI service you use. The text is marked as written by others, and no tool can write to Canvas.
+The assistant can read announcements and grades with `get_canvas` when the switch under Courses is on. It is off from the start when you log in, because Canvas' API policy does not allow access through outside AI tools the school has not approved. Hand-ins are deadlines in your classes, so the assistant always sees those. What it reads goes to the AI service you use. The text is marked as written by others, and no tool can write to Canvas.
 
 ## What is proven, and what is not
 
@@ -44,5 +53,7 @@ Everything here is tested against a stand-in school (`src/main/canvas/fake.ts`, 
 - The header `Accept: application/json+canvas-string-ids`, and 100 items per page.
 - The feed: `event-assignment-<id>` as UID, the course code in brackets after the title, the course id in the link, and 23:59 written as a whole day.
 - The pages `/profile/settings` and `/calendar`, and the names of the buttons there.
+
+**Logging in.** Only a real login can show whether the school's login service accepts a window inside an app, whether it needs a popup or a passkey, and how long the login lasts. Popups are refused. The app does not pretend to be another browser.
 
 System notifications, and the encryption on macOS and Linux, are not tested either.

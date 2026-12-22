@@ -98,12 +98,41 @@ function nextPage(link: string | null, origin: string): string | null {
   return null
 }
 
+/** What is shown to Canvas with every request. Canvas renews the cookies of a login as it goes. */
+export type CanvasKey = { kind: 'token'; token: string } | { kind: 'login'; cookies: string }
+
+const credentials = (key: CanvasKey): Record<string, string> => (key.kind === 'token' ? { Authorization: `Bearer ${key.token}` } : { Cookie: key.cookies })
+
+/** The Cookie header after an answer that carried new cookies. */
+export function renewCookies(cookies: string, setCookies: string[]): string {
+  const jar = new Map(cookies.split('; ').map((c): [string, string] => [c.slice(0, c.indexOf('=')), c]))
+  for (const line of setCookies) {
+    const pair = line.split(';', 1)[0].trim()
+    const name = pair.slice(0, pair.indexOf('='))
+    // Only what we were given at login. An empty one is Canvas taking it back.
+    if (!jar.has(name)) continue
+    if (pair.endsWith('=')) jar.delete(name)
+    else jar.set(name, pair)
+  }
+  return [...jar.values()].join('; ')
+}
+
+const whoAmI = (deps: ClientDeps, origin: string, cookies: string, signal: AbortSignal) => get(deps, `${origin}/api/v1/users/self`, { Cookie: cookies, Accept: 'application/json' }, signal)
+
+export async function isLoggedIn(deps: ClientDeps, origin: string, cookies: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    return (await whoAmI(deps, origin, cookies, signal)).status === 200
+  } catch {
+    return false
+  }
+}
+
 /** Canvas says no to this one thing. The rest may still work. */
 class Denied extends Error {}
 
-export async function fetchWithToken(deps: ClientDeps, origin: string, token: string, signal: AbortSignal): Promise<CanvasSnapshot> {
+export async function fetchWithKey(deps: ClientDeps, origin: string, key: CanvasKey, signal: AbortSignal): Promise<CanvasSnapshot> {
   // Ids can be larger than a JavaScript number holds, so Canvas is asked to write them as text.
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json+canvas-string-ids' }
+  const over = key.kind === 'token' ? 'tokenRejected' : 'loginOver'
 
   const list = async (path: string, params: [string, string][], maxPages = MAX_PAGES): Promise<{ items: unknown[]; cut: boolean }> => {
     const items: unknown[] = []
@@ -111,10 +140,14 @@ export async function fetchWithToken(deps: ClientDeps, origin: string, token: st
     // One request at a time: that is what keeps Canvas from asking us to slow down.
     for (let page = 0; url; page++) {
       if (page >= maxPages) return { items, cut: true }
-      const { status, text, headers: got } = await get(deps, url, headers, signal)
-      if (status >= 300 && status < 400) throw new CanvasError('moved')
-      // Canvas also answers 401 for "not yours to see". Only a dead token comes with this header.
-      if (status === 401 && got.has('www-authenticate')) throw new CanvasError('tokenRejected')
+      const { status, text, headers: got } = await get(deps, url, { ...credentials(key), Accept: 'application/json+canvas-string-ids' }, signal)
+      if (status >= 300 && status < 400) throw new CanvasError(key.kind === 'token' ? 'moved' : 'loginOver')
+      // Canvas also answers 401 for "not yours to see". A dead key comes with this header.
+      if (status === 401 && got.has('www-authenticate')) throw new CanvasError(over)
+      // A login that was ended in another browser comes without it, so then Canvas is asked who this is.
+      if (status === 401 && key.kind === 'login' && (await whoAmI(deps, origin, key.cookies, signal)).status !== 200) throw new CanvasError(over)
+      // Never from a refusal: that carries the cookies of somebody who is not logged in.
+      if (status === 200 && key.kind === 'login') key.cookies = renewCookies(key.cookies, got.getSetCookie())
       if (status === 401 || status === 403) throw new Denied()
       if (status === 404) throw new CanvasError('notCanvas')
       if (status >= 500) throw new CanvasError('server')
@@ -159,7 +192,7 @@ export async function fetchWithToken(deps: ClientDeps, origin: string, token: st
 
     return {
       version: 1,
-      kind: 'token',
+      kind: key.kind,
       fetchedAt: now,
       from,
       to,

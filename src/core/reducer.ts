@@ -67,6 +67,7 @@ export type Action =
   | { type: 'canvas/match'; course: string; classId: string | null; create?: Subject }
   | { type: 'canvas/read'; ids: string[] }
   | { type: 'canvas/bringBack' }
+  | { type: 'canvas/assistant'; on: boolean }
   /** Takes every hand-in from Canvas out of the classes. */
   | { type: 'canvas/clear' }
   /** Another school: ids mean something else there. What came from the old one stays as the user's own. */
@@ -349,6 +350,8 @@ export function reduce(doc: Doc, a: Action): Doc {
     }
     case 'canvas/bringBack':
       return { ...doc, canvas: { ...doc.canvas, removed: [] } }
+    case 'canvas/assistant':
+      return { ...doc, canvas: { ...doc.canvas, assistant: a.on } }
     case 'canvas/clear':
       return { ...doc, subjects: doc.subjects.map((s) => (s.deadlines.some((d) => d.canvas) ? { ...s, deadlines: s.deadlines.filter((d) => !d.canvas) } : s)) }
     case 'canvas/newSchool':
