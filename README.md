@@ -6,7 +6,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 - **Your calendars in one place.** Subscribe to 1024 NTNU, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
-- **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step.
+- **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step. A new day starts a new conversation, and the old ones stay searchable.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, next lecture, countdown, exam status, lecture progress, catch-up list, deadlines, study time, week at a glance, heatmap, streak, focus timer, notepad.
 - **Your look.** Four scenes or your own picture, any colour, light or dark, and sliders for blur, glass and corners.
@@ -52,7 +52,7 @@ To look around without your own data, choose "Try the demo week" on first start,
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
 4. **Plan.** Press "Catch up" on a class, or press `C` and ask.
 
-Keyboard: `1` `2` `3` home, calendar, classes, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` assistant, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `C` or `Ctrl+J` open and close the assistant (`Ctrl+J` also while typing, `Esc` closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `Ctrl+Z` undo, `?` all shortcuts.
 
 ## Connecting an assistant
 
