@@ -2,7 +2,8 @@
 
 import { Check as CheckIcon, ChevronDown, ExternalLink, Star } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { classFromCourse, classOf, gradeText, groupHandIns, isStarred, isUnread, plainName, starredAnnouncements, unreadAnnouncements, type CanvasAnnouncement, type CanvasCourse, type CanvasKind, type CanvasSnapshot, type CanvasView, type HandInGroup, type HandInRow } from '../../../core/canvas'
+import { classOf, gradeText, groupHandIns, isStarred, isUnread, plainName, starredAnnouncements, unreadAnnouncements, type CanvasAnnouncement, type CanvasCourse, type CanvasKind, type CanvasSnapshot, type CanvasView, type HandInGroup, type HandInRow } from '../../../core/canvas'
+import { classFromCourse, classesToAdd, type ClassToAdd } from '../../../core/canvas-classes'
 import { courseStates, isShown } from '../../../core/canvas-courses'
 import type { Block } from '../../../core/canvas-html'
 import { dayKey, fmtDayShort, fmtTime } from '../../../core/time'
@@ -359,13 +360,23 @@ function Courses({ snapshot }: { snapshot: CanvasSnapshot }) {
   // Between semesters there may be nothing to show. Then the rest is not folded away.
   const [open, setOpen] = useState(!shown.length)
   const show = (course: CanvasCourse, on: boolean) => dispatch({ type: 'canvas/show', course: course.id, choice: on === states[course.id].auto ? null : on ? 'show' : 'hide', on })
+  const adds = useMemo(() => classesToAdd(snapshot, doc), [snapshot, doc])
+  // An archived class was put away on purpose, so "Add all" leaves it there.
+  const fresh = adds.filter((a) => a.create)
   const removed = snapshot.handIns.filter((h) => doc.canvas.removed.includes(h.id)).length
   return (
     <>
-      <h2>{t('Courses')}</h2>
+      <header>
+        <h2>{t('Courses')}</h2>
+        {fresh.length > 1 && (
+          <button type="button" className="btn small" title={t('Make a class of each course that has none')} onClick={() => dispatch({ type: 'canvas/addClasses', classes: fresh })}>
+            {t('Add all')}
+          </button>
+        )}
+      </header>
       <ul className="cv-courses">
         {shown.map((c) => (
-          <CourseRow key={c.id} course={c} onHide={() => show(c, false)} />
+          <CourseRow key={c.id} course={c} add={adds.find((a) => a.courses.includes(c.id))} onHide={() => show(c, false)} />
         ))}
       </ul>
       {others.length > 0 && (
@@ -403,7 +414,7 @@ function Courses({ snapshot }: { snapshot: CanvasSnapshot }) {
 }
 
 /** The total so far. Pointing at the row gives what can be changed instead. */
-function CourseRow({ course, onHide }: { course: CanvasCourse; onHide(): void }) {
+function CourseRow({ course, add, onHide }: { course: CanvasCourse; add?: ClassToAdd; onHide(): void }) {
   const { doc, dispatch } = useStore()
   const s = classOf(course, doc)
   const choose = (value: string) => {
@@ -412,7 +423,7 @@ function CourseRow({ course, onHide }: { course: CanvasCourse; onHide(): void })
     dispatch({ type: 'canvas/match', course: course.id, classId: create.id, create })
   }
   return (
-    <li className={cx('cv-row', !s && 'open')}>
+    <li className={cx('cv-row', !s && !add && 'open')}>
       <CourseMark course={course} subject={s} size={24} />
       <span className="cv-name" title={course.name}>
         {s?.name || plainName(course) || course.name}
@@ -424,21 +435,28 @@ function CourseRow({ course, onHide }: { course: CanvasCourse; onHide(): void })
         </span>
       )}
       <span className="cv-tools">
-        <select aria-label={t('Class for {course}', { course: course.name })} value={s?.id ?? ''} onChange={(e) => choose(e.target.value)}>
-          {!s && <option value="">{t('Set class')}</option>}
-          {doc.subjects
-            .filter((x) => !x.archived || x.id === s?.id)
-            .map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.code}
-              </option>
-            ))}
-          <option value={CREATE}>{t('Make a class')}</option>
-        </select>
+        {(!add || add.create) && (
+          <select aria-label={t('Class for {course}', { course: course.name })} value={s?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+            {!s && <option value="">{t('Set class')}</option>}
+            {doc.subjects
+              .filter((x) => !x.archived || x.id === s?.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.code}
+                </option>
+              ))}
+            {!add && <option value={CREATE}>{t('Make a class')}</option>}
+          </select>
+        )}
         <button type="button" className="btn small cv-hide" aria-label={t('Hide {course}', { course: course.name })} onClick={onHide}>
           {t('Hide')}
         </button>
       </span>
+      {add && (
+        <button type="button" className="btn small" aria-label={t(add.create ? 'Add {course} as a class' : 'Bring back the class for {course}', { course: course.name })} onClick={() => dispatch({ type: 'canvas/addClasses', classes: [add] })}>
+          {t(add.create ? 'Add' : 'Bring back')}
+        </button>
+      )}
     </li>
   )
 }

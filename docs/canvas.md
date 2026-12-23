@@ -22,7 +22,11 @@ Press `4`, type the address of your Canvas, and follow the steps.
 
 ## What happens to the hand-ins
 
-- A hand-in becomes a normal deadline in the class its course belongs to. The class is found from the course code, and can be changed or made under Courses.
+- A hand-in becomes a normal deadline in the class its course belongs to. The class is found from the course code or its name, and can be changed under Courses.
+- "Add all" under Courses makes a class of each current course that has none, and "Add" makes one of them. The rule is in `src/core/canvas-classes.ts`:
+  - Two courses with the same code become one class. An archived class with that code or name is brought back instead.
+  - Without a proper code the class gets a short one from its name, and its events in the timetable are found by the name.
+  - Courses that have ended or that you have hidden are not offered.
 - Canvas lists old courses too, because many are never closed. Pace shows the current ones and folds the rest under "Not shown", each with the reason. The rule is in `src/core/canvas-courses.ts`. The first of these that knows, decides:
   1. What the user chose with Show or Hide.
   2. A hand-in due within 60 days shows the course.

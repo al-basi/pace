@@ -1,10 +1,16 @@
 // The same question at schools that name and divide the year in other ways.
 
 import { describe, expect, it } from 'vitest'
-import { classFromCourse, classOf, type CanvasCourse } from '../src/core/canvas'
+import { applyCanvas, classOf, plainName, type CanvasCourse, type CanvasSnapshot } from '../src/core/canvas'
+import { classFromCourse, classesToAdd } from '../src/core/canvas-classes'
 import { pickCourses, type PickInput } from '../src/core/canvas-courses'
-import { hasWord } from '../src/core/subjects'
+import { defaultDoc } from '../src/core/defaults'
+import { reduce } from '../src/core/reducer'
+import { defaultRule, hasWord, matchesSubject } from '../src/core/subjects'
 import { DAY as D } from '../src/core/time'
+import type { Doc, Subject } from '../src/core/types'
+import { travel } from '../src/core/undo'
+import { isHexColor, pickColor } from '../src/core/util'
 
 const at = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d, 12)
 const c = (id: string, code: string, name = code, x: Partial<CanvasCourse> = {}): CanvasCourse => ({ id, code, name, ...x })
@@ -111,6 +117,131 @@ describe('course codes of every kind', () => {
   })
   it('the same course again at a school with short codes', () => {
     expect(run(at(2026, 10, 5), [c('o', 'CS 101', 'Intro', { createdAt: at(2025, 7, 1) }), c('n', 'CS 101', 'Intro', { createdAt: at(2026, 7, 1) })], { ...US, lastPost: { o: at(2026, 10, 1) } })).toEqual(['n'])
+  })
+})
+
+describe('names people can read', () => {
+  it.each([
+    ['ABC1234-1', 'ABC1234-1 26V Introduction to things', 'Introduction to things'],
+    ['ABC1234', '2026 HØST ABC1234: Introduction to things', 'Introduction to things'],
+    ['2026FA-BIO-101-SEC02-48213', 'BIO-101-02 General Biology (Section 2)', 'General Biology'],
+    ['CS 101', 'CS 101 / MATH 101 Logic - Fall 2026 - Section B', 'Logic'],
+    ['BIO 110', 'Biology | Fall 2026 | Online', 'Biology | Online'],
+    ['ART 100', 'Drawing (evening) [SP26]', 'Drawing (evening)'],
+    ['MATH1000', 'Bridge to MATH2100', 'Bridge to MATH2100'],
+    ['HIST 20', '2026-2027 World History', 'World History'],
+    ['MUSIC', 'Music theory', 'Music theory'],
+    ['COMP2200-26H', 'COMP2200-26H', '']
+  ])('%s, %s', (code, name, plain) => expect(plainName(c('1', code, name))).toBe(plain))
+
+  it('a very long one is cut between two words', () => {
+    const name = plainName(c('1', 'ABC1234', `ABC1234 ${'Theory and practice of long names '.repeat(8)}`))
+    expect(name).toBe('Theory and practice of long names Theory and practice of long names Theory and')
+    expect(plainName(c('1', 'ABC1234', 'x'.repeat(300)))).toHaveLength(80)
+  })
+})
+
+describe('classes for the courses that have none', () => {
+  const NOW = at(2026, 10, 5)
+  const old = (code: string, name = '', x: Partial<Subject> = {}): Subject => ({ id: `s-${code}`, code, name, color: '#112233', deadlines: [], rule: defaultRule(code), ...x })
+  const start = (subjects: Subject[] = [], shown = {}): Doc => ({ ...defaultDoc('2026-10-05'), subjects, canvas: { courses: {}, shown, removed: [] } })
+  const school = (...courses: CanvasCourse[]): CanvasSnapshot => ({ version: 1, kind: 'token', fetchedAt: NOW, from: NOW - 30 * D, to: NOW + 100 * D, courses, handIns: courses.map((x) => ({ id: `h${x.id}`, course: x.id, title: `Essay ${x.id}`, dueAt: NOW + 3 * D })), announcements: [], grades: [] })
+  const quiet = (s: CanvasSnapshot): CanvasSnapshot => ({ ...s, handIns: [] })
+  /** What pressing "Add all" gives, by the class of each course. */
+  const all = (s: CanvasSnapshot, doc = start()) => {
+    const classes = classesToAdd(s, doc)
+    const after = applyCanvas(reduce(doc, { type: 'canvas/addClasses', classes }), s)
+    return { classes, after, codes: s.courses.map((x) => classOf(x, after)?.code), created: classes.flatMap((x) => x.create ?? []) }
+  }
+
+  it('each gets its hand-ins at once, and then there is nothing left to add', () => {
+    const s = school(c('1', 'ABC1234-1', 'ABC1234-1 26H Introduction to things'), c('2', 'XYZ2000', 'XYZ2000 Other things'))
+    const { after } = all(s)
+    expect(after.subjects.map((x) => [x.code, x.name, x.deadlines.map((d) => d.title)])).toEqual([['ABC1234', 'Introduction to things', ['Essay 1']], ['XYZ2000', 'Other things', ['Essay 2']]])
+    expect(after.subjects[0].rule).toEqual(defaultRule('ABC1234'))
+    expect(classesToAdd(s, after)).toEqual([])
+  })
+  it('one press is one step back, also when more has happened since', () => {
+    const s = school(c('1', 'ABC1234'), c('2', 'XYZ2000'))
+    const doc = start([old('MATH2100')])
+    const added = reduce(doc, { type: 'canvas/addClasses', classes: classesToAdd(s, doc) })
+    const later = applyCanvas(added, { ...s, handIns: [...s.handIns, { id: 'h9', course: '1', title: 'New', dueAt: NOW + 9 * D }] })
+    const back = applyCanvas(travel(later, added, doc), s)
+    expect(back.subjects).toEqual(doc.subjects)
+    expect(classesToAdd(s, back)).toHaveLength(2)
+  })
+  it('pressing twice adds nothing more', () => {
+    const s = school(c('1', 'ABC1234'), c('2', 'XYZ2000'))
+    const doc = start()
+    const [first, second] = [classesToAdd(s, doc), classesToAdd(s, doc)]
+    const once = reduce(doc, { type: 'canvas/addClasses', classes: first })
+    expect(reduce(once, { type: 'canvas/addClasses', classes: first })).toBe(once)
+    expect(reduce(once, { type: 'canvas/addClasses', classes: second })).toBe(once)
+  })
+
+  it('what is over or hidden is never offered', () => {
+    const ended = c('o', 'OLD1000', 'OLD1000 (Spring 2026)')
+    expect(classesToAdd(quiet(school(ended, c('n', 'NEW1000-26H'))), start([], { o: 'show' })).map((x) => x.courses)).toEqual([['n']])
+    expect(classesToAdd(quiet(school(c('x', 'OLD1000', 'Things', { concluded: true }))), start([], { x: 'show' }))).toEqual([])
+    expect(classesToAdd(school(c('n', 'NEW1000-26H')), start([], { n: 'hide' }))).toEqual([])
+    // Between two semesters the last one is still shown.
+    const summer = { ...quiet(school(ended)), fetchedAt: at(2026, 7, 20) }
+    expect(run(at(2026, 7, 20), [ended])).toEqual(['o'])
+    expect(classesToAdd(summer, start())).toEqual([])
+  })
+  it('two rooms with the same code are one class, named after the class', () => {
+    const s = school(c('l', 'CS 101-LAB', 'CS 101 Lab'), c('m', 'CS101-002', 'CS 101 Intro to CS'), c('o', 'CS 1010', 'CS 1010 More CS'))
+    const { codes, created, after } = all(s)
+    expect(codes).toEqual(['CS101', 'CS101', 'CS 1010'])
+    expect(created.map((x) => x.name)).toEqual(['Intro to CS', 'More CS'])
+    expect(after.subjects[0].deadlines).toHaveLength(2)
+  })
+  it('one code for a whole school or group says nothing, so the names are used', () => {
+    const { codes, created } = all(school(c('1', '10A', 'Biology'), c('2', '10A', 'History'), c('3', '10A', 'Introduction to the history of music')))
+    // "History" would be found in the third one too.
+    expect(codes).toEqual(['Biology', 'HIST', 'IHM'])
+    expect(created.map((x) => [x.name, x.rule.match])).toEqual([['', ['Biology']], ['History', ['History']], ['Introduction to the history of music', ['Introduction to the history of music']]])
+  })
+  it('without a code, the timetable is read by the name', () => {
+    const { created } = all(school(c('1', 'Norwegian for beginners')))
+    expect(created[0]).toMatchObject({ code: 'NB', name: 'Norwegian for beginners', rule: { match: ['Norwegian for beginners'] } })
+    expect(matchesSubject(created[0], 'any', 'Norwegian for beginners - lecture')).toBe(true)
+    expect(all(school(c('1', 'ENG', 'English'))).created[0]).toMatchObject({ code: 'ENG', name: 'English', rule: { match: ['ENG', 'English'] } })
+    expect(all(school(c('1', '12-345', 'Some things'))).created[0].code).toBe('12-345')
+    expect(all(school(c('1', '2026 HØST', 'Filosofi'))).created[0].code).toBe('Filosofi')
+    expect(all(school(c('1', '日本語と日本文学の歴史入門についての講義', '日本語と日本文学の歴史入門についての講義'))).created[0].code).toBe('日本語と')
+  })
+  it('adding one of them never takes the hand-ins of another', () => {
+    const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
+    for (const add of classesToAdd(s, start())) {
+      const after = applyCanvas(reduce(start(), { type: 'canvas/addClasses', classes: [add] }), s)
+      expect(after.subjects.map((x) => x.deadlines.length)).toEqual([1])
+      expect(classesToAdd(s, after)).toHaveLength(2)
+    }
+    expect(new Set(all(s).codes).size).toBe(3)
+  })
+  it('an archived class with the same code or name comes back instead of a double', () => {
+    const s = school(c('1', 'ABC1234-26H'), c('2', 'Philosophy', 'Philosophy'), c('3', 'EXPH0300', 'Examen'))
+    const { classes, after } = all(s, start([old('ABC1234', 'Things', { archived: true }), old('Phil', 'Philosophy', { archived: true })]))
+    expect(classes.map((x) => x.create?.code ?? x.classId)).toEqual(['s-ABC1234', 's-Phil', 'EXPH0300'])
+    expect(after.subjects.map((x) => [x.code, !!x.archived, x.deadlines.length])).toEqual([['ABC1234', false, 1], ['Phil', false, 1], ['EXPH0300', false, 1]])
+    // "English" of last year is not "English literature".
+    expect(classesToAdd(school(c('1', 'English literature')), start([old('English', '', { archived: true })]))[0].create).toBeDefined()
+  })
+  it('a class the user has named otherwise is found by its name', () => {
+    const s = school(c('1', 'COMP2200-26H', 'COMP2200 Algorithms and data structures'))
+    expect(classesToAdd(s, start([old('Algo', 'Algorithms and data structures')]))).toEqual([])
+    // Not when both have a code of their own.
+    expect(classOf(c('1', 'MATH3000', 'MATH3000 Thesis'), start([old('PHYS3000', 'Thesis')]))).toBeNull()
+  })
+  it('twelve at once get twelve codes and twelve colours that are not in use', () => {
+    const { after } = all(school(...Array.from({ length: 12 }, (_, i) => c(`${i}`, `ABC${1000 + i}`, `ABC${1000 + i} Course ${i}`))), start([old('MATH2100', '', { color: '#3d6bff' })]))
+    expect(new Set(after.subjects.map((x) => x.code)).size).toBe(13)
+    expect(new Set(after.subjects.map((x) => x.color.toLowerCase())).size).toBe(13)
+    const many: string[] = []
+    for (let i = 0; i < 40; i++) many.push(pickColor(many))
+    expect(new Set(many).size).toBe(40)
+    expect(many.every(isHexColor)).toBe(true)
   })
 })
 

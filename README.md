@@ -63,7 +63,7 @@ To look around without your own data, choose "Try the demo week" on first start,
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
 2. **Accept the suggested classes.** Pace finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
-4. **Connect Canvas** if your school has it. Press `4` and follow the steps.
+4. **Connect Canvas** if your school has it. Press `4` and follow the steps. "Add all" under Courses makes the classes you do not have yet.
 5. **Plan.** Press "Catch up" on a class, or press `Ctrl+I` and ask.
 
 Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.

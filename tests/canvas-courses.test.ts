@@ -118,6 +118,6 @@ describe('courses that are easy to get wrong', () => {
   })
   it('says why, and what it would do without the user', () => {
     const r = pickCourses({ classes: [], choices: { a: 'hide' }, handIns: [], lastPost: {}, timezone: 'Europe/Oslo', now: DEC, courses: [c('a', 'COMP2200-26H'), c('o', 'MATH1100-25H'), c('n', 'TDT4180-27V')] })
-    expect(r).toEqual({ a: { show: false, why: 'You hid this', auto: true }, o: { show: false, why: 'Autumn 2025', auto: false }, n: { show: false, why: 'Starts in January', auto: false } })
+    expect(r).toEqual({ a: { show: false, why: 'You hid this', auto: true, over: false }, o: { show: false, why: 'Autumn 2025', auto: false, over: true }, n: { show: false, why: 'Starts in January', auto: false, over: false } })
   })
 })
