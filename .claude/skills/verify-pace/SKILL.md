@@ -63,6 +63,7 @@ module.exports = async ({ doc, has, press, check, shot }) => {
 | `check(what, pass, detail?)` | One line of the result |
 | `shot(name)` | A picture in the evidence folder |
 | `files.open`, `files.save`, `opened` | The answer to the next file dialog, and what would have opened outside the app |
+| `shortcuts[keys]()`, `other()` | Presses a shortcut that works in every program, and the same calls for the window it opened |
 | `wait(ms)`, `win`, `data`, `evidence` | Time, the window and the two folders |
 
 Prefer `aria-label`, `data-key` and `data-day` over position. The keys of items are `l:<event id>`, `t:<to-do id>`, `d:<hand-in id>` and `x:<class id>` for an exam.

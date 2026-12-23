@@ -37,7 +37,19 @@ class HiddenWindow extends real.BrowserWindow {
   show() {}
   flashFrame() {}
 }
+// Shortcuts for the whole system stay with the user. A script calls `shortcuts['Alt+Shift+N']()` instead.
+const shortcuts = {}
 const standIns = {
+  Tray: class {
+    setToolTip() {}
+    setContextMenu() {}
+    on() {}
+    destroy() {}
+  },
+  globalShortcut: {
+    register: (keys, pressed) => !!(shortcuts[keys] = pressed),
+    unregister: (keys) => void delete shortcuts[keys]
+  },
   BrowserWindow: HiddenWindow,
   dialog: {
     showOpenDialog: async () => (files.open ? { canceled: false, filePaths: [].concat(files.open) } : { canceled: true, filePaths: [] }),
@@ -55,7 +67,7 @@ real.app.commandLine.appendSwitch('force-device-scale-factor', '1')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const KEYS = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32, Home: 36, End: 35 }
 
-async function driver(win) {
+async function driver(win, main = true) {
   const page = win.webContents
   page.debugger.attach('1.3')
   const cdp = (method, params) => page.debugger.sendCommand(method, params)
@@ -74,9 +86,11 @@ async function driver(win) {
     page.reload()
     await loaded
   }
-  const [width, height] = (option('size') ?? '1480x920').split('x').map(Number)
-  win.setContentSize(width, height)
-  await sleep(1500)
+  if (main) {
+    const [width, height] = (option('size') ?? '1480x920').split('x').map(Number)
+    win.setContentSize(width, height)
+    await sleep(1500)
+  }
 
   const js = (code) => page.executeJavaScript(code)
   const mouse = (type, x, y, buttons = 0) => cdp('Input.dispatchMouseEvent', { type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 })
@@ -110,6 +124,9 @@ async function driver(win) {
       rect,
       check,
       opened,
+      shortcuts,
+      // The same calls for another window than the main one.
+      other: async () => (await driver(real.BaseWindow.getAllWindows().find((w) => w !== win), false)).api,
       files,
       data,
       evidence,
@@ -155,7 +172,7 @@ async function driver(win) {
   }
 }
 
-real.app.on('browser-window-created', (_e, win) => {
+real.app.once('browser-window-created', (_e, win) => {
   win.webContents.once('did-finish-load', async () => {
     let code = 1
     try {
