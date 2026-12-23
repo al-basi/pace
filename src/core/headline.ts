@@ -69,7 +69,6 @@ export function classesHeadline(subjects: Subject[], now: number, tz: string): {
   return { fact: `${countWord(due.length)} to hand in.`, next: overdue(subjects, now) ?? (due[0] ? `${due[0].title} is first, ${whenDay(due[0].dueAt, now, tz)}.` : '') }
 }
 
-/** Overdue first, then today, then whatever comes next. */
 /** With one pile open, the headline is that class and the thing that matters about it. */
 export function pileHeadline(name: string, notes: number, examAt: number | undefined, now: number, tz: string): { fact: string; next: string } {
   const left = examAt === undefined ? -1 : diffDays(dayKey(now, tz), dayKey(examAt, tz))
@@ -83,6 +82,7 @@ export function findHeadline(found: number): { fact: string; next: string } {
   return { fact: `${countWord(found)} ${found === 1 ? 'note' : 'notes'}.`, next: found > 1 ? 'The best match is the big one.' : found ? '' : 'Try one other word from the same thought.' }
 }
 
+/** Overdue first, then today, then whatever comes next. */
 export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string): { fact: string; next: string } {
   const today = dayKey(now, tz)
   if (!doc.notes.length && !doc.todos.length) return { fact: 'A clear desk.', next: 'Put the first thing on it.' }
@@ -101,5 +101,3 @@ export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | '
   const when = whenDay(dayStart(next.day, tz), now, tz)
   return { fact, next: next.kind === 'handIn' ? `${name.split(':')[0]} is due ${when}.` : `${name} is next, ${when}.` }
 }
-
-
