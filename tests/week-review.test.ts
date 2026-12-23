@@ -118,6 +118,13 @@ describe('the week review', () => {
     expect(review(waiting({ op: 'update_event', eventId: 'missed', patch: time })).left).toMatchObject({ sessions: 0, lectures: 0 })
   })
 
+  it('still offers the lectures a waiting suggestion leaves out', () => {
+    const doc = make({ events: [lecture('l1', '2027-01-12'), lecture('l2', '2027-01-13'), lecture('l3', '2027-01-14')] })
+    const change = { id: 'c', status: 'pending', op: 'create_event', calendar: 'Study plan', title: 'x', start: at('2027-01-18', 10), end: at('2027-01-18', 11), linkedLectureKeys: ['l:l1'] }
+    doc.proposals = [{ id: 'p', createdAt: now, source: 'autoplan', rationale: '', status: 'pending', changes: [change] } as Proposal]
+    expect(review(doc).left.lectures).toBe(2)
+  })
+
   it('moves to-dos to the first day of the new week that is not a day off', () => {
     const to = (when: number, weekStart: 0 | 1 = 1) => review({ ...make(), settings: { ...make().settings, weekStart } }, when).moveTo
     expect(to(now)).toBe('2027-01-18')
@@ -141,6 +148,9 @@ describe('the week review', () => {
     })
     expect(review(doc).coming.map((x) => x.id)).toEqual(['l:midterm', 's', 'weekend', '2027-01-16'])
     expect(review(make({ subjects: [{ ...exam, archived: true }] })).coming).toEqual([])
+    const linked = event('put away', 'Exam', '2027-01-19', 9, { category: 'exam', subjectId: exam.id })
+    expect(review(make({ subjects: [exam], events: [linked] })).coming.filter((x) => x.kind === 'exam')).toHaveLength(2)
+    expect(review(make({ subjects: [{ ...exam, archived: true }], events: [linked] })).coming).toEqual([])
   })
 })
 

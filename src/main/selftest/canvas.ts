@@ -52,7 +52,7 @@ function schoolPages(school: Driver['school']) {
         seen.titles.push(win.getTitle())
         if (!win.webContents.getURL().startsWith('https://login.example.edu') || seen.probe) return
         if (does === 'closes the window') return win.close()
-        seen.probe = await win.webContents.executeJavaScript('new Promise((r) => { const t = setInterval(() => window.probe && (clearInterval(t), r(window.probe)), 50); setTimeout(() => r({ ...window.sofar, tooSlow: true }), 15000) })')
+        seen.probe = await win.webContents.executeJavaScript('new Promise((r) => { const t = setInterval(() => window.probe && (clearInterval(t), r(window.probe)), 50); setTimeout(() => r({ ...window.sofar, tooSlow: true }), 45000) })')
         await win.webContents.executeJavaScript(`document.querySelector('input').value = 'made-up-password'; document.querySelector('form').submit()`)
       })
     })

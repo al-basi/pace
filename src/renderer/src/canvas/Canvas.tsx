@@ -12,7 +12,7 @@ import { useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { plural, t } from '../i18n'
 import { api, useStore } from '../store'
-import { Check, IconButton, cx } from '../ui'
+import { Check, IconButton, cx, refocus } from '../ui'
 import { CanvasStatus } from './CanvasStatus'
 import { ConnectCanvas } from './ConnectCanvas'
 import { useCanvas } from './use-canvas'
@@ -369,7 +369,7 @@ function Courses({ snapshot }: { snapshot: CanvasSnapshot }) {
       <header>
         <h2>{t('Courses')}</h2>
         {fresh.length > 1 && (
-          <button type="button" className="btn small" title={t('Make a class of each course that has none')} onClick={() => dispatch({ type: 'canvas/addClasses', classes: fresh })}>
+          <button type="button" className="btn small" title={t('Make a class of each course that has none')} onClick={(e) => (refocus(e.currentTarget.closest('section')), dispatch({ type: 'canvas/addClasses', classes: fresh }))}>
             {t('Add all')}
           </button>
         )}
@@ -453,7 +453,7 @@ function CourseRow({ course, add, onHide }: { course: CanvasCourse; add?: ClassT
         </button>
       </span>
       {add && (
-        <button type="button" className="btn small" aria-label={t(add.create ? 'Add {course} as a class' : 'Bring back the class for {course}', { course: course.name })} onClick={() => dispatch({ type: 'canvas/addClasses', classes: [add] })}>
+        <button type="button" className="btn small" aria-label={t(add.create ? 'Add {course} as a class' : 'Bring back the class for {course}', { course: course.name })} onClick={(e) => (refocus(e.currentTarget.closest('section')), dispatch({ type: 'canvas/addClasses', classes: [add] }))}>
           {t(add.create ? 'Add' : 'Bring back')}
         </button>
       )}

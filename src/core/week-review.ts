@@ -58,19 +58,11 @@ export function weekReview(doc: Doc, all: Occurrence[], now: number): WeekReview
     minutes: [...studyMinutesByDay(doc, all)].reduce((sum, [day, minutes]) => sum + (day >= from && day < next ? minutes : 0), 0)
   }
 
-  // What a suggestion already covers is not offered again while it waits for an answer.
-  const waiting = new Set(
-    doc.proposals
-      .flatMap((p) => (p.status === 'pending' ? p.changes.filter((c) => c.status === 'pending') : []))
-      .flatMap((c) => (c.op === 'create_event' ? (c.linkedLectureKeys ?? []) : c.op === 'update_event' ? (doc.events.find((e) => e.id === c.eventId)?.linkedLectureKeys ?? []) : []))
-  )
-  const missed = missedSessions(doc, all, now)
-  const lectures = backlogQueue(doc, all, now)
   const ahead = new Set(doc.events.filter((e) => (e.endDate ? e.endDate > today : e.end > now)).map((e) => e.id))
   const left = {
     todos: doc.todos.filter((x) => !x.doneAt && x.dueOn && x.dueOn < today && !(x.eventId && ahead.has(x.eventId))),
-    sessions: missed.some((e) => e.linkedLectureKeys?.some((k) => waiting.has(k))) ? 0 : missed.length,
-    lectures: lectures.some((x) => waiting.has(x.lecture.key)) ? 0 : lectures.length
+    sessions: missedSessions(doc, all, now).length,
+    lectures: backlogQueue(doc, all, now).length
   }
 
   const first = next > today ? next : today
@@ -89,8 +81,9 @@ function comingUp(doc: Doc, all: Occurrence[], now: number, end: string): Coming
   const own = active.flatMap((s): ComingItem[] => (s.examAt ? [{ kind: 'exam', id: s.id, title: '', day: dayKey(s.examAt, tz), at: s.examAt, subject: s }] : []))
   const visible = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
   const known = new Set(own.map((x) => x.id + x.day))
+  const away = new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id))
   const listed = all
-    .filter((o) => o.category === 'exam' && !o.done && visible.has(o.calendarId))
+    .filter((o) => o.category === 'exam' && !o.done && visible.has(o.calendarId) && !away.has(o.subjectId!))
     .map((o): ComingItem => ({ kind: 'exam', id: o.key, title: o.title, day: dayKey(o.start, tz), at: o.allDay ? undefined : o.start, subject: active.find((s) => s.id === o.subjectId), key: o.key }))
     .filter((x) => !x.subject || !known.has(x.subject.id + x.day))
   const handIns = active.flatMap((s) => s.deadlines.filter((d) => !d.done).map((d): ComingItem => ({ kind: 'handIn', id: d.id, title: d.title, day: dayKey(d.dueAt, tz), at: d.dueAt, subject: s })))

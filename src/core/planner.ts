@@ -95,12 +95,18 @@ interface Todo {
   lecture: Occurrence
 }
 
+/** Lectures with a session ahead, or in a suggestion that waits for an answer. They are not planned twice. */
+function plannedLectures(doc: Doc, now: number): Set<string> {
+  const waiting = doc.proposals
+    .flatMap((p) => (p.status === 'pending' ? p.changes.filter((c) => c.status === 'pending') : []))
+    .flatMap((c) => (c.op === 'create_event' ? (c.linkedLectureKeys ?? []) : c.op === 'update_event' && c.patch.start ? (doc.events.find((e) => e.id === c.eventId)?.linkedLectureKeys ?? []) : []))
+  return new Set([...doc.events.filter((e) => !e.done && e.end > now).flatMap((e) => e.linkedLectureKeys ?? []), ...waiting])
+}
+
 /** Lectures to catch up on, alternating between subjects, nearest exam first. */
 export function backlogQueue(doc: Doc, occurrences: Occurrence[], now: number, subjectIds?: string[]): Todo[] {
   const termStart = termStartOf(doc)
-  // Lectures that already have an open study session should not be planned twice.
-  const covered = new Set<string>()
-  for (const e of doc.events) if (!e.done && e.end > now) for (const k of e.linkedLectureKeys ?? []) covered.add(k)
+  const covered = plannedLectures(doc, now)
   const subjects = doc.subjects
     .filter((s) => !s.archived && (!subjectIds || subjectIds.includes(s.id)))
     .sort((a, b) => (a.examAt ?? Infinity) - (b.examAt ?? Infinity))
@@ -170,7 +176,7 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
 export function missedSessions(doc: Doc, occurrences: Occurrence[], now: number): LocalEvent[] {
   const study = new Map(occurrences.filter((o) => o.source === 'local' && o.category === 'study').map((o) => [o.eventId, o]))
   const reviewed = new Set(occurrences.filter((o) => o.done).map((o) => o.key))
-  const planned = new Set(doc.events.filter((e) => !e.done && e.end > now).flatMap((e) => e.linkedLectureKeys ?? []))
+  const planned = plannedLectures(doc, now)
   const moving = new Set(doc.proposals.flatMap((p) => (p.status === 'pending' ? p.changes : [])).flatMap((c) => (c.op === 'update_event' && c.status === 'pending' && c.patch.start ? [c.eventId] : [])))
   return doc.events
     .filter((e) => {

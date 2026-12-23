@@ -9,7 +9,7 @@ import { t } from '../i18n'
 import { dayText } from '../notes/tasks'
 import { usePlanner } from '../planning'
 import { useStore } from '../store'
-import { colorVar, cx } from '../ui'
+import { colorVar, cx, refocus } from '../ui'
 import { Empty, Meta } from './parts'
 
 export function WeekReviewMeta() {
@@ -65,7 +65,7 @@ export function WeekReview() {
           <span title={x.title}>
             <b>{x.n}</b> {x.label}
           </span>
-          <button type="button" className="btn small" aria-label={`${x.action}: ${x.n} ${x.label}`} onClick={x.run}>
+          <button type="button" className="btn small" aria-label={`${x.action}: ${x.n} ${x.label}`} onClick={(e) => (refocus(e.currentTarget.closest('.widget')), x.run())}>
             {x.action}
           </button>
         </li>

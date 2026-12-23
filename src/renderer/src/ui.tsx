@@ -50,6 +50,18 @@ export function IconButton({ label, onClick, children, active, className }: { la
 
 const escapes: { current: () => void }[] = []
 /** Esc closes only what was opened last: a menu before the panel it is in, a dialog before the one under it. */
+/** Called when a button is pressed that may go away with what it did. The keyboard then goes on from the next button in `area`. */
+export function refocus(area: Element | null) {
+  if (!area) return
+  const seen = new MutationObserver(() => {
+    if (document.activeElement !== document.body) return
+    seen.disconnect()
+    area.querySelector<HTMLElement>('button:not([disabled])')?.focus()
+  })
+  seen.observe(area, { childList: true, subtree: true })
+  setTimeout(() => seen.disconnect(), 1000)
+}
+
 export function useEscape(onEscape: () => void, active = true) {
   const latest = useRef(onEscape)
   latest.current = onEscape
