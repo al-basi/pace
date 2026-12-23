@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showWeekends: true,
   dimPast: true,
   chatProvider: 'chatgpt',
+  shareNotes: true,
   chatModels: {},
   chatEfforts: {},
   reviewChanges: true,

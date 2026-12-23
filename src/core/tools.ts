@@ -309,13 +309,15 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
         return s ? { subject: s.code || s.name } : {}
       }
       const todos = doc.todos.filter((x) => !x.doneAt && wanted(x, x.title))
-      const notes = doc.notes.filter((x) => wanted(x, x.text)).sort((a, b) => b.createdAt - a.createdAt)
+      const shared = doc.settings.shareNotes
+      const notes = shared ? doc.notes.filter((x) => wanted(x, x.text)).sort((a, b) => b.createdAt - a.createdAt) : []
       return {
         todos: todos.slice(0, 200).map((x) => {
           const event = doc.events.find((e) => e.id === x.eventId)
           return { todo_id: x.id, title: x.title, ...code(x.subjectId), ...(x.dueOn ? { due: x.dueOn } : {}), ...(event && !event.allDay ? { planned: local(event.start, tz) } : {}) }
         }),
         notes: notes.slice(0, 100).map((x) => ({ text: x.text.slice(0, 1500), written: dayKey(x.createdAt, tz), ...code(x.subjectId), ...(x.pinned ? { pinned: true } : {}), ...(x.showOn ? { comes_back: x.showOn } : {}) })),
+        ...(shared ? {} : { notes_private: 'The student keeps their notes private. If the answer may be in them, say so. The switch is in Settings, Assistant.' }),
         ...(todos.length > 200 || notes.length > 100 ? { truncated: true } : {})
       }
     }

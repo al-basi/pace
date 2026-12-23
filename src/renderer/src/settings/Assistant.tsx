@@ -7,7 +7,7 @@ import { plural, t } from '../i18n'
 import { describeChange, sourceName } from '../ProposalBar'
 import { api, useChatGpt, useStore, type ProviderStatus } from '../store'
 import { CommitTextarea } from '../ui'
-import { Fold, Group, Row } from './parts'
+import { Fold, Group, Row, Toggle } from './parts'
 
 export function AssistantTab() {
   const { doc, dispatch } = useStore()
@@ -45,6 +45,7 @@ export function AssistantTab() {
         ))}
       </Group>
       <Group>
+        <Toggle checked={doc.settings.shareNotes} onChange={(shareNotes) => dispatch({ type: 'settings/update', patch: { shareNotes } })} label={t('Can read my notes')} />
         <Fold label={t('Instruction')} value={doc.instruction === null ? t('Default') : t('Edited')}>
           <CommitTextarea className="instruction" rows={14} spellCheck={false} value={doc.instruction ?? fallback} onCommit={(v) => dispatch({ type: 'instruction/set', text: v.trim() && v.trim() !== fallback.trim() ? v : null })} aria-label={t('Instruction')} />
           {doc.instruction !== null && (
@@ -181,7 +182,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 /** Any app that speaks MCP can plan here. It suggests, and the answer is still given in Pace. */
 function OtherApps() {
-  const { toast } = useStore()
+  const { doc, toast } = useStore()
   const [info, setInfo] = useState<Awaited<ReturnType<typeof api.connectInfo>> | null>(null)
   useEffect(() => void api.connectInfo().then(setInfo), [])
   if (!info) return null
@@ -191,7 +192,7 @@ function OtherApps() {
     else toast(res.error ?? t('Could not write the config.'), { error: true })
   }
   return (
-    <Group title={t('Plan from another app')} note={t('It can read your calendar, to-dos and notes, and suggest changes. You still accept them here.')}>
+    <Group title={t('Plan from another app')} note={doc.settings.shareNotes ? t('It can read your calendar, to-dos and notes, and suggest changes. You still accept them here.') : t('It can read your calendar and to-dos, and suggest changes. You still accept them here.')}>
       <Row label="Claude Desktop">
         <CopyButton text={info.claudeDesktopJson} label={t('Copy the Claude Desktop configuration')} />
         <button type="button" className="btn small" onClick={() => void add()} title={t('Your other servers are kept, and so is a copy of the old file')}>

@@ -209,6 +209,8 @@ export interface Settings {
   /** YYYY-MM-DD. Lectures before this date are ignored in progress. */
   termStart?: string
   chatProvider: string
+  /** Off keeps what the notes say away from the assistant and from other apps. */
+  shareNotes: boolean
   /** Model per chat provider id. Empty = the CLI's own default. */
   chatModels: Record<string, string>
   /** Chosen intensity per provider id. Missing = the model's own default. */

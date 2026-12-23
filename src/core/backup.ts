@@ -357,6 +357,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       dimPast: s.dimPast !== false,
       termStart: isDayKey(s.termStart) ? s.termStart : undefined,
       chatProvider: preSummit ? DEFAULT_SETTINGS.chatProvider : str(s.chatProvider, DEFAULT_SETTINGS.chatProvider),
+      shareNotes: s.shareNotes !== false,
       chatModels: perProvider(s.chatModels),
       chatEfforts: perProvider(s.chatEfforts),
       reviewChanges: s.reviewChanges !== false,

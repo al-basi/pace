@@ -350,6 +350,19 @@ describe('assistant tools', () => {
     expect(() => runTool('get_notes', { subject: 'Nope' }, ctx)).toThrow(ToolError)
   })
 
+  it('says nothing of the notes when they are private', () => {
+    const { ctx, doc } = setup()
+    const closed = { ...ctx, doc: { ...doc, settings: { ...doc.settings, shareNotes: false } } }
+    for (const args of [{}, { search: doc.notes[0].text.split(' ')[0] }]) {
+      const out = runTool('get_notes', args, closed) as { todos: unknown[]; notes: unknown[]; notes_private?: string }
+      expect(out.notes).toEqual([])
+      expect(out.notes_private).toBeTruthy()
+    }
+    expect((runTool('get_notes', {}, closed) as { todos: unknown[] }).todos.length).toBeGreaterThan(0)
+    const everything = JSON.stringify(TOOLS.filter((x) => !['propose_changes', 'ask_user', 'find_free_time', 'list_events'].includes(x.name)).map((x) => runTool(x.name, {}, closed)))
+    for (const n of doc.notes) expect(everything).not.toContain(JSON.stringify(n.text).slice(1, 40))
+  })
+
   it('suggests to-dos and notes, and changes nothing until they are accepted', () => {
     const { ctx, doc, proposals } = setup()
     const before = JSON.stringify(doc)
