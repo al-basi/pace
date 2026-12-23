@@ -14,7 +14,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 - **An assistant that asks first.** Sign in with ChatGPT and use the plan you already pay for, with your account's models and intensity levels. Claude Code, Claude Desktop and other MCP clients work too. Proposals appear as dashed blocks you can drag, accept one by one, or reject. Accepting is one undo step. A new day starts a new conversation, and the old ones stay searchable.
 - **A planner that works without AI.** "Plan them" fits your unreviewed lectures into free time under your own rules.
 - **Widgets.** Today, now, to do, habits, free time, links, notes, a small day, week or month, hand-ins, lecture progress, catch-up list, exam status, countdown, focus timer, week review, hours and study time, heatmap, streak. Press `E` to drag them in, move and resize them.
-- **Your look.** Twenty-two backgrounds, from a mountain photo to painted countryside, watercolours and pixel art, or your own pictures. Four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
+- **Your look.** Thirteen backgrounds, from painted countryside to pixel art, or your own pictures. Four kinds of light, any colour, light or dark, and sliders for blur, glass and corners.
 - **Yours.** Everything is stored on your computer. No account, no cloud, no telemetry. MIT licensed.
 
 | | |
@@ -146,4 +146,4 @@ Issues and pull requests are welcome. Please keep domain logic in `src/core` wit
 
 ## License
 
-[MIT](LICENSE). The backgrounds, except the mountain photo, were made with an image generator.
+[MIT](LICENSE). The backgrounds were made with an image generator.

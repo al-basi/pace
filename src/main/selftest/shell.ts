@@ -4,7 +4,7 @@ import { dialog, nativeImage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DAY } from '../../core/time'
-import { PICTURES } from '../../core/pictures'
+import { FIRST_PICTURE, PICTURES } from '../../core/pictures'
 import type { Driver } from './driver'
 
 export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, click, key, rectOf, has, press, check, wait, until }: Driver): Promise<void> {
@@ -71,7 +71,7 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   check('nothing about their contents is in the document', !JSON.stringify(getDoc()).includes(readFileSync(file).toString('base64').slice(0, 200)))
   await press('.look button', 'Remove My holiday 2 2')
   await wait(500)
-  check('one can be removed again, and the mountain is back', !existsSync(file) && getDoc().settings.look.picture === 'default' && (await gone('.look-pictures [aria-label="My holiday 2 2"]')) && existsSync(join(userData, 'pictures', 'my-holiday-2.jpg')))
+  check('one can be removed again, and the first picture is back', !existsSync(file) && getDoc().settings.look.picture === FIRST_PICTURE && (await gone('.look-pictures [aria-label="My holiday 2 2"]')) && existsSync(join(userData, 'pictures', 'my-holiday-2.jpg')))
   await key('Escape')
   check('Esc closes the look panel', await gone('.look'))
 

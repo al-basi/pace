@@ -1,3 +1,4 @@
+import { FIRST_PICTURE } from '../src/core/pictures'
 import { describe, expect, it } from 'vitest'
 import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { DEFAULT_LOOK, DEFAULT_RULES, GRID_COLUMNS, GRID_ROWS, defaultDoc, defaultWidgets } from '../src/core/defaults'
@@ -599,12 +600,12 @@ describe('repeat, views and layout', () => {
 
   it('reads which picture was chosen, also the way it was saved before', () => {
     const read = (picture: unknown) => sanitizeDoc({ settings: { look: { picture } } }, '2026-11-13').settings.look.picture
-    expect(read('default')).toBe('default')
+    expect(read('rainy-station')).toBe('rainy-station')
     expect(read('own')).toBe('own:background')
     expect(read('own:my-dog')).toBe('own:my-dog')
-    // Not in the app: then it is the user's own.
-    expect(read('race-car')).toBe('own:race-car')
-    for (const bad of ['own:../../secret', 'C:\\x.jpg', '', 7, null]) expect(read(bad)).toBe('default')
+    // It came with the app before.
+    expect(read('default')).toBe(FIRST_PICTURE)
+    for (const bad of ['own:../../secret', 'C:\\x.jpg', '', 7, null]) expect(read(bad)).toBe(FIRST_PICTURE)
   })
 
   it('keeps the look the user chose and repairs values out of range', () => {

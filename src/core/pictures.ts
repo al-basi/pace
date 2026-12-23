@@ -3,8 +3,6 @@
 // To add one: put both files there and a line here.
 
 export const PICTURES = [
-  { id: 'default', name: 'Mountain' },
-  { id: 'first-light', name: 'First light' },
   { id: 'mountain-hut', name: 'Mountain hut' },
   { id: 'sky-islands', name: 'Sky islands' },
   { id: 'floating-farm', name: 'Floating farm' },
@@ -13,19 +11,15 @@ export const PICTURES = [
   { id: 'window-desk', name: 'Desk by the window' },
   { id: 'rice-fields', name: 'Rice fields' },
   { id: 'river-boat', name: 'River boat' },
-  { id: 'snow-village', name: 'Snowy village' },
   { id: 'forest-stream', name: 'Forest stream' },
   { id: 'harbour-town', name: 'Harbour town' },
-  { id: 'misty-fjord', name: 'Misty fjord' },
-  { id: 'birch-road', name: 'Birch road' },
-  { id: 'night-lake', name: 'Night lake' },
   { id: 'noodle-stall', name: 'Noodle stall' },
   { id: 'rooftop-night', name: 'Rooftop at night' },
-  { id: 'lake-camp', name: 'Lake camp' },
-  { id: 'coast-road', name: 'Coast road' },
-  { id: 'barley-field', name: 'Barley field' },
-  { id: 'snowy-bridge', name: 'Snowy bridge' }
+  { id: 'lake-camp', name: 'Lake camp' }
 ] as const
+
+/** What the app starts with, and shows when the chosen one is gone. */
+export const FIRST_PICTURE = PICTURES[0].id
 
 /**
  * How much black (0 to 1) to lay over the top of a picture so that the white
@@ -51,13 +45,13 @@ export const isOwnId = (id: unknown): id is string => typeof id === 'string' && 
 /** The id of the user's own picture, or null for one of the app's. */
 export const ownPictureId = (choice: PictureChoice): string | null => (choice.startsWith('own:') ? choice.slice(4) : null)
 
-/** Reads a saved choice. A name the app does not have means a picture of the user's own by that name. */
+/** Reads a saved choice. A picture that no longer comes with the app gives the fallback. */
 export function readPictureChoice(v: unknown, fallback: PictureChoice): PictureChoice {
   if (typeof v !== 'string') return fallback
   if (PICTURES.some((p) => p.id === v)) return v as PictureId
   // There was room for one own picture before, and it had no name.
   if (v === 'own') return 'own:background'
-  const id = v.replace(/^own:/, '')
+  const id = v.startsWith('own:') && v.slice(4)
   return isOwnId(id) ? `own:${id}` : fallback
 }
 

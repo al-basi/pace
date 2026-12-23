@@ -1,3 +1,4 @@
+import { FIRST_PICTURE } from './pictures'
 import { DEFAULT_CAPTURE } from './shortcut'
 import type { Calendar, Doc, Look, PlanningRules, Settings, WidgetInstance, WidgetType } from './types'
 import { newId } from './util'
@@ -14,7 +15,7 @@ export const DEFAULT_RULES: PlanningRules = {
   custom: ''
 }
 
-export const DEFAULT_LOOK: Look = { scene: 'dawn', picture: 'default', blur: 22, tint: 58, corners: 20 }
+export const DEFAULT_LOOK: Look = { scene: 'dawn', picture: FIRST_PICTURE, blur: 22, tint: 58, corners: 20 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',

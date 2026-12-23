@@ -27,7 +27,7 @@ import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
 import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
-import { ownPictureId, type PictureId } from '../../core/pictures'
+import { FIRST_PICTURE, ownPictureId, type PictureId } from '../../core/pictures'
 import { pictureUrl, shadeFor } from './pictures'
 import { AgendaView } from './views/AgendaView'
 import { MonthView } from './views/MonthView'
@@ -101,7 +101,7 @@ export function App() {
     }
   }, [look.picture])
   // Until a picture of the user's own is read, the one before it stays. One that has gone missing falls back to a built-in one.
-  const picture = ownPictureId(look.picture) ? (ownPicture?.url ?? pictureUrl('default')) : pictureUrl(look.picture as PictureId)
+  const picture = ownPictureId(look.picture) ? (ownPicture?.url ?? pictureUrl(FIRST_PICTURE)) : pictureUrl(look.picture as PictureId)
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
@@ -117,7 +117,7 @@ export function App() {
   }, [dark, doc.settings.accent, look, picture])
   useEffect(() => {
     let current = true
-    void shadeFor(!ownPictureId(look.picture) ? (look.picture as PictureId) : ownPicture?.url ? { own: ownPicture.url } : 'default')
+    void shadeFor(!ownPictureId(look.picture) ? (look.picture as PictureId) : ownPicture?.url ? { own: ownPicture.url } : FIRST_PICTURE)
       .catch(() => 0.35)
       .then((shade) => current && document.documentElement.style.setProperty('--headline-shade', shade.toFixed(2)))
     return () => {
