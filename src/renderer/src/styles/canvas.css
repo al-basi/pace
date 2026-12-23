@@ -44,6 +44,7 @@
 
 .cv-panel > header h2 {
   margin-right: auto;
+  white-space: nowrap;
 }
 
 /* The marks of the courses, as the way to see one of them */
@@ -299,6 +300,10 @@
 
 .cv-courses {
   margin-top: 8px;
+}
+
+.cv-panel:has(.cv-courses) > header {
+  flex: none;
 }
 
 .cv-courses .cv-row {

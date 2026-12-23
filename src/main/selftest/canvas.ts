@@ -74,14 +74,6 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
     await wait(300)
   }
-  const choose = async (course: string, value: string) => {
-    await js(`(() => {
-      const select = document.querySelector('.cv-courses select[aria-label*=${JSON.stringify(course)}]')
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(value)})
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
-    await wait(300)
-  }
   const handIn = (id: number) => getDoc().subjects.flatMap((s) => s.deadlines).find((d) => d.canvas?.id === String(id))
   const imported = () => getDoc().subjects.flatMap((s) => s.deadlines).filter((d) => d.canvas).length
   const undoText = () => js<string>(`document.querySelector('.rail [aria-label^="Undo"], .rail [aria-label^="Nothing to undo"]').title`)
@@ -168,8 +160,25 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   dispatch({ type: 'ui/update', patch: { dockOpen: false } })
   await wait(300)
 
-  await choose('EXPH0300', 'create')
-  check('a course can become a class, with its hand-ins', getDoc().subjects.some((s) => s.code === 'EXPH0300' && s.deadlines.some((d) => d.canvas?.id === '9010')))
+  // ---- Classes from courses ----
+  const codes = () => getDoc().subjects.map((s) => s.code).join()
+  const had = codes()
+  check('past courses are not offered as classes', (await js<number>(`document.querySelectorAll('.cv-panel [aria-label$=" as a class"]').length`)) === 2 && !(await has('.cv-others [aria-label$=" as a class"]')))
+  await press('.cv-panel button', 'Add all')
+  check('one press makes a class of each course that has none, with its hand-ins', codes() === `${had},HMS0001,EXPH0300` && !!handIn(9009) && !!handIn(9010) && !(await has('.cv-panel button', 'Add all')), codes())
+  const colours = getDoc().subjects.map((s) => s.color.toLowerCase())
+  check('each has a readable name and a colour of its own', getDoc().subjects.at(-1)!.name === 'Examen philosophicum' && new Set(colours).size === colours.length)
+  await key('Z', ['control'])
+  check('one undo takes all of them back', codes() === had && !handIn(9009) && !handIn(9010) && (await has('.cv-panel button', 'Add all')))
+  await press('.cv-courses [aria-label="Add EXPH0300 Examen philosophicum as a class"]')
+  check('a course can be added alone', codes() === `${had},EXPH0300` && !!handIn(9010) && !handIn(9009))
+  const exph = getDoc().subjects.at(-1)!
+  dispatch({ type: 'subject/update', id: exph.id, patch: { archived: true } })
+  // As if the course has a new room this semester, which nothing is matched to.
+  dispatch({ type: 'canvas/match', course: '105', classId: '' })
+  await wait(300)
+  await press('.cv-courses button', 'Bring back')
+  check('an archived class with the same code comes back, and there is no double', codes() === `${had},EXPH0300` && !getDoc().subjects.at(-1)!.archived && !!handIn(9010))
   check('courses of other semesters are kept out', !(await has('.cv-courses', 'Objektorientert')) && !(await has('.cv-note', 'Kontinuasjonseksamen')) && (await has('.cv-others .cv-more', 'Not shown 7')))
   const pressLabel = async (label: string) => {
     await js(`document.querySelector('[aria-label=${JSON.stringify(label)}]').click()`)

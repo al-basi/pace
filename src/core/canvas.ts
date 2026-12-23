@@ -9,9 +9,8 @@ import type { CanvasChoices, CanvasSource, Deadline, Doc, FeedData, ID, Subject 
 import { plain, readHtml, webLink, type Block } from './canvas-html'
 import { countWord, whenDay } from './headline'
 import { withoutSemesters } from './semesters'
-import { defaultRule, findCourseCodes, hasWord } from './subjects'
+import { findCourseCodes, hasWord } from './subjects'
 import { DAY, atTime, dayKey, dayKeyOf, diffDays, zonedToUtc } from './time'
-import { newId, pickColor } from './util'
 
 export type CanvasKind = 'login' | 'token' | 'feed'
 export const isCanvasKind = (v: unknown): v is CanvasKind => v === 'login' || v === 'token' || v === 'feed'
@@ -307,28 +306,54 @@ export function classOf(course: CanvasCourse, doc: Pick<Doc, 'subjects' | 'canva
   if (known) return known
   // The longest code wins, so "MA1101" is not taken by a class called "MA".
   const by = (text: string) => doc.subjects.filter((s) => !s.archived && hasWord(text, s.code)).sort((a, b) => b.code.length - a.code.length)[0]
-  return by(course.code) ?? by(course.name) ?? doc.subjects.find((s) => !s.archived && isCodeOf(s.code, course)) ?? null
+  const found = by(course.code) ?? by(course.name) ?? doc.subjects.find((s) => !s.archived && isCodeOf(s.code, course))
+  if (found) return found
+  // The user may call it something else: "Algo", with the name of the course.
+  const named = doc.subjects.filter((s) => !s.archived && isNameOf(s, course))
+  return named.length === 1 ? named[0] : null
 }
 
-const trimmed = (s: string) => s.replace(/^[\s\-–:,_|]+|[\s\-–:,_|]+$/g, '')
+export const trimmed = (s: string) => s.replace(/^[\s\-–—:,_|/·•]+|[\s\-–—:,_|/·•]+$/g, '')
+
+export const squash = (s: string) => s.replace(/[\s_-]/g, '').toLowerCase()
 
 /** "CS 101" in "CS 101-FA26-002". The whole code, without the semester, when it is of no known kind. */
 export const courseCode = (course: CanvasCourse): string => findCourseCodes(withoutSemesters(`${course.code} | ${course.name}`))[0] ?? (trimmed(withoutSemesters(course.code)) || course.code)
 
 /** Whether a class with this code is the course. "CS101" and "CS 101" are the same. */
-export const isCodeOf = (code: string, course: CanvasCourse): boolean => {
-  const squash = (s: string) => s.replace(/[\s_-]/g, '').toLowerCase()
-  return !!code.trim() && (hasWord(`${course.code} ${course.name}`, code) || squash(courseCode(course)) === squash(code))
+export const isCodeOf = (code: string, course: CanvasCourse): boolean => !!code.trim() && (hasWord(`${course.code} ${course.name}`, code) || squash(courseCode(course)) === squash(code))
+
+const LONGEST_NAME = 80
+const BESIDE = '\\p{L}\\p{N}'
+/** What schools hang on a code: "-1", "-FA26-002", "_2026_SM1", "-A". */
+const TAIL = `(?:[-_./](?:[${BESIDE}]*\\p{N}[${BESIDE}]*|\\p{Lu}(?![${BESIDE}])))*`
+const SECTION = /(?<![\p{L}\p{N}])(?:[Ss]ec(?:t|tion)?|SEC(?:T|TION)?|CRN)[\s.:#-]*(?:\d+\p{L}?|\p{Lu})(?![\p{L}\p{N}])/gu
+const YEAR = '20[2-3]\\d(?:\\s*[/–-]\\s*(?:20)?\\d\\d)?'
+const YEAR_AT_EDGE = new RegExp(`^${YEAR}(?![${BESIDE}])|(?<![${BESIDE}])${YEAR}$`, 'gu')
+
+/** "ABC1234-1 26V Introduction to things (Section 2)" as people say it. Empty when only the code and the semester are there. */
+export function plainName(course: CanvasCourse): string {
+  const own = courseCode(course)
+  let s = course.name.normalize('NFC')
+  // The code goes first, with its tail. Other codes only where they stand in front, like in "CS 101 / MATH 101 Logic".
+  for (let code: string | undefined = findCourseCodes(own)[0]; code; ) {
+    s = trimmed(s.replace(new RegExp(code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + TAIL, 'gu'), ' '))
+    const next: string | undefined = findCourseCodes(withoutSemesters(s))[0]
+    code = next && s.startsWith(next) ? next : undefined
+  }
+  s = withoutSemesters(s)
+    .replace(SECTION, ' ')
+    .replace(/\([^()]*\)|\[[^[\]]*\]/g, (all) => (/\p{L}{2}/u.test(all) && !/\d/.test(all) ? all : ' '))
+    .replace(/(\s[-–—|:,/])(?:\s+[-–—|:,/])+(?=\s)/g, '$1')
+  s = trimmed(trimmed(plain(s)).replace(YEAR_AT_EDGE, ''))
+  if (s.length > LONGEST_NAME) s = trimmed(s.slice(0, LONGEST_NAME + 1).replace(/\s+\S*$/, '').slice(0, LONGEST_NAME))
+  return s
 }
 
-/** "COMP2200 Algoritmer (2026 HØST)" without the code and the semester. Empty when nothing else is there. */
-export const plainName = (course: CanvasCourse): string =>
-  course.name === course.code ? '' : trimmed(plain(course.name.replace(courseCode(course), ' ').replace(/\([^)]*\)/g, ' ')))
-
-/** A class made from a course, named the way the user names classes. */
-export function classFromCourse(course: CanvasCourse, subjects: Subject[]): Subject {
-  const code = courseCode(course)
-  return { id: newId(), code, name: plainName(course), color: pickColor(subjects.map((s) => s.color)), deadlines: [], rule: defaultRule(code) }
+/** Two codes that differ are two classes, whatever their names say: "MATH3000 Thesis" and "PHYS3000 Thesis". */
+export function isNameOf(s: Pick<Subject, 'code' | 'name'>, course: CanvasCourse): boolean {
+  const name = plainName(course)
+  return !!name && sameTitle(s.name, name) && !(findCourseCodes(s.code).length && findCourseCodes(courseCode(course)).length)
 }
 
 // ---- Into the document ------------------------------------------------------

@@ -2,6 +2,7 @@
 // which makes undo a matter of keeping the previous document around.
 
 import type { CanvasAnnouncement } from './canvas'
+import type { ClassToAdd } from './canvas-classes'
 import type { Calendar, ChatMessage, Conversation, Deadline, Doc, FocusEntry, Habit, LocalEvent, Note, Overlay, PlanningRules, Proposal, SavedView, Settings, Subject, Todo, UiState, WidgetInstance } from './types'
 import { addMessage, isAnswering } from './conversations'
 import { applyTemplate, defaultWidgets } from './defaults'
@@ -78,6 +79,8 @@ export type Action =
   | { type: 'template/apply'; id: string }
   /** null = ignore the course. `create` adds the class first, so both are one undo step. */
   | { type: 'canvas/match'; course: string; classId: string; create?: Subject }
+  /** Classes made from courses, or brought back for them. All of them are one undo step. */
+  | { type: 'canvas/addClasses'; classes: ClassToAdd[] }
   /** null = Pace decides again. `on` is what the user sees happen. */
   | { type: 'canvas/show'; course: string; choice: 'show' | 'hide' | null; on: boolean }
   | { type: 'canvas/read'; ids: string[] }
@@ -136,6 +139,7 @@ export function undoLabel(a: Action): string | null {
     case 'rules/update': return 'Planning rules changed'
     case 'instruction/set': return 'Instruction changed'
     case 'canvas/match': return 'Course matched'
+    case 'canvas/addClasses': return a.classes.length > 1 ? 'Classes added' : a.classes[0]?.create ? 'Class added' : 'Class brought back'
     case 'canvas/show': return a.on ? 'Course shown' : 'Course hidden'
     case 'canvas/bringBack': return 'Hand-ins brought back'
     case 'canvas/clear': return 'Canvas hand-ins removed'
@@ -358,6 +362,18 @@ export function reduce(doc: Doc, a: Action): Doc {
       return applyTemplate(doc, a.id)
     case 'canvas/match':
       return { ...doc, subjects: a.create ? [...doc.subjects, a.create] : doc.subjects, canvas: { ...doc.canvas, courses: { ...doc.canvas.courses, [a.course]: a.classId } } }
+    case 'canvas/addClasses': {
+      const has = (id: string) => doc.subjects.some((s) => s.id === id)
+      // Pressed twice before the window has heard back: the courses have their classes already.
+      const classes = a.classes.filter((c) => has(c.classId) === !c.create && !c.courses.some((id) => has(doc.canvas.courses[id])))
+      if (!classes.length) return doc
+      const back = new Set(classes.filter((c) => !c.create).map((c) => c.classId))
+      return {
+        ...doc,
+        subjects: [...doc.subjects.map((s) => (back.has(s.id) ? { ...s, archived: undefined } : s)), ...classes.flatMap((c) => c.create ?? [])],
+        canvas: { ...doc.canvas, courses: { ...doc.canvas.courses, ...Object.fromEntries(classes.flatMap((c) => c.courses.map((id) => [id, c.classId]))) } }
+      }
+    }
     case 'canvas/show': {
       const { [a.course]: _was, ...rest } = doc.canvas.shown
       return { ...doc, canvas: { ...doc.canvas, shown: a.choice ? { ...rest, [a.course]: a.choice } : rest } }

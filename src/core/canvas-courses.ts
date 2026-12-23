@@ -18,6 +18,8 @@ export interface CourseState {
   why: string
   /** What Pace would do without the user's choice. */
   auto: boolean
+  /** It has ended, also when it is still shown for a while or because the user wants to see it. */
+  over: boolean
 }
 
 export interface PickInput {
@@ -44,7 +46,7 @@ const yearOf = (t: number) => new Date(t).getUTCFullYear()
 /** "June", or "2024" when the month alone would mislead. */
 const when = (t: number, now: number) => (Math.abs(now - t) < 330 * DAY ? MONTHS[new Date(t).getUTCMonth()] : `${yearOf(t)}`)
 
-type Verdict = Omit<CourseState, 'auto'>
+type Verdict = Pick<CourseState, 'show' | 'why'>
 const show = (why: string): Verdict => ({ show: true, why })
 const hide = (why: string): Verdict => ({ show: false, why })
 
@@ -178,6 +180,7 @@ export function pickCourses({ courses, classes, choices, handIns, lastPost, time
   }
 
   const verdicts = new Map(courses.map((c) => [c.id, judge(c)]))
+  const over = new Set(courses.filter((c) => !verdicts.get(c.id)!.show && (c.concluded || (periods.get(c.id)?.to ?? Infinity) <= now)).map((c) => c.id))
   // Between two semesters the last one stays until there is something new.
   if (![...verdicts.values()].some((v) => v.show)) {
     const ended = courses.flatMap((c) => {
@@ -192,7 +195,7 @@ export function pickCourses({ courses, classes, choices, handIns, lastPost, time
     courses.map((c) => {
       const auto = verdicts.get(c.id)!
       const choice = choices[c.id]
-      return [c.id, { ...(choice ? { show: choice === 'show', why: choice === 'show' ? 'You chose this' : 'You hid this' } : auto), auto: auto.show }]
+      return [c.id, { ...(choice ? { show: choice === 'show', why: choice === 'show' ? 'You chose this' : 'You hid this' } : auto), auto: auto.show, over: over.has(c.id) }]
     })
   )
 }
