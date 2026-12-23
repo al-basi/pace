@@ -168,7 +168,7 @@ function describe(o: Occurrence, doc: Doc) {
     category: o.category,
     done: o.done,
     ...(o.location ? { location: o.location } : {}),
-    ...(o.notes ? { notes: o.notes } : {}),
+    ...(!o.notes ? {} : doc.settings.shareNotes ? { notes: o.notes } : { notes_private: true }),
     ...(o.linkedLectureKeys?.length ? { lecture_keys: o.linkedLectureKeys } : {})
   }
 }
