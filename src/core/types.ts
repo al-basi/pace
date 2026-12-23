@@ -273,6 +273,7 @@ export type WidgetType =
   | 'calMonth'
   | 'todo'
   | 'habits'
+  | 'weekReview'
   | 'freeTime'
   | 'links'
 

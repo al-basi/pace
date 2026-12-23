@@ -8,6 +8,7 @@ Widgets the user arranges: today, hand-ins, study time, focus timer, habits and 
 - `add` takes one from the tray.
 - `presets` lays out the whole screen.
 - `missed` finds new times for study sessions that did not happen.
+- `review` closes the week: what got done, what is left over, what is coming. From Friday noon to Sunday it is about this week, otherwise the last one.
 
 ## How to get to it (user POV)
 

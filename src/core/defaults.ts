@@ -66,6 +66,7 @@ export const WIDGET_SIZES: Record<WidgetType, [number, number]> = {
   calMonth: [3, 3],
   todo: [3, 3],
   habits: [3, 3],
+  weekReview: [3, 4],
   freeTime: [3, 3],
   links: [3, 2]
 }
@@ -91,6 +92,7 @@ export const WIDGET_MIN: Record<WidgetType, [number, number]> = {
   calMonth: [2, 2],
   todo: [2, 2],
   habits: [2, 2],
+  weekReview: [2, 2],
   freeTime: [2, 1],
   links: [2, 1]
 }
@@ -213,6 +215,7 @@ export const WIDGET_CATALOG: { type: WidgetType; group: WidgetGroup; name: strin
   { type: 'examStatus', group: 'classes', name: 'Exam status', description: 'Whether your pace gets you there' },
   { type: 'countdown', group: 'classes', name: 'Countdown', description: 'Days left to an exam or any date', many: true },
   { type: 'focus', group: 'study', name: 'Focus', description: 'A timer that counts as study time' },
+  { type: 'weekReview', group: 'study', name: 'Week review', description: 'What got done, what is left and what is coming' },
   { type: 'weekLoad', group: 'study', name: 'Hours this week', description: 'Teaching, study and the rest, per day' },
   { type: 'studyLoad', group: 'study', name: 'Study time', description: 'Planned and done against free time' },
   { type: 'heatmap', group: 'study', name: 'Study heatmap', description: 'Study time per day, week by week' },
