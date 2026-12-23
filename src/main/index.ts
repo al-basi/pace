@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, safeStorage, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -27,11 +27,13 @@ import type { fakeOpenAi } from './chatgpt/fake'
 import { chatGptProvider } from './chatgpt/provider'
 import { listModels, type ApiDeps } from './chatgpt/responses'
 import { iconFile, startBackground } from './background'
+import { startCapture } from './capture'
 import { fetchFeed, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
 import { bringOldData } from './old-data'
 import { runSelfTest } from './selftest'
+import type { fakeSystemKeys } from './selftest/system-keys'
 import { ownPictures } from './own-pictures'
 import { Store } from './store'
 import { startUpdates, type Updates } from './updates'
@@ -64,6 +66,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 
 let win: BrowserWindow | null = null
 let background: ReturnType<typeof startBackground> | null = null
+let capture: ReturnType<typeof startCapture> | null = null
 let store: Store
 let doc: Doc
 let feeds: Feeds = {}
@@ -127,6 +130,7 @@ function dispatch(action: Action, internal = false): void {
 function applySettings(): void {
   nativeTheme.themeSource = doc.settings.theme
   background?.apply()
+  capture?.apply()
 }
 
 /** Undo and redo end here. */
@@ -641,7 +645,11 @@ function createWindow(): void {
     win?.flashFrame(false)
     void canvas.refreshDue(CANVAS_LOOK_MINUTES)
   })
-  win.on('closed', () => (win = null))
+  win.on('closed', () => {
+    win = null
+    // Left alone, it would keep the app running without a window to see.
+    capture?.stop()
+  })
   win.on('session-end', () => store.flush())
   // Links never navigate the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -685,9 +693,11 @@ app.whenReady().then(async () => {
     store.save(doc)
   }
   nativeTheme.themeSource = doc.settings.theme
+  let systemKeys: ReturnType<typeof fakeSystemKeys> | null = null
   if (screenshotMode) {
     fake = (await import('./chatgpt/fake')).fakeOpenAi()
     fakeSchool = (await import('./canvas/fake')).fakeCanvas(Date.now, doc.settings.timezone)
+    systemKeys = (await import('./selftest/system-keys')).fakeSystemKeys()
   }
   await Promise.all([openChatGpt(), openCanvas()])
   registerIpc()
@@ -721,8 +731,10 @@ app.whenReady().then(async () => {
   createWindow()
   background.watchWindow(win!)
   background.apply()
+  capture = startCapture({ getDoc: () => doc, today, dispatch, keys: systemKeys ?? globalShortcut, offscreen: screenshotMode })
+  capture.apply()
   if (selfTestMode) {
-    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool!, userData: app.getPath('userData'), remindersAt: (now) => background!.look(now), updates, showUpdate: (view) => announce((shownUpdate = view)) })
+    void runSelfTest(win!, { dispatch, getDoc: () => doc, getFeeds: () => feeds, openAi: fake!, school: fakeSchool!, userData: app.getPath('userData'), remindersAt: (now) => background!.look(now), updates, capture, systemKeys: systemKeys!, showUpdate: (view) => announce((shownUpdate = view)) })
       .catch((err) => {
         console.error('SELFTEST FAILED', err)
         return false

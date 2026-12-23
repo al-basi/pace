@@ -3,6 +3,7 @@
 // is a topic it can be found by, and a to-do is sorted by the day it is due.
 
 import { parseQuickAdd } from './quickadd'
+import type { Action } from './reducer'
 import { hasWord } from './subjects'
 import { addDays, dayKey, diffDays } from './time'
 import type { Deadline, Doc, Note, Subject, Todo } from './types'
@@ -56,6 +57,11 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
   // With a time in it the text is worth more whole: "call the bank tomorrow at 10".
   if (read.allDay) out.text = read.title.replace(/\s+(?:by|before|due|until|on|innen|før|til|på)$/i, '') || out.text
   return out
+}
+
+export function thoughtAction({ kind, text, subjectId, dueOn }: Thought, id: string, createdAt: number): Action {
+  const shared = { id, createdAt, ...(subjectId ? { subjectId } : {}) }
+  return kind === 'note' ? { type: 'note/add', note: { ...shared, text } } : { type: 'todo/add', todo: { ...shared, title: text, ...(dueOn ? { dueOn } : {}) } }
 }
 
 // ---- To-dos and hand-ins, by when they are due ----

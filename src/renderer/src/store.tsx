@@ -6,7 +6,7 @@ import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
-import type { Calendar, Change, Doc, Feeds, LocalEvent, Occurrence, Proposal, SavedView, Subject } from '../../core/types'
+import type { Calendar, Change, Doc, Feeds, LocalEvent, Occurrence, Proposal, SavedView, Settings, Subject } from '../../core/types'
 import type { UpdateView } from '../../core/update'
 import { useNewEvent } from './new-event'
 
@@ -68,6 +68,8 @@ interface Api {
   defaultInstruction(): Promise<string>
   connectInfo(): Promise<{ claudeDesktopJson: string; claudeDesktopPath: string; claudeCode: string; codexToml: string }>
   writeClaudeDesktop(): Promise<{ ok: boolean; path: string; error?: string }>
+  /** Sets the shortcut for writing from any program, or without `next` looks at the one in use. False = another program has the keys. */
+  captureKeys(next?: Settings['capture']): Promise<boolean>
   setTitleBar(colors: { symbolColor: string }): void
   /** The backgrounds the user added, with small copies as data URLs. */
   ownPictures(): Promise<{ id: string; small: string }[]>

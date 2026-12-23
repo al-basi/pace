@@ -52,6 +52,7 @@ const api = {
   defaultInstruction: () => ipcRenderer.invoke('instruction:default'),
   connectInfo: () => ipcRenderer.invoke('connect:info'),
   writeClaudeDesktop: () => ipcRenderer.invoke('connect:writeClaudeDesktop'),
+  captureKeys: (next?: unknown) => ipcRenderer.invoke('capture:keys', next),
   setTitleBar: (colors: { symbolColor: string }) => ipcRenderer.send('window:titlebar', colors),
   openExternal: (url: string) => ipcRenderer.send('open:external', url),
   showInFolder: (path: string) => ipcRenderer.send('open:path', path)

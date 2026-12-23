@@ -10,6 +10,7 @@ import { readClassIcon } from './class-icon'
 import { splitHistory, titleFrom } from './conversations'
 import { readPictureChoice } from './pictures'
 import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_MAX_ROWS, WIDGET_MIN, WIDGET_SIZES, defaultDoc } from './defaults'
+import { DEFAULT_CAPTURE, isShortcut } from './shortcut'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
 import { isHexColor } from './util'
@@ -365,7 +366,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       breakMinutes: range(s.breakMinutes, 1, 60, DEFAULT_SETTINGS.breakMinutes),
       reminders: { events: lead('events'), handIns: lead('handIns'), exams: lead('exams') },
       keepRunning: s.keepRunning === true,
-      autoUpdate: s.autoUpdate !== false
+      autoUpdate: s.autoUpdate !== false,
+      capture: isObj(s.capture) && isShortcut(s.capture.keys) ? { on: s.capture.on === true, keys: s.capture.keys } : DEFAULT_CAPTURE
     }),
     rules: {
       earliestStart: hhmm(r.earliestStart, DEFAULT_RULES.earliestStart),

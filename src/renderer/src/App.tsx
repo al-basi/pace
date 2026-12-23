@@ -3,6 +3,7 @@ import { CalendarPlus, FlaskConical, Rss } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { inCalendar } from '../../core/proposals'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
+import { shortcutText } from '../../core/shortcut'
 import type { ViewKind } from '../../core/types'
 import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
 import { DayPeek } from './DayPeek'
@@ -358,7 +359,7 @@ export function App() {
       {overlay?.kind === 'keys' && (
         <Modal title={t('Keyboard shortcuts')} onClose={closeOverlay}>
           <dl className="keys">
-            {SHORTCUTS.map(([k, what]) => (
+            {[...SHORTCUTS, ...(doc.settings.capture.on ? [[shortcutText(doc.settings.capture.keys, info.platform), 'Write from any program']] : [])].map(([k, what]) => (
               <div key={k}>
                 <dt>
                   <kbd>{k}</kbd>

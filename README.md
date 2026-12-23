@@ -68,6 +68,8 @@ To look around without your own data, choose "Try the demo week" on first start,
 
 Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
 
+To write a note or a to-do while another program is in front, switch on "Write from any program" under Settings, General. `Alt+Shift+N` then opens one line: `Enter` saves it, `Esc` closes it and keeps the words.
+
 ## Connecting an assistant
 
 Pace has no AI model of its own. Every way in uses the same ten tools.

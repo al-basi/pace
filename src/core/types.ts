@@ -225,6 +225,8 @@ export interface Settings {
   keepRunning: boolean
   /** Looks for a new version by itself and downloads it. */
   autoUpdate: boolean
+  /** Writing something down from any program. The keys are kept while it is off. */
+  capture: { on: boolean; keys: string }
 }
 
 export type Screen = 'dashboard' | 'calendar' | 'classes' | 'canvas' | 'notes'

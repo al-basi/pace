@@ -1,9 +1,11 @@
 // Notes, to-dos and search: writing something down and finding it again.
 
 import { MIN, addDays, atTime, dayKey } from '../../core/time'
+import { fromAnyProgram } from './capture'
 import type { Driver } from './driver'
 
-export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf }: Driver): Promise<void> {
+export async function notes(driver: Driver): Promise<void> {
+  const { dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf } = driver
   const type = async (text: string) => {
     for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
     await wait(200)
@@ -155,4 +157,5 @@ export async function notes({ dispatch, getDoc, win, wait, js, key, has, press, 
   await wait(500)
   check('clicking it opens it among the to-dos', getDoc().ui.screen === 'notes' && !errand()?.doneAt && (await js<boolean>(`document.querySelector('.task-edit input')?.value === 'charge the calculator'`)))
   await key('Escape')
+  await fromAnyProgram(driver)
 }

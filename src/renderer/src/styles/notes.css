@@ -86,6 +86,10 @@
   white-space: nowrap;
 }
 
+.capture-read .class-tag {
+  max-width: 240px;
+}
+
 .capture-read .icon-btn {
   width: 24px;
   height: 24px;

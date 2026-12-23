@@ -1,3 +1,4 @@
+import { DEFAULT_CAPTURE } from './shortcut'
 import type { Calendar, Doc, Look, PlanningRules, Settings, WidgetInstance, WidgetType } from './types'
 import { newId } from './util'
 
@@ -38,7 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   breakMinutes: 5,
   reminders: { events: 10, handIns: 24 * 60, exams: 24 * 60 },
   keepRunning: false,
-  autoUpdate: true
+  autoUpdate: true,
+  capture: DEFAULT_CAPTURE
 }
 
 /** Home grid: 12 columns, and rows that let six of them fill the window. Sizes are [columns, rows]. */

@@ -7,8 +7,10 @@ import type { Action } from '../../core/reducer'
 import type { Doc, Feeds } from '../../core/types'
 import type { UpdateView } from '../../core/update'
 import type { Updates } from '../updates'
+import type { startCapture } from '../capture'
 import type { fakeCanvas } from '../canvas/fake'
 import type { fakeOpenAi } from '../chatgpt/fake'
+import type { fakeSystemKeys } from './system-keys'
 
 export interface Hooks {
   dispatch(action: Action): void
@@ -22,6 +24,9 @@ export interface Hooks {
   school: ReturnType<typeof fakeCanvas>
   userData: string
   updates: Updates
+  /** The small window that opens from any program, and the stand-in for the keys that open it. */
+  capture: ReturnType<typeof startCapture>
+  systemKeys: ReturnType<typeof fakeSystemKeys>
   /** Shows the window what the updater would have found. */
   showUpdate(view: UpdateView): void
 }
