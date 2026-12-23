@@ -96,8 +96,8 @@ export function DueChip({ d, place, drag }: { d: Due; place: React.CSSProperties
         {d.subject && <ClassMark s={d.subject} plain />}
         {d.kind === 'exam' ? (
           <>
-            <span className="due-code">{d.subject!.code} </span>
-            {t('exam')}
+            {d.subject!.code}
+            <span className="due-word"> {t('exam')}</span>
           </>
         ) : (
           d.title

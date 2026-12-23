@@ -192,9 +192,14 @@
   }
 }
 
-@container due (max-width: 90px) {
-  .due-code {
+/* The hat says "exam" where the word has no room. */
+@container due (max-width: 92px) {
+  .due-word {
     display: none;
+  }
+
+  .due > .due-exam-icon {
+    display: block;
   }
 }
 
