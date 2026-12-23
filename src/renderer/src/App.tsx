@@ -27,6 +27,7 @@ import { api, useStore } from './store'
 import { SubjectPage } from './SubjectPage'
 import { Modal, Slide, Toasts, cx, inkOn } from './ui'
 import { ViewEditor } from './ViewEditor'
+import { Backdrop } from './Backdrop'
 import { FIRST_PICTURE, ownPictureId, type PictureId } from '../../core/pictures'
 import { pictureUrl, shadeFor } from './pictures'
 import { AgendaView } from './views/AgendaView'
@@ -100,8 +101,9 @@ export function App() {
       current = false
     }
   }, [look.picture])
-  // Until a picture of the user's own is read, the one before it stays. One that has gone missing falls back to a built-in one.
-  const picture = ownPictureId(look.picture) ? (ownPicture?.url ?? pictureUrl(FIRST_PICTURE)) : pictureUrl(look.picture as PictureId)
+  const ownId = ownPictureId(look.picture)
+  // Undefined until a picture of the user's own is read. One that has gone missing falls back to a built-in one.
+  const picture = !ownId ? pictureUrl(look.picture as PictureId) : ownPicture?.id === ownId ? (ownPicture.url ?? pictureUrl(FIRST_PICTURE)) : undefined
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = dark ? 'dark' : 'light'
@@ -112,18 +114,18 @@ export function App() {
     set('--blur', `${look.blur}px`)
     set('--tint', `${look.tint}%`)
     set('--r', `${look.corners}px`)
-    set('--picture', `url("${picture}")`)
     api.setTitleBar({ symbolColor: dark || look.scene !== 'plain' ? '#FFFFFF' : '#17181B' })
-  }, [dark, doc.settings.accent, look, picture])
+  }, [dark, doc.settings.accent, look])
   useEffect(() => {
+    if (!picture) return
     let current = true
-    void shadeFor(!ownPictureId(look.picture) ? (look.picture as PictureId) : ownPicture?.url ? { own: ownPicture.url } : FIRST_PICTURE)
+    void shadeFor(!ownId ? (look.picture as PictureId) : ownPicture?.url ? { own: ownPicture.url } : FIRST_PICTURE)
       .catch(() => 0.35)
       .then((shade) => current && document.documentElement.style.setProperty('--headline-shade', shade.toFixed(2)))
     return () => {
       current = false
     }
-  }, [look.picture, ownPicture])
+  }, [picture])
 
   /** Before a panel moves the screen aside: event details would be left pointing at nothing. Leaving a field saves it. */
   const makeRoom = () => {
@@ -315,7 +317,7 @@ export function App() {
 
   return (
     <UiContext.Provider value={ui}>
-      <div className={cx('backdrop', `scene-${look.scene}`)} aria-hidden="true" />
+      <Backdrop url={picture} scene={look.scene} />
       <div className={cx('app', info.platform === 'darwin' && 'mac')}>
         <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} onToggleSide={toggleSide} />
         <div className="deck">

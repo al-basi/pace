@@ -56,6 +56,8 @@ export function LookPanel({ onClose }: { onClose(): void }) {
   }
   const tiles: { id: PictureChoice; name: string; small: string }[] = [...pictures.map((p) => ({ ...p, name: t(p.name) })), ...own.map((p) => ({ id: `own:${p.id}` as const, name: pictureName(p.id), small: p.small }))]
 
+  const small = (tiles.find((p) => p.id === look.picture) ?? tiles[0]).small
+
   const slider = (label: string, key: 'blur' | 'tint' | 'corners', min: number, max: number) => (
     <label className="look-slider">
       <span>{label}</span>
@@ -81,7 +83,7 @@ export function LookPanel({ onClose }: { onClose(): void }) {
       <div className="look-scenes">
         {SCENES.map((s) => (
           <button key={s.value} type="button" aria-pressed={look.scene === s.value} onClick={() => set({ scene: s.value })}>
-            <span className={`look-thumb backdrop scene-${s.value}`} />
+            <span className={`look-thumb backdrop scene-${s.value}`} style={s.value === 'plain' ? undefined : { backgroundImage: `url("${small}")` }} />
             {t(s.label)}
           </button>
         ))}

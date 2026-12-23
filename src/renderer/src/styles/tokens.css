@@ -3,7 +3,7 @@
 
    The look belongs to the user. App.tsx sets these from Settings at run time:
      --spark    the one colour: today, now, and everything the assistant suggests
-     --picture, --blur, --tint, --r   the picture and the glass on top of it
+     --blur, --tint, --r   the glass on top of the picture
    Everything derived from them is computed below. */
 
 :root {

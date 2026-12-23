@@ -30,7 +30,7 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   })()))
 
   // ---- The background ----
-  const shownPicture = () => js<string>(`getComputedStyle(document.querySelector('#root > .backdrop')).backgroundImage`)
+  const shownPicture = () => js<string>(`document.querySelector('#root > .backdrop img.on:last-child')?.src ?? ''`)
   const start = getDoc().settings.look
   dispatch({ type: 'settings/update', patch: { look: { ...start, scene: 'plain' } } })
   await press('.look-btn')
@@ -38,8 +38,8 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   const seen = new Set<string>()
   for (const [i, { id }] of PICTURES.entries()) {
     await js(`document.querySelectorAll('.look-pictures button')[${i}].click()`)
-    await wait(150)
-    const file = (await shownPicture()).slice(5, -2)
+    await until(async () => (await shownPicture()).includes(`/${id}`))
+    const file = await shownPicture()
     if (getDoc().settings.look.picture === id && getDoc().settings.look.scene === 'dawn' && (await js<boolean>(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth >= 2400); i.onerror = () => r(false); i.src = ${JSON.stringify(file)} })`))) seen.add(file)
   }
   check('every picture can be chosen, loads, and is shown as it is', seen.size === PICTURES.length && names.length === PICTURES.length + 1 && new Set(names).size === names.length, names.join(', '))
@@ -65,7 +65,7 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   await wait(1500)
   dialog.showOpenDialog = realDialog
   const file = join(userData, 'pictures', 'my-holiday-2-2.jpg')
-  check('own pictures are added, the last one is shown', getDoc().settings.look.picture === 'own:my-holiday-2-2' && existsSync(file) && (await shownPicture()).startsWith('url("data:image/jpeg'), getDoc().settings.look.picture)
+  check('own pictures are added, the last one is shown', getDoc().settings.look.picture === 'own:my-holiday-2-2' && existsSync(file) && (await until(async () => (await shownPicture()).startsWith('data:image/jpeg'))), getDoc().settings.look.picture)
   check('and kept no wider than the window needs', nativeImage.createFromPath(file).getSize().width === 2880)
   check('they stand with the others', await has('.look-pictures [aria-label="My holiday 2"]'))
   check('nothing about their contents is in the document', !JSON.stringify(getDoc()).includes(readFileSync(file).toString('base64').slice(0, 200)))
