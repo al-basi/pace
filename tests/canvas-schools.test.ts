@@ -224,6 +224,11 @@ describe('classes for the courses that have none', () => {
     expect(new Set(codes).size).toBe(3)
     expect(after.subjects.map((x) => x.deadlines.length)).toEqual([1, 1, 1])
   })
+  it('two parts of one course are two classes, also when only one is added', () => {
+    const s = school(c('1', 'Calculus (Part 1)'), c('2', 'Calculus (Part 2)'))
+    expect(s.courses.map(plainName)).toEqual(['Calculus (Part 1)', 'Calculus (Part 2)'])
+    for (const add of classesToAdd(s, start())) expect(applyCanvas(reduce(start(), { type: 'canvas/addClasses', classes: [add] }), s).subjects.map((x) => x.deadlines.length)).toEqual([1])
+  })
   it('adding one of them never takes the hand-ins of another', () => {
     const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
     for (const add of classesToAdd(s, start())) {
