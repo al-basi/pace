@@ -41,6 +41,8 @@ export type Action =
   | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
   | { type: 'todo/add'; todo: Todo }
   | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn'>> }
+  /** Gives open to-dos a new day, all in one undo step. */
+  | { type: 'todo/moveMany'; ids: string[]; dueOn: string }
   | { type: 'todo/done'; id: string; done: boolean; at: number }
   | { type: 'todo/remove'; id: string }
   /** Sets time aside: adds the event and ties the two together. */
@@ -119,6 +121,7 @@ export function undoLabel(a: Action): string | null {
     case 'widget/reset': return 'Layout reset'
     case 'todo/add': return 'To-do added'
     case 'todo/update': return 'To-do changed'
+    case 'todo/moveMany': return a.ids.length === 1 ? 'To-do moved' : 'To-dos moved'
     case 'todo/done': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'todo/remove': return 'To-do removed'
     case 'todo/plan': return 'To-do planned'
@@ -260,6 +263,10 @@ export function reduce(doc: Doc, a: Action): Doc {
       const title = a.patch.title?.trim()
       if (title === '' || !doc.todos.some((t) => t.id === a.id)) return doc
       return { ...doc, todos: doc.todos.map((t) => (t.id === a.id ? { ...t, ...a.patch, ...(title ? { title } : {}) } : t)) }
+    }
+    case 'todo/moveMany': {
+      const moves = (t: Todo) => !t.doneAt && t.dueOn !== a.dueOn && a.ids.includes(t.id)
+      return doc.todos.some(moves) ? { ...doc, todos: doc.todos.map((t) => (moves(t) ? { ...t, dueOn: a.dueOn } : t)) } : doc
     }
     case 'todo/done':
       return setTodoDone(doc, a.id, a.done, a.at)
