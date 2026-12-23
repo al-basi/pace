@@ -10,6 +10,7 @@ import { useUpdate } from '../use-update'
 import { CommitInput, Modal, Segmented, cx } from '../ui'
 import { AssistantTab } from './Assistant'
 import { CalendarsTab } from './Calendars'
+import { CaptureRow } from './CaptureRow'
 import { DataTab } from './Data'
 import { Group, Num, Row, Toggle } from './parts'
 import { PlanningTab } from './Planning'
@@ -143,6 +144,9 @@ function General() {
         <LeadRow label={t('Hand-ins')} value={s.reminders.handIns} options={[60, 180, 1440, 2880, 10080]} onChange={(handIns) => set({ reminders: { ...s.reminders, handIns } })} />
         <LeadRow label={t('Exams')} value={s.reminders.exams} options={[180, 1440, 2880, 10080]} onChange={(exams) => set({ reminders: { ...s.reminders, exams } })} />
         <Toggle checked={s.keepRunning} onChange={(v) => set({ keepRunning: v })} label={t('Remind me when the window is closed')} hint={t('Pace stays by the clock')} />
+      </Group>
+      <Group title={t('Notes')}>
+        <CaptureRow />
       </Group>
       <Group title={t('Focus timer')}>
         <Num label={t('Focus')} unit={t('min')} value={s.focusMinutes} min={1} max={180} onChange={(n) => set({ focusMinutes: n })} />
