@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest'
+import { nextLine, noteParts, toggleBoxes } from '../src/core/notes'
+import {
+  enter,
+  noHistory,
+  plainLine,
+  readLine,
+  readText,
+  remember,
+  replace,
+  setDone,
+  setMark,
+  shape,
+  sliceText,
+  step,
+  titleAt,
+  toggle,
+  unmark,
+  writeLine,
+  writeText,
+  type Line,
+  type Span,
+  type Spot
+} from '../src/core/paper'
+
+const at = (line: number, offset: number): Spot => ({ line, at: offset })
+const span = (l0: number, o0: number, l1 = l0, o1 = o0): Span => ({ from: at(l0, o0), to: at(l1, o1) })
+/** The text and the caret written as one string, so a test reads like what is on the paper. */
+const show = (lines: Line[], caret: Spot): string => {
+  const out = lines.map(writeLine)
+  const line = out[caret.line]
+  const mark = lines[caret.line].mark.length
+  out[caret.line] = `${line.slice(0, mark + caret.at)}|${line.slice(mark + caret.at)}`
+  return out.join('\n')
+}
+const after = (edit: { lines: Line[]; caret: Spot }) => show(edit.lines, edit.caret)
+
+// Every odd shape a note that is already saved can have.
+const ODD = [
+  '',
+  '\n',
+  '\n\n\n',
+  'plain',
+  '- ',
+  '-',
+  '- a',
+  '-5 degrees',
+  '* star',
+  '[ ] boots',
+  '[x] coffee',
+  '[X] shouting',
+  '- [x] both marks',
+  '[]',
+  '[x]',
+  'say [x] out loud',
+  'a [ ] b',
+  '\t[ ] after a tab',
+  '  indented',
+  '    - deep dash',
+  'trailing spaces   ',
+  'windows\r\nlines\r\n',
+  'Title\n\nbody with #topic and https://x.no/a#frag',
+  '[ ]  two spaces after the box',
+  '-   three after the dash',
+  'line\n\n\n- \n\n[x] end',
+  '\u00e9\u0301 emoji \ud83d\udc69\u200d\ud83d\udcbb and \ud83c\uddf3\ud83c\uddf4',
+  '\u05e2\u05d1\u05e8\u05d9\u05ea right to left',
+  '- \u05e2\u05d1\u05e8\u05d9\u05ea in a list'
+]
+
+describe('a sheet of paper', () => {
+  it('writes back every text exactly as it was read', () => {
+    for (const text of ODD) expect(writeText(readText(text))).toBe(text)
+    // And any mixture of them, so a long note is safe too.
+    for (let i = 0; i < ODD.length; i++) {
+      const mixed = [ODD[i], ODD[(i * 7 + 3) % ODD.length], ODD[(i * 5 + 1) % ODD.length]].join('\n')
+      expect(writeText(readText(mixed))).toBe(mixed)
+    }
+  })
+
+  it('reads what a line means without losing its spelling', () => {
+    expect(readLine('- [x] both marks')).toEqual({ kind: 'tick', mark: '- [x] ', done: true, text: 'both marks' })
+    expect(readLine('\t[ ] after a tab')).toEqual({ kind: 'tick', mark: '\t[ ] ', done: false, text: 'after a tab' })
+    expect(readLine('-   three')).toEqual({ kind: 'list', mark: '-   ', done: false, text: 'three' })
+    expect(readLine('-5 degrees').kind).toBe('plain')
+    expect(readLine('say [x] out loud').kind).toBe('plain')
+    expect(readLine('[x]').kind).toBe('plain')
+  })
+
+  it('ticks a box where it stands', () => {
+    expect(writeLine(setDone(readLine('  - [ ]  boots'), true))).toBe('  - [x]  boots')
+    expect(writeLine(setDone(readLine('[X] shout'), false))).toBe('[ ] shout')
+    expect(setDone(readLine('- a'), true)).toEqual(readLine('- a'))
+  })
+
+  it('types, rubs out and pastes', () => {
+    const lines = readText('[ ] hello')
+    expect(after(replace(lines, span(0, 2), ['y']))).toBe('[ ] hey|llo')
+    expect(after(replace(lines, span(0, 1, 0, 4), ['']))).toBe('[ ] h|o')
+    // A paste at the start of an empty line brings its own marks.
+    expect(after(replace(readText(''), span(0, 0), ['- a', '[x] b', 'c']))).toBe('- a\n[x] b\nc|')
+    // In the middle of words it is only text.
+    expect(after(replace(lines, span(0, 2), ['a', 'b']))).toBe('[ ] hea\nb|llo')
+    // Across lines the second line loses its own mark.
+    expect(after(replace(readText('[ ] one\n- two'), span(0, 2, 1, 1), ['']))).toBe('[ ] on|wo')
+  })
+
+  it('turns "- " and "[ ] " into what they mean while you write', () => {
+    expect(after(shape(readText('- '), at(0, 2)))).toBe('- |')
+    expect(after(shape(readText('[ ] '), at(0, 4)))).toBe('[ ] |')
+    expect(after(shape(readText('[x] a'), at(0, 5)))).toBe('[x] a|')
+    // Half typed, the caret still inside the mark: nothing happens yet.
+    expect(after(shape([plainLine('- a')], at(0, 1)))).toBe('-| a')
+    expect(shape([plainLine('-5 deg')], at(0, 6)).lines[0].kind).toBe('plain')
+    expect(shape([plainLine('say [x] out')], at(0, 11)).lines[0].kind).toBe('plain')
+    // A box typed on a line that is already a list wins.
+    expect(after(shape(readText('- [ ] milk'), at(0, 10)))).toBe('- [ ] milk|')
+  })
+
+  it('carries a list on with Enter and ends it on an empty item', () => {
+    expect(after(enter(readText('[x] a'), span(0, 1)))).toBe('[x] a\n[ ] |')
+    expect(after(enter(readText('- a\nrest'), span(0, 1)))).toBe('- a\n- |\nrest')
+    expect(after(enter(readText('- '), span(0, 0)))).toBe('|')
+    expect(after(enter(readText('[ ] '), span(0, 0)))).toBe('|')
+    expect(after(enter(readText('plain'), span(0, 5)))).toBe('plain\n|')
+    // Enter before the words pushes the item down and leaves an empty one above.
+    expect(after(enter(readText('[x] a'), span(0, 0)))).toBe('[ ] \n[x] |a')
+    // It says the same as the line editor the cards use.
+    for (const [text, caret] of [
+      ['[x] a', 5],
+      ['- a\nrest', 3],
+      ['- ', 2]
+    ] as const) {
+      const lines = readText(text)
+      const line = text.slice(0, caret).split('\n').length - 1
+      const start = text.lastIndexOf('\n', caret - 1) + 1
+      const edit = enter(lines, span(line, caret - start - lines[line].mark.length))
+      expect(writeText(edit.lines)).toBe(nextLine(text, caret)!.text)
+    }
+  })
+
+  it('takes the mark off when Backspace lands before the words', () => {
+    expect(after(unmark(readText('[x] boots'), at(0, 0)))).toBe('|boots')
+    expect(after(unmark(readText('  - deep'), at(0, 0)))).toBe('  |deep')
+    expect(after(unmark(readText('plain'), at(0, 0)))).toBe('|plain')
+  })
+
+  it('puts boxes on the marked lines and takes them off again', () => {
+    const lines = readText('List\n- a\nb')
+    const on = toggle(lines, span(1, 0, 2, 1), 'tick')
+    expect(writeText(on.lines)).toBe('List\n[ ] a\n[ ] b')
+    expect(writeText(toggle(on.lines, span(1, 0, 2, 1), 'tick').lines)).toBe('List\na\nb')
+    // It says the same as the button on a card.
+    expect(writeText(toggle(readText('List\n- a\nb'), span(1, 0, 2, 1), 'tick').lines)).toBe(toggleBoxes('List\n- a\nb', 5, 10).text)
+    // The caret keeps its place among the words.
+    expect(after(toggle(readText('  a'), span(0, 3), 'list'))).toBe('  - a|')
+    // On the title of a note the list starts underneath.
+    expect(after(toggle(readText('Cabin\nmore'), span(0, 5), 'tick', true))).toBe('Cabin\n[ ] |\nmore')
+    expect(after(toggle(readText('Cabin\nmore'), span(0, 5), 'tick'))).toBe('[ ] Cabin|\nmore')
+  })
+
+  it('copies a whole line with its mark and part of one without', () => {
+    const lines = readText('[x] one\n- two\nthree')
+    expect(sliceText(lines, span(0, 0, 2, 5))).toBe('[x] one\n- two\nthree')
+    expect(sliceText(lines, span(0, 0, 0, 3))).toBe('[x] one')
+    expect(sliceText(lines, span(0, 1, 0, 3))).toBe('ne')
+    expect(sliceText(lines, span(0, 2, 1, 3))).toBe('e\n- two')
+  })
+
+  it('agrees with the cards about which line is a title', () => {
+    for (const text of [...ODD, 'Cabin\n\n[ ] boots\n- a dash', 'a'.repeat(95) + '\nbody', '- list first\nbody', '\n\ntop\nbody']) {
+      const lines = text.trimEnd().split('\n')
+      const parts = noteParts(text)
+      const top = titleAt(lines)
+      expect(top >= 0).toBe(parts.title !== undefined)
+      if (top >= 0) expect(lines[top].trim()).toBe(parts.title)
+    }
+  })
+
+  it('folds a stretch of writing into one step back', () => {
+    const was = (text: string) => ({ lines: readText(text), caret: at(0, 0) })
+    let h = noHistory()
+    h = remember(h, was('a'), 'type', 1000)
+    h = remember(h, was('ab'), 'type', 1200)
+    h = remember(h, was('abc'), 'type', 1400)
+    expect(h.past).toHaveLength(1)
+    // A pause starts a new step.
+    h = remember(h, was('abcd'), 'type', 2600)
+    expect(h.past).toHaveLength(2)
+    // A paste never folds, even back to back.
+    h = remember(h, was('abcde'), 'paste', 2700)
+    h = remember(h, was('abcdef'), 'paste', 2750)
+    expect(h.past).toHaveLength(4)
+
+    const back = step(h, was('end'))!
+    expect(writeText(back.step.lines)).toBe('abcdef')
+    expect(back.history.future.map((s) => writeText(s.lines))).toEqual(['end'])
+    const forward = step(back.history, back.step, true)!
+    expect(writeText(forward.step.lines)).toBe('end')
+    expect(step(noHistory(), was('x'))).toBeNull()
+  })
+
+  it('keeps up with a long note', () => {
+    const text = Array.from({ length: 300 }, (_, i) => (i % 3 ? `[ ] line ${i} with #topic and some words` : `line ${i}`)).join('\n')
+    const lines = readText(text)
+    expect(writeText(lines)).toBe(text)
+    const started = performance.now()
+    let out = lines
+    for (let i = 0; i < 200; i++) out = shape(replace(out, span(150, 4), ['x']).lines, at(150, 5)).lines
+    const each = (performance.now() - started) / 200
+    expect(each).toBeLessThan(4)
+    expect(out[150].text).toBe(`line${'x'.repeat(200)} 150`)
+  })
+})
+
+describe('marks a line can wear', () => {
+  it('keeps the words still when a mark goes on or off', () => {
+    expect(setMark(readLine('  hello'), 'list')).toEqual({ line: { kind: 'list', mark: '  - ', done: false, text: 'hello' }, shift: -2 })
+    expect(setMark(readLine('  - hello'), 'plain')).toEqual({ line: { kind: 'plain', mark: '', done: false, text: '  hello' }, shift: 2 })
+    expect(setMark(readLine('[x] a'), 'list').line).toEqual({ kind: 'list', mark: '- ', done: false, text: 'a' })
+    expect(setMark(readLine('- a'), 'list').shift).toBe(0)
+  })
+})
