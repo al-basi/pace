@@ -185,7 +185,7 @@ function Side({ s }: { s: Subject }) {
   const act = useCardActions({ label: s.name || s.code, go: () => ui.openSubject(s.id) })
   return (
     <section className="sp-side">
-      <NewNote subject={s} onKept={() => {}} onOpen={(id) => ui.openNotes(id)} />
+      <NewNote subject={s} small onKept={() => {}} onOpen={(id) => ui.openNotes(id)} />
       <div className="task-group">
         <h3>
           {t('To do')}
