@@ -2,7 +2,7 @@
 // beside it and the piles along the foot. One press opens a note into a large sheet.
 
 import { NotebookPen, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, piles, type DeskNote } from '../../../core/desk'
 import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
 import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
@@ -80,6 +80,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 
   const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
   const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])
+  // The writing field redraws on a new array, so it must be the same one until the words change.
+  const litList = useMemo(() => (lit ? [...lit] : undefined), [lit])
   const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, ...(chosen || topic ? {} : { now: onNow }) })
   const hits = useMemo(() => new Map(found?.map((f) => [f.note.id, f.hits])), [found])
 
@@ -89,9 +91,10 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 
   // Three columns need a wide window. The taller it is, the more lies open.
   const columns = room.width >= 900 ? 3 : room.width >= 540 ? 2 : 1
-  const atOnce = openCount(room.height, columns)
+  const atOnce = useFit(scroll, openCount(room.height, columns), list.length, `${columns} ${room.height} ${chosen} ${find}`)
   const lies = list.slice(0, atOnce)
-  const rest = list.slice(atOnce).map((x) => x.note)
+  // Narrowed to one pile or to what was found, the whole of it must be reachable.
+  const rest = chosen || found ? list.slice(atOnce).map((x) => x.note) : []
   const spread = spreadOut(lies.slice(1), columns, UNDER_LEAD)
 
   const act: CardActions = {
@@ -118,7 +121,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
                 <h2>{t(GROUPS[g.id])}</h2>
                 <ul>
                   {g.tasks.map((task) => (
-                    <TaskRow key={task.id} task={task} hideClass={!!subject} hideDay={g.id === 'today'} open={task.id === focus?.id} />
+                    <TaskRow key={task.id} task={task} hideClass={!!subject} markClass hideDay={g.id === 'today'} open={task.id === focus?.id} />
                   ))}
                 </ul>
               </div>
@@ -130,7 +133,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
       </section>
 
       <div className="desk-board">
-        <div className="desk-scroll" ref={scroll} {...(openNote ? { inert: '' } : {})}>
+        <div className={cx('desk-scroll', rest.length > 0 && 'more')} ref={scroll} {...(openNote ? { inert: '' } : {})}>
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
               {!found && <NewNote subject={subject} topic={topic} lecture={onNow} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
@@ -161,7 +164,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
             note={openNote}
             back={back}
             order={list.map((x) => x.note.id).concat(rest.map((n) => n.id))}
-            lit={lit && [...lit]}
+            lit={litList}
             words={words}
             lectures={lectures}
             from={open?.from}
@@ -173,6 +176,33 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
       </div>
     </div>
   )
+}
+
+/**
+ * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
+ * there it grows a card at a time until one is cut, and stops just under that. A card half
+ * under the edge says less than no card at all.
+ */
+function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most: number, when: string): number {
+  const [fits, setFits] = useState(guess)
+  const cut = useRef(Infinity)
+  const was = useRef(when)
+  if (was.current !== when) {
+    was.current = when
+    cut.current = Infinity
+  }
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || el.scrollTop) return
+    const floor = el.getBoundingClientRect().bottom
+    const cards = [...el.querySelectorAll('.desk-grid .card')]
+    const over = cards.filter((c) => c.getBoundingClientRect().bottom > floor).length
+    if (over) {
+      cut.current = Math.min(cut.current, cards.length)
+      setFits(Math.max(1, cards.length - over))
+    } else if (cards.length === fits && fits < most && fits + 1 < cut.current) setFits(fits + 1)
+  })
+  return Math.min(fits, most)
 }
 
 /** About how far down the paper and the large card reach, so the column beside them holds more. */

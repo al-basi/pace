@@ -66,6 +66,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: 
     >
       <Paper
         ref={paper}
+        titled
         text={text}
         autoFocus={autoFocus}
         label={t('New note')}

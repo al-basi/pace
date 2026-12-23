@@ -66,7 +66,7 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
   return (
     <article
       ref={card}
-      className={cx('card', size === 'L' && 'lead', subject && 'tinted', !title && lines.length === 1 && note.text.length < 120 && 'lone')}
+      className={cx('card', size === 'L' && 'large', subject && 'tinted', !title && lines.length === 1 && note.text.length < 120 && 'lone')}
       style={subject ? colorVar(subject.color) : undefined}
       data-id={note.id}
       data-nav

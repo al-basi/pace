@@ -75,9 +75,9 @@ describe('to-dos by day', () => {
     expect(shape('m')).toEqual({ week: ['d1'] })
   })
   it('says the most urgent thing first', () => {
-    expect(notesHeadline(d, now, tz)).toEqual({ fact: 'Two for today.', next: '' })
+    expect(notesHeadline(d, now, tz)).toEqual({ fact: 'Two for today.', next: 'Set 9 is due on Friday.' })
     expect(notesHeadline(doc(), now, tz)).toEqual({ fact: 'A clear desk.', next: 'Put the first thing on it.' })
-    expect(notesHeadline(doc({ todos: [todo('a', 'Pack', { dueOn: '2026-10-16' })] }), now, tz).next).toBe('Pack is first, on Friday.')
+    expect(notesHeadline(doc({ todos: [todo('a', 'Pack', { dueOn: '2026-10-16' })] }), now, tz).next).toBe('Pack is next, on Friday.')
     expect(notesHeadline(doc({ notes: [note('n', 'x')] }), now, tz).next).toBe('One note kept.')
   })
 })

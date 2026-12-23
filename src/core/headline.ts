@@ -93,10 +93,13 @@ export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | '
   // An hour on it is what makes one of them the one that decides the day.
   const handIn = soon.find((x) => x.kind === 'handIn')
   if (handIn?.kind === 'handIn') return { fact, next: `${handIn.deadline.title.split(':')[0]} is due at ${fmtTime(handIn.deadline.dueAt, tz, false)}.` }
-  if (soon.length) return { fact, next: '' }
-  const next = groups[0]?.tasks[0]
+  // Whatever today holds, a day is decided by the next thing with a deadline, or failing that a to-do.
+  const ahead = groups.flatMap((g) => g.tasks).filter((x) => x.day && !soon.includes(x))
+  const next = ahead.find((x) => x.kind === 'handIn') ?? ahead[0]
   if (!next?.day) return { fact, next: doc.notes.length ? `${countWord(doc.notes.length)} ${doc.notes.length === 1 ? 'note' : 'notes'} kept.` : '' }
-  return { fact, next: `${next.kind === 'todo' ? next.todo.title : next.deadline.title} is first, ${whenDay(dayStart(next.day, tz), now, tz)}.` }
+  const name = next.kind === 'todo' ? next.todo.title : next.deadline.title
+  const when = whenDay(dayStart(next.day, tz), now, tz)
+  return { fact, next: next.kind === 'handIn' ? `${name.split(':')[0]} is due ${when}.` : `${name} is next, ${when}.` }
 }
 
 

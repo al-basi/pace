@@ -29,6 +29,15 @@
   pointer-events: none;
 }
 
+/* The words wait where the first line will be written, so the caret stands exactly as tall. */
+.paper-write.titled[data-blank]::after {
+  top: 0;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+}
+
 /* One line, with room for its mark beside the words. A line that wraps keeps that room. */
 .pl-line {
   position: relative;

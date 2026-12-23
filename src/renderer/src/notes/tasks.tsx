@@ -41,10 +41,10 @@ export function ClassSelect({ value, onChange }: { value?: string; onChange(id: 
   )
 }
 
-export const ClassTag = ({ s }: { s: Subject }) => (
-  <span className="class-tag" style={colorVar(s.color)} title={s.name || s.code}>
+export const ClassTag = ({ s, mark }: { s: Subject; mark?: boolean }) => (
+  <span className={cx('class-tag', mark && 'mark')} style={colorVar(s.color)} title={s.name || s.code}>
     <ClassMark s={s} size={16} plain />
-    <span>{s.code}</span>
+    {!mark && <span>{s.code}</span>}
   </span>
 )
 
@@ -70,6 +70,8 @@ interface RowProps {
   task: Task
   /** The list already says which class it is. */
   hideClass?: boolean
+  /** Only the class's mark, with its name to hover: a code in the row costs a whole line. */
+  markClass?: boolean
   /** The list already says which day it is. */
   hideDay?: boolean
   open?: boolean
@@ -77,7 +79,7 @@ interface RowProps {
 
 export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} {...rest} /> : <HandInRow task={task} {...rest} />)
 
-function HandInRow({ task: { deadline: d, subject: s, day }, hideClass }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
+function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClass }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
   const plan = usePlanner()
   const [editing, setEditing] = useState(false)
@@ -111,7 +113,7 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass }: { task
           {d.title}
         </b>
       </button>
-      {!hideClass && <ClassTag s={s} />}
+      {!hideClass && <ClassTag s={s} mark={markClass} />}
       <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
         {day === today ? time : dayText(day, today)}
       </span>
@@ -125,7 +127,7 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass }: { task
   )
 }
 
-function TodoRow({ todo, subject, day, hideClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string } & Omit<RowProps, 'task'>) {
+function TodoRow({ todo, subject, day, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
   const ui = useUi()
   const findTime = useFindTime()
@@ -171,7 +173,7 @@ function TodoRow({ todo, subject, day, hideClass, hideDay, open }: { todo: Todo;
       <button type="button" className="row-main" title={todo.title} onClick={() => setEditing(true)}>
         <b>{todo.title}</b>
       </button>
-      {!hideClass && subject && <ClassTag s={subject} />}
+      {!hideClass && subject && <ClassTag s={subject} mark={markClass} />}
       {planned && !(todo.dueOn && planned.end < Date.now()) ? (
         <button type="button" className="todo-when" title={t('Time set aside')} onClick={(e) => ui.openEvent(`l:${planned.id}`, e.currentTarget.getBoundingClientRect())}>
           {plannedText(planned.start, today, tz, doc.settings.hour12)}
