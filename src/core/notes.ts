@@ -2,6 +2,7 @@
 // Nothing here has folders. A note belongs to a class or to none, any #word in it
 // is a topic it can be found by, and a to-do is sorted by the day it is due.
 
+import { TICK, TOPIC, URL, titleAt } from './paper'
 import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
 import { hasWord } from './subjects'
@@ -131,9 +132,10 @@ export function noteParts(text: string): { title?: string; body: string; from: n
     return i
   }
   const top = full(0)
-  const next = full(top + 1)
-  const first = (lines[top] ?? '').trim()
-  if (next < lines.length && first.length <= 90 && !LIST.test(first)) return { title: first, body: lines.slice(next).join('\n'), from: next }
+  if (titleAt(lines) === top) {
+    const next = full(top + 1)
+    return { title: lines[top].trim(), body: lines.slice(next).join('\n'), from: next }
+  }
   return { body: lines.slice(top).join('\n'), from: top }
 }
 
@@ -157,7 +159,7 @@ export function linkParts(text: string): TextPart[] {
     if (from < piece.length) out.push({ text: piece.slice(from) })
   }
   let at = 0
-  for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"]+/g)) {
+  for (const m of text.matchAll(URL)) {
     const url = m[0].replace(/[.,;:!?)\]]+$/, '')
     if (m.index > at) plainPart(text.slice(at, m.index))
     out.push({ text: url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''), url })
@@ -169,7 +171,6 @@ export function linkParts(text: string): TextPart[] {
 
 // ---- Topics: any #word that is not the name of a class ----
 
-const TOPIC = /(^|[\s(])#(?=[\p{L}\p{N}_-]*\p{L})([\p{L}\p{N}_-]+)/gu
 const topicsIn = (text: string) => [...text.matchAll(TOPIC)].map((m) => m[2])
 
 export const hasTopic = (text: string, topic: string) => topicsIn(text).some((x) => x.toLowerCase() === topic.toLowerCase())
@@ -189,8 +190,6 @@ export function topics(doc: Pick<Doc, 'notes' | 'todos'>): string[] {
 
 // ---- Lines that can be ticked ----
 
-const TICK = /^(\s*(?:[-*]\s+)?)\[([ xX]?)\]\s+/
-const LIST = /^\s*(?:[-*]\s|\[[ xX]?\]\s)/
 const lineStart = (text: string, at: number) => (at ? text.lastIndexOf('\n', at - 1) + 1 : 0)
 
 export interface NoteLine {
