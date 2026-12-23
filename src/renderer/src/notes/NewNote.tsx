@@ -24,11 +24,12 @@ interface Props {
   topic?: string
   /** A lecture on right now. A note written in it belongs to that class. */
   lecture?: Lecture
+  autoFocus?: boolean
   onKept(id: ID): void
   onOpen(id: ID): void
 }
 
-export function NewNote({ subject, topic, lecture, onKept, onOpen }: Props) {
+export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
   const [text, setText] = useState('')
   const [refused, setRefused] = useState(false)
@@ -47,7 +48,7 @@ export function NewNote({ subject, topic, lecture, onKept, onOpen }: Props) {
     if (!read) return
     const noteId = newId()
     const whole = { ...read, text: large ? text.trim() : read.text, kind: (large ? 'note' : read.kind) as 'note' | 'todo' }
-    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, ...(target ? { subjectId: target.id } : {}) }, noteId, Date.now()))
+    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id }, noteId, Date.now()))
     setText('')
     setRefused(false)
     if (whole.kind === 'note') onKept(noteId)
@@ -66,6 +67,7 @@ export function NewNote({ subject, topic, lecture, onKept, onOpen }: Props) {
       <Paper
         ref={paper}
         text={text}
+        autoFocus={autoFocus}
         label={t('New note')}
         placeholder={t('What do you want to remember?')}
         onChange={(v) => {
@@ -86,7 +88,7 @@ export function NewNote({ subject, topic, lecture, onKept, onOpen }: Props) {
             <span className="new-class">
               <ClassMark s={target} size={20} />
               <span>{onLecture && !has ? t('{name}, lecture until {time}', { name: target.name || target.code, time: fmtTime(lecture!.end, tz, doc.settings.hour12) }) : target.name || target.code}</span>
-              {has && !read?.subjectId && (
+              {has && !subject && (
                 <IconButton
                   label={t('Not about {code}', { code: target.code })}
                   onClick={() => {

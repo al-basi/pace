@@ -8,6 +8,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 - **Your calendars in one place.** Subscribe to your school's timetable, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
 - **To-dos and hand-ins become time.** Drag one onto an hour in the week, and that time is set aside for it. Drag it to another day, or let the planner find the time.
+- **A desk, not a list.** Press `5` and write. Pace reads the class, the day and the topic out of the line, and asks before it guesses wrong. What comes back today, what you wrote last and what belongs to the lecture you are in lie open; the rest is one line each, by month. Open one and it grows into a sheet with its class, its lecture, when to bring it back and the notes that go with it. `/` finds a note from half a word, misspelled.
 - **Lecture progress.** Classes are found from course codes. Lectures are told apart from exercises, labs and seminars, and you see held, reviewed and remaining per class.
 - **Classes you recognise at a glance.** Give each one a symbol, an emoji or your own logo. A column shows its week, what it needs now, what to catch up on and what to hand in, and you drag them into the order you like.
 - **Canvas.** Hand-ins, announcements and grades from your school's Canvas, matched to your classes and ticked when you hand in. [How it works](docs/canvas.md).
@@ -66,7 +67,7 @@ To look around without your own data, choose "Try the demo week" on first start,
 4. **Connect Canvas** if your school has it. Press `4` and follow the steps. "Add all" under Courses makes the classes you do not have yet.
 5. **Plan.** Press "Catch up" on a class, or press `Ctrl+I` and ask.
 
-Keyboard: `1` `2` `3` `4` home, calendar, classes, Canvas, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` `4` `5` home, calendar, classes, Canvas, desk, `/` find a note, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
 
 To write a note or a to-do while another program is in front, switch on "Write from any program" under Settings, General. `Alt+Shift+N` then opens one line: `Enter` saves it, `Esc` closes it and keeps the words.
 

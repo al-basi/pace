@@ -65,6 +65,10 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
     onFind('')
     choose(`#${x}`)
   }
+  // The last note of a topic can be deleted while it is open: then there is nothing to be in.
+  useEffect(() => {
+    if ((chosen.startsWith('#') && !topic) || (chosen && chosen !== 'loose' && !chosen.startsWith('#') && !subject)) onPile('')
+  })
 
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
   const lectures = useMemo(() => noteLectures(doc.notes, all), [doc.notes, all])
@@ -129,7 +133,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
         <div className="desk-scroll" ref={scroll} {...(openNote ? { inert: '' } : {})}>
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
-              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
+              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
               {lies[0] && card(lies[0], 'L')}
               {columns > 1 ? (
                 <div className="desk-subs">

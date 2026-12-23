@@ -285,8 +285,13 @@ export function deskOrder(notes: Note[], { today, fresh = [], now, lectures }: D
   const put = (note: Note | undefined, why?: DeskWhy) => {
     if (note && !out.some((x) => x.note.id === note.id)) out.push(why ? { note, why } : { note })
   }
-  for (const n of byAge) if (n.showOn && n.showOn <= today) put(n, 'back')
-  for (const id of fresh) put(byAge.find((n) => n.id === id))
+  const isBack = (n: Note) => !!n.showOn && n.showOn <= today
+  // What was just written comes first: you have to see where it landed.
+  for (const id of fresh) {
+    const n = byAge.find((x) => x.id === id)
+    put(n, n && isBack(n) ? 'back' : undefined)
+  }
+  for (const n of byAge) if (isBack(n)) put(n, 'back')
   if (now) put(lastLecture(byAge, now, lectures), 'lecture')
   for (const n of byAge) if (n.pinned) put(n)
   for (const n of byAge) put(n)
