@@ -29,6 +29,7 @@ import { Links } from './Links'
 import { Empty, Meta, str, useConfig, type WidgetProps } from './parts'
 import { NotesWidget } from './NotesWidget'
 import { TodoList, TodoMeta } from './Todo'
+import { WeekReview, WeekReviewMeta } from './WeekReview'
 
 export const widgetName = (type: string) => WIDGET_CATALOG.find((w) => w.type === type)?.name ?? type
 
@@ -769,6 +770,7 @@ export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): R
   note: { render: (p) => <NotesWidget {...p} />, configurable: true },
   todo: { render: () => <TodoList />, Meta: TodoMeta },
   habits: { render: () => <Habits />, Meta: HabitsMeta },
+  weekReview: { render: () => <WeekReview />, Meta: WeekReviewMeta },
   freeTime: { render: () => <FreeTime /> },
   links: { render: (p) => <Links {...p} />, configurable: true }
 }

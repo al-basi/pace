@@ -1068,6 +1068,67 @@ button.widget-meta:hover {
   }
 }
 
+.rows.review li {
+  padding: 4px 0;
+}
+
+.rows.review .rows-head {
+  padding-top: 12px;
+}
+
+.rows.review .rows-head:first-child {
+  padding-top: 0;
+}
+
+.review .w-load-nums {
+  display: grid;
+  white-space: nowrap;
+}
+
+.review .w-load-nums strong {
+  font-size: clamp(20px, min(9cqh, 9cqw), 32px);
+}
+
+.review-left {
+  justify-content: space-between;
+}
+
+/* What to do about it goes under the words, in every row alike. */
+@container tile (max-width: 260px) {
+  .rows .review-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+/* Beside the chat in a small window. */
+@container tile (max-width: 148px) {
+  .review .w-load-nums {
+    grid-template-columns: auto;
+    justify-content: start;
+    gap: 0;
+  }
+
+  .review .w-load-nums span {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .review .w-load-nums strong {
+    font-size: var(--text-md);
+  }
+
+  .review-left .btn {
+    height: auto;
+    padding: 4px 8px;
+    white-space: normal;
+    text-align: left;
+    border-radius: var(--r-md);
+  }
+}
+
 .w-bars {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

@@ -2,7 +2,7 @@
 
 import { GRID_COLUMNS, WIDGET_CATALOG, WIDGET_MIN, WIDGET_SIZES, defaultWidgets, widget } from '../../core/defaults'
 import { pack } from '../../core/grid'
-import { atTime, dayKey } from '../../core/time'
+import { addDays, atTime, dayKey } from '../../core/time'
 import type { WidgetType } from '../../core/types'
 import type { Driver } from './driver'
 
@@ -261,6 +261,35 @@ export async function home({ dispatch, getDoc, win, mouse, wait, js, key, drag, 
   const offer = getDoc().proposals.at(-1)!
   dispatch({ type: 'proposal/resolve', proposalId: offer.id, accept: [], reject: offer.changes.map((c) => c.id), at: Date.now() })
   dispatch({ type: 'event/remove', id: 'missed' })
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+  await wait(400)
+
+  // ---- Week review ----
+  const zone = getDoc().settings.timezone
+  const todayKey = dayKey(Date.now(), zone)
+  const longName = 'Selftest: ask about the second half of the reading list before the seminar'
+  dispatch({ type: 'todo/add', todo: { id: 'late-1', title: longName, createdAt: 0, dueOn: addDays(todayKey, -1) } })
+  dispatch({ type: 'todo/add', todo: { id: 'late-2', title: 'Selftest late', createdAt: 0, dueOn: addDays(todayKey, -9) } })
+  dispatch({ type: 'event/add', event: { id: 'missed-2', calendarId: local, title: 'Selftest session', start: yesterday, end: yesterday + 60 * 60000, category: 'study', subjectId: null } })
+  dispatch({ type: 'widget/add', widget: widget('weekReview'), to: 0 })
+  await wait(600)
+  const lateDays = () => ['late-1', 'late-2'].map((id) => getDoc().todos.find((x) => x.id === id)?.dueOn)
+  const was = lateDays().join()
+  check('the week review says what is left over', (await has('.review-left', 'overdue to-dos')) && (await has('.review-left', 'missed session')))
+  await press('.review-left .btn', 'Move to')
+  await wait(400)
+  const [one, two] = lateDays()
+  check('overdue to-dos move together to a day ahead', one === two && one! >= todayKey && !(await has('.review-left', 'overdue')), `${one}, ${two}`)
+  await js(`document.activeElement.blur()`)
+  await key('Z', ['control'])
+  check('one undo gives each its own day back', lateDays().join() === was && (await has('.review-left', 'overdue to-dos')), lateDays().join())
+  await press('.review-left .btn', 'Find new times')
+  await wait(500)
+  const found = getDoc().proposals.at(-1)!
+  check('missed sessions get new times from there', getDoc().ui.screen === 'calendar' && found.status === 'pending' && found.changes.some((c) => c.op === 'update_event' && c.eventId === 'missed-2'))
+  dispatch({ type: 'proposal/resolve', proposalId: found.id, accept: [], reject: found.changes.map((c) => c.id), at: Date.now() })
+  dispatch({ type: 'event/remove', id: 'missed-2' })
+  for (const id of ['late-1', 'late-2']) dispatch({ type: 'todo/remove', id })
   dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
   await wait(400)
 
