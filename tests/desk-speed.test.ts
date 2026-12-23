@@ -2,7 +2,7 @@
 // grown slower than it was. Both of these run again on every letter typed.
 
 import { describe, expect, it } from 'vitest'
-import { noteLectures, noteWords, relatedNotes } from '../src/core/desk'
+import { findNotes, noteLectures, noteWords, relatedNotes } from '../src/core/desk'
 import { search } from '../src/core/search'
 import type { Doc, Note, Todo } from '../src/core/types'
 
@@ -74,5 +74,29 @@ describe('Ctrl+K', () => {
   it('still finds a word that was spelled wrong', () => {
     const hits = search('gradiants', { doc, occurrences: [], now: Date.now() })
     expect(hits[0]?.title).toContain('gradients')
+  })
+})
+
+describe('one rule for folding a word', () => {
+  it('folds the same way wherever a word is lit up', async () => {
+    const desk = await import('../src/core/desk')
+    const paper = await import('../src/core/paper')
+    // The desk lights a word by handing the sheet the folded words it looked for.
+    for (const word of ['\u00d8ving', 'L\u00e6re', 'Stra\u00dfe', 'Caf\u00e9']) expect(paper.fold(word)).toBe(desk.fold(word))
+  })
+})
+
+describe('finding in a script that writes without spaces', () => {
+  it('finds a word inside a run of Japanese', () => {
+    const notes: Note[] = [
+      { id: 'a', text: '\u8a66\u9a13\u306e\u52c9\u5f37', createdAt: 2 },
+      { id: 'b', text: 'nothing to do with it', createdAt: 1 }
+    ]
+    expect(findNotes('\u52c9\u5f37', notes, [], Date.now()).map((f) => f.note.id)).toEqual(['a'])
+  })
+
+  it('still does not find two letters in the middle of an English word', () => {
+    const notes: Note[] = [{ id: 'a', text: 'the band played', createdAt: 1 }]
+    expect(findNotes('an', notes, [], Date.now())).toEqual([])
   })
 })

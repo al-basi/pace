@@ -6,19 +6,13 @@
 // its class, when it was written and the calendar.
 
 import { noteParts } from './notes'
+import { fold } from './paper'
 import type { ID, Note, Occurrence, Subject } from './types'
 
 // ---- Words ----
 
-const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', ß: 'ss' }
-
-/** Lower case and without accents, so "oving" finds "Øving". */
-export const fold = (s: string): string =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[øæß]/g, (c) => LETTERS[c])
+/** Lower case and without accents, so "oving" finds "Øving". The sheet lights words up by the same rule. */
+export { fold }
 
 /** A plural or a tense is the same word. Short words are left alone. */
 const cut = (w: string): string => (w.length > 5 ? w.replace(/(ing|ers|ies|es|ed|er|s)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w)
@@ -68,12 +62,18 @@ function near(a: string, b: string, max: number): boolean {
   return prev[b.length] <= max
 }
 
+/**
+ * Scripts that write without a space between words. There a run of letters is a whole
+ * sentence, so two characters of it are a word and have to be found inside it.
+ */
+const DENSE = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]+$/u
+
 /** How well a written word answers what was asked: 1 is the same word, 0 is not at all. */
 export function wordHit(asked: string, written: string): number {
   if (written === asked) return 1
   if (written.startsWith(asked)) return asked.length > 1 ? 0.85 : 0.3
   if (asked.length > 3 && stem(asked) === stem(written)) return 0.85
-  if (asked.length > 3 && written.includes(asked)) return 0.6
+  if ((asked.length > 3 || (asked.length > 1 && DENSE.test(asked))) && written.includes(asked)) return 0.6
   if (asked.length > 3 && near(asked, written, asked.length > 7 ? 2 : 1)) return 0.55
   // Half a word, misspelled: "gradiant" for "gradients".
   if (asked.length > 4 && written.length > asked.length && near(asked, written.slice(0, asked.length), 1)) return 0.45
