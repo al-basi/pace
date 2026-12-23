@@ -1,6 +1,7 @@
 // Finds things by what is written in them: notes, to-dos, hand-ins, classes,
 // events and announcements. Every word has to match, in any order.
 
+import { fold, wordHit, wordsIn } from './desk'
 import type { CanvasAnnouncement } from './canvas'
 import type { Doc, Occurrence } from './types'
 
@@ -13,14 +14,11 @@ export type Hit = {
   score: number
 } & ({ kind: 'note' | 'class' } | { kind: 'todo'; done: boolean } | { kind: 'handIn'; at: number; done: boolean } | { kind: 'event'; at: number; allDay: boolean; color: string } | { kind: 'news' | 'exam'; at: number })
 
-const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', ß: 'ss' }
-/** Lower case and without accents, so "oving" finds "Øving". */
-export const fold = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[øæß]/g, (c) => LETTERS[c])
+/** A word that is spelled wrong, or only half typed, still counts. It never beats one that is really there. */
+const misspelled = (word: string, text: string) => {
+  const best = Math.max(0, ...wordsIn(text).map((w) => wordHit(word, w)))
+  return best > 0.4 ? best : 0
+}
 
 /** 0 = not found. The start of the text beats the start of a word, which beats the middle of one. */
 function rate(words: string[], title: string, more = ''): number {
@@ -29,7 +27,7 @@ function rate(words: string[], title: string, more = ''): number {
   for (const w of words) {
     const i = a.indexOf(w)
     const startsWord = i >= 0 && (i === 0 || new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(a))
-    const points = i === 0 ? 5 : startsWord ? 4 : i > 0 ? 2 : b.includes(w) ? 1 : 0
+    const points = i === 0 ? 5 : startsWord ? 4 : i > 0 ? 2 : b.includes(w) ? 1 : misspelled(w, `${a} ${b}`)
     if (!points) return 0
     total += points
   }
