@@ -1,7 +1,7 @@
 // Write a to-do and a note, open the note on the sheet, tick the to-do off, find the note again.
 module.exports = async ({ doc, key, type, has, press, check, shot, js }) => {
   await key('5')
-  check('the paper is ready to write on', await js(`document.activeElement.matches('.new-note .paper-field')`))
+  check('the paper is ready to write on', await js(`document.activeElement.matches('.new-note .paper-write')`))
   await type('- verify the calculator tomorrow')
   check('the line is read as due tomorrow', await has('.new-read', 'tomorrow'))
   await key('Enter')
@@ -13,7 +13,7 @@ module.exports = async ({ doc, key, type, has, press, check, shot, js }) => {
   check('and it lies open on the desk', await has('.desk-main > .card', 'Verify thought'))
   await shot('1-written')
   await press('.card', 'Verify thought')
-  check('pressing it opens it on the sheet', (await has('.sheet')) && (await js(`document.querySelector('.sheet .paper-field').value.startsWith('Verify thought')`)))
+  check('pressing it opens it on the sheet', (await has('.sheet')) && (await has('.sheet .paper-write', 'Verify thought')))
   check('what goes with it is beside it', await has('.beside', 'Bring it back'))
   await shot('2-sheet')
   await key('Escape')
