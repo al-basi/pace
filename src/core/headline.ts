@@ -70,6 +70,14 @@ export function classesHeadline(subjects: Subject[], now: number, tz: string): {
 }
 
 /** Overdue first, then today, then whatever comes next. */
+/** With one pile open, the headline is that class and the thing that matters about it. */
+export function pileHeadline(name: string, notes: number, examAt: number | undefined, now: number, tz: string): { fact: string; next: string } {
+  const left = examAt === undefined ? -1 : diffDays(dayKey(now, tz), dayKey(examAt, tz))
+  if (left === 0) return { fact: `${name}.`, next: 'Exam today.' }
+  if (left > 0) return { fact: `${name}.`, next: `Exam in ${left} ${left === 1 ? 'day' : 'days'}.` }
+  return { fact: `${name}.`, next: notes ? `${countWord(notes)} ${notes === 1 ? 'note' : 'notes'}.` : 'Nothing here yet.' }
+}
+
 /** While a note is being looked for, the headline says what came back. */
 export function findHeadline(found: number): { fact: string; next: string } {
   return { fact: `${countWord(found)} ${found === 1 ? 'note' : 'notes'}.`, next: found > 1 ? 'The best match is the big one.' : found ? '' : 'Try one other word from the same thought.' }

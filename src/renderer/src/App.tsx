@@ -76,6 +76,12 @@ export function App() {
   // A note or to-do picked somewhere else, with the way back to where it was picked.
   const [noteFocus, setNoteFocus] = useState<NoteFocus | null>(null)
   const [find, setFind] = useState('')
+  // The pile that is open: the headline says which, so it lives here and not on the page.
+  const [pile, setPile] = useState(() => sessionStorage.getItem('pace.notesPile') ?? '')
+  const choosePile = useCallback((id: string) => {
+    sessionStorage.setItem('pace.notesPile', id)
+    setPile(id)
+  }, [])
   useEffect(() => {
     if (screen !== 'notes') (setNoteFocus(null), setFind(''))
   }, [screen])
@@ -153,6 +159,8 @@ export function App() {
       openSearch: () => setOverlay({ kind: 'search' }),
       openNotes: (id, back) => {
         setNoteFocus({ id, ...(back ?? cameFrom.current()) })
+        choosePile('')
+        setFind('')
         dispatch({ type: 'ui/update', patch: { screen: 'notes' } })
       },
       openAddCalendar: () => setOverlay({ kind: 'calendar' }),
@@ -166,7 +174,7 @@ export function App() {
       },
       goTo: (day, nextView) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', date: day, ...(nextView ? { view: nextView } : {}) } })
     }),
-    [dispatch]
+    [dispatch, choosePile]
   )
   const closePanel = useCallback(() => setPanel(null), [])
   // A new event that nothing was written in goes away with its panel.
@@ -338,7 +346,7 @@ export function App() {
       <div className={cx('app', info.platform === 'darwin' && 'mac')}>
         <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} onToggleSide={toggleSide} />
         <div className="deck">
-          <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} find={find} onFind={setFind} />
+          <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} find={find} onFind={setFind} pile={pile} />
           <div className="panels">
             <Slide open={sidebarOpen} className="slide-side">
               <Sidebar />
@@ -348,7 +356,7 @@ export function App() {
                 {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
                 {screen === 'classes' && <Classes />}
                 {screen === 'canvas' && <Canvas />}
-                {screen === 'notes' && <Notes focus={noteFocus} find={find} onFind={setFind} />}
+                {screen === 'notes' && <Notes focus={noteFocus} find={find} onFind={setFind} pile={pile} onPile={choosePile} />}
                 {screen === 'calendar' && (
                   <div className={cx('cal glass', proposing && 'proposing')}>
                     <ProposalBar />

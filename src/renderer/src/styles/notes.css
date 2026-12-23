@@ -22,6 +22,7 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
 }
 
 .desk-board {
@@ -477,14 +478,15 @@
 /* ---- The piles along the foot ---- */
 .piles {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   flex: none;
 }
 
 .pile {
   --pile-ink: var(--ink);
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 130px;
+  min-width: 110px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -496,6 +498,7 @@
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--pile-ink);
   text-align: left;
+  overflow: hidden;
   transition: box-shadow var(--fast), background var(--fast), opacity var(--fast);
 }
 
@@ -548,6 +551,19 @@
   --pile-ink: var(--c-ink, #fff);
 }
 
+/* A pile with nothing in it is a quiet chip, not a big empty card. */
+.pile.tall.empty {
+  flex: 0 1 150px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+  --pile-ink: var(--muted);
+}
+
+[data-theme='light'] .pile.tall {
+  background: color-mix(in srgb, var(--c) 26%, var(--surface));
+  --pile-ink: var(--ink);
+}
+
 .pile.tall .pile-head {
   height: 28px;
 }
@@ -567,6 +583,8 @@
 }
 
 .pile-top {
+  flex: 0 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;

@@ -19,7 +19,6 @@ import { Sheet } from './Sheet'
 import { TaskRow, dayText } from './tasks'
 
 const GROUPS: Record<TaskGroupId, string> = { late: 'Overdue', today: 'Today', week: 'Next 7 days', later: 'Later', open: 'Any day', done: 'Done today' }
-const PILE = 'pace.notesClass'
 
 /** A note or to-do picked somewhere else, and the way back to where that was. */
 export interface NoteFocus extends Back {
@@ -30,11 +29,13 @@ export interface NotesProps {
   focus: NoteFocus | null
   find: string
   onFind(query: string): void
+  /** A class id, 'loose', '#topic', or nothing for the whole desk. */
+  pile: string
+  onPile(id: string): void
 }
 
-export function Notes({ focus, find, onFind }: NotesProps) {
+export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps) {
   const { doc, all, tz, now, today, dispatch } = useStore()
-  const [chosen, setChosen] = useState(() => (focus ? '' : (sessionStorage.getItem(PILE) ?? '')))
   const [open, setOpen] = useState<{ id: ID; from?: DOMRect } | null>(null)
   // Notes written in this sitting stay at the front, so you can see where they landed.
   const [fresh, setFresh] = useState<ID[]>([])
@@ -48,9 +49,7 @@ export function Notes({ focus, find, onFind }: NotesProps) {
     return () => on.disconnect()
   }, [])
   useEffect(() => {
-    if (!focus) return
-    setChosen('')
-    if (doc.notes.some((n) => n.id === focus.id)) setOpen({ id: focus.id })
+    if (focus && doc.notes.some((n) => n.id === focus.id)) setOpen({ id: focus.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
 
@@ -58,8 +57,7 @@ export function Notes({ focus, find, onFind }: NotesProps) {
   const topic = known.find((x) => `#${x}` === chosen)
   const subject = doc.subjects.find((s) => s.id === chosen && !s.archived)
   const choose = (id: string) => {
-    sessionStorage.setItem(PILE, id)
-    setChosen(id)
+    onPile(id)
     setOpen(null)
     scroll.current?.scrollTo({ top: 0 })
   }
@@ -90,7 +88,7 @@ export function Notes({ focus, find, onFind }: NotesProps) {
   const atOnce = openCount(room.height, columns)
   const lies = list.slice(0, atOnce)
   const rest = list.slice(atOnce).map((x) => x.note)
-  const spread = spreadOut(lies.slice(1), columns === 3 ? 3 : columns)
+  const spread = spreadOut(lies.slice(1), columns, UNDER_LEAD)
 
   const act: CardActions = {
     open: (note, from) => setOpen({ id: note.id, from }),
@@ -173,10 +171,13 @@ export function Notes({ focus, find, onFind }: NotesProps) {
   )
 }
 
-/** Fills the columns one card at a time, always the one standing lowest. */
-function spreadOut(list: DeskNote[], columns: number): DeskNote[][] {
+/** About how far down the paper and the large card reach, so the column beside them holds more. */
+const UNDER_LEAD = 430
+
+/** Fills the columns one card at a time, always the one standing lowest. The first is the one beside. */
+function spreadOut(list: DeskNote[], columns: number, head: number): DeskNote[][] {
   const out: DeskNote[][] = Array.from({ length: columns }, () => [])
-  const tall = out.map(() => 0)
+  const tall = out.map((_, i) => (columns === 3 && i === 0 ? 0 : head))
   for (const x of list) {
     const i = tall.indexOf(Math.min(...tall))
     out[i].push(x)
@@ -231,12 +232,17 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
   )
 }
 
+const name = (x: string) => (x === 'Everything else' ? t('Everything else') : x)
+
 /** One pile per class along the foot, and one for everything else. */
 function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean }) {
   const { doc, tz, today, dispatch } = useStore()
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
-  if (!doc.subjects.some((s) => !s.archived) && !notes.length) return null
+  // Past six, a pile card would be too narrow to say anything, so they all become chips.
+  const big = tall && all.length <= 6
+  // With no classes there is only "Everything else", and one pile says nothing.
+  if (!doc.subjects.some((s) => !s.archived)) return null
   return (
     <div className="piles" role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
       {all.map((p) => {
@@ -246,7 +252,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[];
           <button
             key={p.id}
             type="button"
-            className={cx('pile', `p${Math.min(3, Math.ceil(p.notes.length / 6))}`, chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', tall && 'tall')}
+            className={cx('pile', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', big && 'tall', big && !p.notes.length && 'empty')}
             style={{ ...colorVar(p.subject?.color ?? 'var(--surface)'), '--c-ink': p.subject ? inkOn(p.subject.color) : 'var(--ink)' } as React.CSSProperties}
             data-nav
             aria-pressed={chosen === p.id}
@@ -262,18 +268,20 @@ function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[];
             }}
           >
             <span className="pile-head">
-              {p.subject ? <ClassMark s={p.subject} size={tall ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${tall ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
-              {!tall && <b>{p.name === 'Everything else' ? t('Everything else') : p.name}</b>}
+              {p.subject ? <ClassMark s={p.subject} size={big ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
+              {!big && <b>{name(p.name)}</b>}
               <i>{count || ''}</i>
             </span>
-            {tall && (
+            {big && (
               <>
-                <b>{p.name === 'Everything else' ? t('Everything else') : p.name}</b>
-                <span className="pile-top">
-                  {p.notes.slice(0, 2).map((n) => (
-                    <span key={n.id}>{noteParts(n.text).title || n.text.split('\n')[0]}</span>
-                  ))}
-                </span>
+                <b>{name(p.name)}</b>
+                {p.notes.length > 0 && (
+                  <span className="pile-top">
+                    {p.notes.slice(0, 2).map((n) => (
+                      <span key={n.id}>{noteParts(n.text).title || n.text.split('\n')[0]}</span>
+                    ))}
+                  </span>
+                )}
                 {exam && exam >= today && !found && <em>{t('Exam {day}', { day: fmtDayShort(exam).replace(/^\w+\s/, '') })}</em>}
               </>
             )}

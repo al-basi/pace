@@ -4,9 +4,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, Sparkles, X } from 'lucide-react'
 import { canvasHeadline } from '../../core/canvas'
 import { findNotes } from '../../core/desk'
-import { classesHeadline, findHeadline, homeHeadline, notesHeadline } from '../../core/headline'
+import { classesHeadline, findHeadline, homeHeadline, notesHeadline, pileHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
-import type { ViewKind } from '../../core/types'
+import { hasTopic } from '../../core/notes'
+import type { Doc, ViewKind } from '../../core/types'
 import { useMemo } from 'react'
 import { shiftDate, useUi } from './app-context'
 import { CanvasUpdate } from './canvas/CanvasStatus'
@@ -27,7 +28,15 @@ function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fa
   return { fact: `${months}.`, next: view === 'agenda' ? t('What is coming up.') : `${t('Week {n}', { n: isoWeek(addDays(start, 3)) })}.` }
 }
 
-export function Header({ editing, onEdit, onToggleChat, find, onFind }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void }) {
+/** The headline of one pile: a class, a #topic, or what belongs to no class. */
+function deskHeadline(doc: Doc, pile: string, now: number, tz: string): { fact: string; next: string } {
+  const s = doc.subjects.find((x) => x.id === pile && !x.archived)
+  const known = new Set(doc.subjects.filter((x) => !x.archived).map((x) => x.id))
+  const notes = doc.notes.filter((n) => (s ? n.subjectId === s.id : pile === 'loose' ? !n.subjectId || !known.has(n.subjectId) : hasTopic(n.text, pile.slice(1))))
+  return pileHeadline(s ? s.name || s.code : pile === 'loose' ? t('Everything else') : pile, notes.length, s?.examAt, now, tz)
+}
+
+export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void; pile: string }) {
   const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
   const ui = useUi()
   const canvas = useCanvas()
@@ -36,7 +45,8 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind }: { editin
   // The same words the desk works from, so the headline says what is on it.
   const looking = screen === 'notes' && !!find.trim()
   const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).length : 0), [looking, find, doc.notes, doc.subjects, now])
-  const { fact, next } = looking ? findHeadline(found) : screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
+  const openPile = screen === 'notes' && !looking && pile ? deskHeadline(doc, pile, now, tz) : null
+  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)))
 
   return (
     <header className="top">
