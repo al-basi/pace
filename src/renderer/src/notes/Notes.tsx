@@ -135,7 +135,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
         </div>
       </section>
 
-      <div className="desk-board">
+      <div className="desk-board" onKeyDown={walk}>
         <div className={cx('desk-scroll', rest.length > 0 && 'more')} ref={scroll} {...(openNote ? { inert: '' } : {})}>
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
@@ -187,6 +187,27 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
  * there it grows a card at a time until one is cut, and stops just under that. A card half
  * under the edge says less than no card at all.
  */
+/**
+ * The arrows walk from note to note by where it lies, not by its place in the page: the cards
+ * stand in columns, so the one under this one is rarely the next one written.
+ */
+function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
+  const now = document.activeElement
+  if (!/^Arrow/.test(e.key) || e.altKey || e.ctrlKey || !(now instanceof HTMLElement) || !now.matches('[data-nav]')) return
+  const here = now.getBoundingClientRect()
+  const [up, down, right] = [e.key === 'ArrowUp', e.key === 'ArrowDown', e.key === 'ArrowRight']
+  const beyond = (r: DOMRect) => (up ? r.bottom <= here.top + 1 : down ? r.top >= here.bottom - 1 : right ? r.left >= here.right - 1 : r.right <= here.left + 1)
+  // Straight on counts for more than near, three to one, so a column is walked down before across.
+  const far = (r: DOMRect) => (up || down ? Math.abs(r.top - here.top) + Math.abs(r.left - here.left) * 3 : Math.abs(r.left - here.left) + Math.abs(r.top - here.top) * 3)
+  const next = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')]
+    .filter((el) => el !== now && el.getClientRects().length && beyond(el.getBoundingClientRect()))
+    .sort((a, b) => far(a.getBoundingClientRect()) - far(b.getBoundingClientRect()))[0]
+  if (!next) return
+  e.preventDefault()
+  next.focus()
+  next.scrollIntoView({ block: 'nearest' })
+}
+
 function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most: number, when: string): number {
   const [fits, setFits] = useState(guess)
   const cut = useRef(Infinity)

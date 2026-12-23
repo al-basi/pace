@@ -60,9 +60,11 @@ export async function createDriver(win: BrowserWindow, hooks: Hooks) {
   const drag = async (x0: number, y0: number, x1: number, y1: number) => {
     mouse('mouseMove', x0, y0)
     mouse('mouseDown', x0, y0)
+    // A busy machine needs a moment to notice the button is down before the pointer leaves.
+    await sleep(80)
     for (let i = 1; i <= 6; i++) {
       mouse('mouseMove', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6)
-      await sleep(30)
+      await sleep(40)
     }
     mouse('mouseUp', x1, y1)
     await wait(400)
@@ -73,7 +75,7 @@ export async function createDriver(win: BrowserWindow, hooks: Hooks) {
     mouse('mouseUp', x, y)
     await wait(400)
   }
-  const key = async (keyCode: string, modifiers: ('control' | 'shift')[] = []) => {
+  const key = async (keyCode: string, modifiers: ('control' | 'shift' | 'alt')[] = []) => {
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
     await wait(400)

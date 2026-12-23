@@ -55,6 +55,24 @@ export async function notes(driver: Driver): Promise<void> {
   await clickOn('.card', 'Selftest thought', '[aria-label="Pin to the top"]')
   check('a note can be pinned', !!thought()?.pinned)
 
+  // ---- The keyboard alone: arrow to a note, Enter opens it, Alt moves to the next ----
+  await js(`document.querySelector('.desk-grid .card').focus()`)
+  const first = await js<string>(`document.activeElement.getAttribute('aria-label')`)
+  await key('Down')
+  const second = await js<string>(`document.activeElement.getAttribute('aria-label')`)
+  check('the arrows walk from note to note', !!first && !!second && first !== second, `${first} then ${second}`)
+  await key('Enter')
+  await wait(400)
+  check('Enter opens the one you are on', (await has('.sheet')) && (await has('.sheet .paper-write', second.slice(0, 12))))
+  await key('Down', ['alt'])
+  await wait(400)
+  check('Alt+Down goes to the next one', (await has('.sheet')) && !(await has('.sheet .paper-write', second.slice(0, 12))))
+  await key('Up', ['alt'])
+  await wait(400)
+  check('and Alt+Up comes back', await has('.sheet .paper-write', second.slice(0, 12)))
+  await key('Escape')
+  await wait(300)
+
   // ---- Lists to tick, topics, and notes that come back ----
   await writeOnPaper()
   await type('Selftest list #selftopic')
