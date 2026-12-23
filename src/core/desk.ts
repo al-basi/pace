@@ -21,7 +21,20 @@ export const fold = (s: string): string =>
     .replace(/[øæß]/g, (c) => LETTERS[c])
 
 /** A plural or a tense is the same word. Short words are left alone. */
-export const stem = (w: string): string => (w.length > 5 ? w.replace(/(ing|ers|ies|es|ed|er|s)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w)
+const cut = (w: string): string => (w.length > 5 ? w.replace(/(ing|ers|ies|es|ed|er|s)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w)
+
+// A student writes a few thousand different words all term, and every letter typed asks
+// for the same ones again, so each is worked out once.
+const stems = new Map<string, string>()
+
+export const stem = (w: string): string => {
+  let out = stems.get(w)
+  if (out === undefined) {
+    if (stems.size > 20_000) stems.clear()
+    stems.set(w, (out = cut(w)))
+  }
+  return out
+}
 
 export const wordsIn = (text: string): string[] => [...fold(text).matchAll(/[\p{L}\p{N}]+/gu)].map((m) => m[0])
 
@@ -41,10 +54,14 @@ function near(a: string, b: string, max: number): boolean {
   let back: number[] = []
   for (let i = 1; i <= a.length; i++) {
     const row = [i]
+    let least = i
     for (let j = 1; j <= b.length; j++) {
       row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], back[j - 2] + 1)
+      least = Math.min(least, row[j])
     }
+    // A row can only grow from here, so once all of it is too far there is nothing left to count.
+    if (least > max) return false
     back = prev
     prev = row
   }
@@ -155,21 +172,28 @@ export function relatedNotes(note: Note, notes: Note[], words: Words, lectures?:
   const mine = words.get(note.id) ?? keyWords(note.text)
   const topics = new Set(topicsIn(note.text))
   const lecture = lectures?.get(note.id)
-  // A word in half the notes says nothing. A word in two says a lot.
+  // A word in half the notes says nothing. A word in two says a lot. Each note is read
+  // once here, never once per note it might go with: that would be the square of them.
   const seen = new Map<string, number>()
-  for (const n of notes) for (const w of words.get(n.id) ?? []) if (mine.has(w)) seen.set(w, (seen.get(w) ?? 0) + 1)
+  const common = new Map<string, number>()
+  const theirs = new Map<ID, string[]>()
+  for (const n of notes) {
+    for (const w of words.get(n.id) ?? []) if (mine.has(w)) seen.set(w, (seen.get(w) ?? 0) + 1)
+    const its = topicsIn(n.text)
+    theirs.set(n.id, its)
+    for (const x of new Set(its)) common.set(x, (common.get(x) ?? 0) + 1)
+  }
   const rare = Math.max(4, notes.length * 0.04)
 
   const out: { r: Related; score: number }[] = []
   for (const n of notes) {
     if (n.id === note.id) continue
-    const its = topicsIn(n.text)
     const shared = [...(words.get(n.id) ?? [])].filter((w) => mine.has(w) && (seen.get(w) ?? 0) <= rare).sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0))
-    const sameTopics = its.filter((x) => topics.has(x))
+    const sameTopics = (theirs.get(n.id) ?? []).filter((x) => topics.has(x))
     const sameLecture = !!lecture && lectures?.get(n.id) === lecture
     if (!shared.length && !sameTopics.length && !sameLecture) continue
     // One word, or a topic that is everywhere, says nothing about two notes from different classes.
-    const tellingTopic = sameTopics.some((x) => notes.filter((o) => topicsIn(o.text).includes(x)).length < 5)
+    const tellingTopic = sameTopics.some((x) => (common.get(x) ?? 0) < 5)
     if (n.subjectId !== note.subjectId && shared.length < 3 && !tellingTopic && !sameLecture) continue
 
     let score = sameLecture ? 5 : 0

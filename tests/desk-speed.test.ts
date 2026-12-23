@@ -51,10 +51,24 @@ describe('Ctrl+K', () => {
   const todos: Todo[] = Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, title: `Read chapter ${i}`, createdAt: 1 }))
   const doc = { notes, todos, subjects: [] } as unknown as Pick<Doc, 'notes' | 'todos' | 'subjects'>
 
-  it('answers a word that nothing has within 50 ms', () => {
+  // A clock reading alone says more about what else the machine is doing, so the word that
+  // is nowhere is timed against the same search for a word that is, in the same run.
+  const took = (query: string) => {
     const t0 = performance.now()
-    search('zzzqqq', { doc, occurrences: [], now: Date.now() })
-    expect(performance.now() - t0).toBeLessThan(50)
+    for (let i = 0; i < 3; i++) search(query, { doc, occurrences: [], now: Date.now() })
+    return (performance.now() - t0) / 3
+  }
+
+  it('answers a word that nothing has about as fast as one that something has', () => {
+    const hit = Math.min(took('gradients'), took('gradients'))
+    const miss = Math.min(took('zzzqqq'), took('zzzqqq'))
+    expect(miss).toBeLessThan(hit * 3)
+  })
+
+  it('answers the first letters of a word as fast as the whole word', () => {
+    const whole = Math.min(took('gradients'), took('gradients'))
+    const start = Math.min(took('gra'), took('gra'))
+    expect(start).toBeLessThan(whole * 3)
   })
 
   it('still finds a word that was spelled wrong', () => {

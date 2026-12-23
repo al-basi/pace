@@ -14,20 +14,28 @@ export type Hit = {
   score: number
 } & ({ kind: 'note' | 'class' } | { kind: 'todo'; done: boolean } | { kind: 'handIn'; at: number; done: boolean } | { kind: 'event'; at: number; allDay: boolean; color: string } | { kind: 'news' | 'exam'; at: number })
 
-/** A word that is spelled wrong, or only half typed, still counts. It never beats one that is really there. */
-const misspelled = (word: string, text: string) => {
-  const best = Math.max(0, ...wordsIn(text).map((w) => wordHit(word, w)))
+/**
+ * A word that is spelled wrong, or only half typed, still counts. It never beats one that
+ * is really there. Three letters or fewer can only count by being there, which the text
+ * was already looked through for, so they never come this far.
+ */
+const misspelled = (word: string, written: string[]) => {
+  if (word.length <= 3) return 0
+  let best = 0
+  for (const w of written) best = Math.max(best, wordHit(word, w))
   return best > 0.4 ? best : 0
 }
 
 /** 0 = not found. The start of the text beats the start of a word, which beats the middle of one. */
 function rate(words: string[], title: string, more = ''): number {
   const [a, b] = [fold(title), fold(more)]
+  // Cut into words only if a word has to be looked for by its spelling, and then only once.
+  let written: string[] | null = null
   let total = 0
   for (const w of words) {
     const i = a.indexOf(w)
     const startsWord = i >= 0 && (i === 0 || new RegExp(`(^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(a))
-    const points = i === 0 ? 5 : startsWord ? 4 : i > 0 ? 2 : b.includes(w) ? 1 : misspelled(w, `${a} ${b}`)
+    const points = i === 0 ? 5 : startsWord ? 4 : i > 0 ? 2 : b.includes(w) ? 1 : misspelled(w, (written ??= wordsIn(`${a} ${b}`)))
     if (!points) return 0
     total += points
   }
