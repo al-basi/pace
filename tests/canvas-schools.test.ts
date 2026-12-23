@@ -229,6 +229,12 @@ describe('classes for the courses that have none', () => {
     expect(s.courses.map(plainName)).toEqual(['Calculus (Part 1)', 'Calculus (Part 2)'])
     for (const add of classesToAdd(s, start())) expect(applyCanvas(reduce(start(), { type: 'canvas/addClasses', classes: [add] }), s).subjects.map((x) => x.deadlines.length)).toEqual([1])
   })
+  it('nothing of a code is left in the name', () => {
+    expect(plainName(c('1', 'FYS-MEK1110', 'FYS-MEK1110 – Mekanikk'))).toBe('Mekanikk')
+    expect(plainName(c('1', 'MAT-INF1100', 'MAT-INF1100 Modellering'))).toBe('Modellering')
+    expect(plainName(c('1', 'ECON 101', 'ECON 101 - 001 - Principles of economics - Fall 2026'))).toBe('Principles of economics')
+    expect(plainName(c('1', 'HIST2000', 'HIST2000 100 years of cinema'))).toBe('100 years of cinema')
+  })
   it('adding one of them never takes the hand-ins of another', () => {
     const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
     for (const add of classesToAdd(s, start())) {
