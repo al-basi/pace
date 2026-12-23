@@ -308,8 +308,18 @@ function lastLecture(byAge: Note[], now: Lecture, lectures?: Map<ID, string>): N
   return mine.filter((n) => Number(lectures.get(n.id)!.split('@')[1]) === last).sort((a, b) => b.text.length - a.text.length)[0]
 }
 
-/** How many notes lie open before the rest fold into one line each. Three columns of a tall window hold the most. */
-export const openCount = (height: number, columns: number): number => Math.max(3, Math.min(30, Math.round((height / 150) * columns)))
+/**
+ * How many notes lie open before the rest fold into one line each.
+ * The large one stands over the columns beside it, so those hold less. A third column
+ * stands on its own and holds a full height of notes.
+ */
+export function openCount(height: number, columns: number): number {
+  const CARD = 150
+  const LEAD = 300
+  const under = Math.max(0, height - LEAD) / CARD
+  const beside = columns === 3 ? height / CARD : 0
+  return Math.max(3, Math.min(30, Math.round(1 + under * Math.min(columns, 2) + beside)))
+}
 
 // ---- Piles ----
 

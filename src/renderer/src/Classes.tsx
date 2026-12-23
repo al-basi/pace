@@ -216,7 +216,7 @@ function ToDo({ s }: { s: Subject }) {
       {notes.length > 0 && (
         <div className="class-notes">
           {notes.slice(0, NOTES).map((n) => (
-            <button key={n.id} type="button" className="note" onClick={() => ui.openNotes(n.id)}>
+            <button key={n.id} type="button" className="note-peek" onClick={() => ui.openNotes(n.id)}>
               <NotePreview text={n.text} />
             </button>
           ))}

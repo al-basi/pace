@@ -13,7 +13,7 @@ import { LectureBar } from './home/widgets'
 import { t } from './i18n'
 import { ClassIconButton } from './IconPicker'
 import { Capture } from './notes/Capture'
-import { NoteCard } from './notes/NoteCard'
+import { DeskCard, useCardActions } from './notes/DeskCard'
 import { TaskRow } from './notes/tasks'
 import { usePlanner } from './planning'
 import { useStore } from './store'
@@ -175,12 +175,14 @@ function Sessions({ s, onHide }: { s: Subject; onHide(hide: Category[]): void })
 
 function Side({ s }: { s: Subject }) {
   const { doc, tz, today } = useStore()
+  const ui = useUi()
   const [adding, setAdding] = useState(false)
   const add = useRef<HTMLButtonElement>(null)
   const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => g.tasks)
   // Handed in, latest first, so a wrong tick can be taken back.
   const handedIn = s.deadlines.filter((d) => d.done).sort((a, b) => b.dueAt - a.dueAt)
   const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)
+  const act = useCardActions({ label: s.name || s.code, go: () => ui.openSubject(s.id) })
   return (
     <section className="sp-side">
       <Capture subject={s} />
@@ -210,10 +212,10 @@ function Side({ s }: { s: Subject }) {
         </ul>
       </div>
       {notes.length > 0 && (
-        <div>
+        <div className="sp-notes">
           <h3>{t('Notes')}</h3>
           {notes.map((n) => (
-            <NoteCard key={n.id} note={n} />
+            <DeskCard key={n.id} note={n} size="M" act={act} />
           ))}
         </div>
       )}

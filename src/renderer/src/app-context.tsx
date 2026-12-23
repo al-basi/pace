@@ -9,6 +9,12 @@ import { newId } from '../../core/util'
 
 export type SettingsTab = 'general' | 'calendars' | 'subjects' | 'rules' | 'assistant' | 'data'
 
+/** Where a note was opened from, so the sheet can put you back there. */
+export interface Back {
+  label: string
+  go(): void
+}
+
 export interface Ui {
   /** Open the details panel for an occurrence, next to the element that shows it. */
   openEvent(key: string, anchor?: DOMRect): void
@@ -17,8 +23,8 @@ export interface Ui {
   /** The subject's page: exam, lectures, exercises, labs, deadlines. */
   openSubject(id: string): void
   openSearch(): void
-  /** The notes screen, with this note or to-do open. */
-  openNotes(id: string): void
+  /** The notes screen, with this note or to-do open. `back` is the way home from the sheet. */
+  openNotes(id: string, back?: Back): void
   /** Side panel with one day's events. */
   openDay(day: string): void
   /** Editor for a saved view; 'new' starts a new one. */

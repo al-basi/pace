@@ -5,7 +5,7 @@ import { inCalendar } from '../../core/proposals'
 import { addDays, startOfWeek, weekdayOf } from '../../core/time'
 import { shortcutText } from '../../core/shortcut'
 import type { ViewKind } from '../../core/types'
-import { UiContext, shiftDate, type SettingsTab, type Ui } from './app-context'
+import { UiContext, shiftDate, type Back, type SettingsTab, type Ui } from './app-context'
 import { DayPeek } from './DayPeek'
 import { Chat, type ChatRequest } from './chat/Chat'
 import { Classes } from './Classes'
@@ -15,7 +15,7 @@ import { Home } from './home/Home'
 import { focusTimer } from './home/focus-timer'
 import { t } from './i18n'
 import { LookPanel } from './LookPanel'
-import { Notes } from './notes/Notes'
+import { Notes, type NoteFocus } from './notes/Notes'
 import { Search } from './notes/Search'
 import { ProposalBar, proposalDay, sourceName } from './ProposalBar'
 import { QuickAdd } from './QuickAdd'
@@ -73,9 +73,11 @@ export function App() {
   const [panel, setPanel] = useState<{ key: string; anchor?: DOMRect } | null>(null)
   const [request, setRequest] = useState<ChatRequest | null>(null)
   const { view, date, screen } = doc.ui
-  const [noteFocus, setNoteFocus] = useState<string | null>(null)
+  // A note or to-do picked somewhere else, with the way back to where it was picked.
+  const [noteFocus, setNoteFocus] = useState<NoteFocus | null>(null)
+  const [find, setFind] = useState('')
   useEffect(() => {
-    if (screen !== 'notes') setNoteFocus(null)
+    if (screen !== 'notes') (setNoteFocus(null), setFind(''))
   }, [screen])
 
   const [editing, setEditing] = useState(false)
@@ -134,14 +136,23 @@ export function App() {
     setPanel(null)
   }
 
+  // Where the sheet puts you back, worked out when a note is opened and not before.
+  const cameFrom = useRef<() => Back>(() => ({ label: t('Desk'), go: () => setNoteFocus(null) }))
+  cameFrom.current = () => {
+    const s = doc.subjects.find((x) => overlay?.kind === 'subject' && x.id === overlay.id)
+    if (s) return { label: s.name || s.code, go: () => setOverlay({ kind: 'subject', id: s.id }) }
+    const name = { dashboard: 'Home', calendar: 'Calendar', classes: 'Classes', canvas: 'Canvas', notes: 'Desk' }[screen]
+    return { label: t(name), go: () => (setNoteFocus(null), screen !== 'notes' && dispatch({ type: 'ui/update', patch: { screen } })) }
+  }
+
   const ui: Ui = useMemo(
     () => ({
       openEvent: (key, anchor) => setPanel({ key, anchor }),
       openSettings: (tab, subjectId) => setOverlay({ kind: 'settings', tab, subjectId }),
       openQuickAdd: () => setOverlay({ kind: 'quick' }),
       openSearch: () => setOverlay({ kind: 'search' }),
-      openNotes: (id) => {
-        setNoteFocus(id)
+      openNotes: (id, back) => {
+        setNoteFocus({ id, ...(back ?? cameFrom.current()) })
         dispatch({ type: 'ui/update', patch: { screen: 'notes' } })
       },
       openAddCalendar: () => setOverlay({ kind: 'calendar' }),
@@ -253,6 +264,12 @@ export function App() {
       }
       if (e.key === 'Escape' && editing && !overlay && !panel) return setEditing(false)
       if (typing || mod || e.altKey || overlay || panel) return
+      // On the desk, "/" is the way to the field that finds a note.
+      if (e.key === '/' && screen === 'notes') {
+        e.preventDefault()
+        const field = document.querySelector<HTMLInputElement>('.finder input')
+        return field && (field.focus(), field.select())
+      }
       const setView = (v: ViewKind) => dispatch({ type: 'ui/update', patch: { screen: 'calendar', view: v } })
       switch (e.key) {
         case 'n':
@@ -321,7 +338,7 @@ export function App() {
       <div className={cx('app', info.platform === 'darwin' && 'mac')}>
         <Rail lookOpen={lookOpen} onLook={() => setLookOpen(!lookOpen)} onToggleSide={toggleSide} />
         <div className="deck">
-          <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} />
+          <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} find={find} onFind={setFind} />
           <div className="panels">
             <Slide open={sidebarOpen} className="slide-side">
               <Sidebar />
@@ -331,7 +348,7 @@ export function App() {
                 {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
                 {screen === 'classes' && <Classes />}
                 {screen === 'canvas' && <Canvas />}
-                {screen === 'notes' && <Notes focus={noteFocus} />}
+                {screen === 'notes' && <Notes focus={noteFocus} find={find} onFind={setFind} />}
                 {screen === 'calendar' && (
                   <div className={cx('cal glass', proposing && 'proposing')}>
                     <ProposalBar />

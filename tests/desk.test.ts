@@ -195,8 +195,11 @@ describe('what lies on the desk', () => {
     expect(deskOrder(kept, { today, fresh: [kept[2].id] })).toHaveLength(3)
   })
   it('opens more of them in a tall window with three columns', () => {
-    expect(openCount(800, 3)).toBeGreaterThan(openCount(800, 1))
-    expect(openCount(400, 3)).toBeGreaterThan(2)
+    expect(openCount(800, 3)).toBeGreaterThan(openCount(800, 2))
+    expect(openCount(800, 2)).toBeGreaterThan(openCount(800, 1))
+    expect(openCount(900, 1)).toBeGreaterThan(openCount(500, 1))
+    // The large one leaves little room under it in a short window, but something always lies open.
+    expect(openCount(300, 1)).toBe(3)
   })
 })
 

@@ -1,11 +1,13 @@
 // The top of every screen: one sentence that says where you stand, and the
 // controls that belong to the screen. It is also the window's drag area.
 
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, Sparkles, X } from 'lucide-react'
 import { canvasHeadline } from '../../core/canvas'
-import { classesHeadline, homeHeadline, notesHeadline } from '../../core/headline'
+import { findNotes } from '../../core/desk'
+import { classesHeadline, findHeadline, homeHeadline, notesHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import type { ViewKind } from '../../core/types'
+import { useMemo } from 'react'
 import { shiftDate, useUi } from './app-context'
 import { CanvasUpdate } from './canvas/CanvasStatus'
 import { useCanvas } from './canvas/use-canvas'
@@ -25,13 +27,16 @@ function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fa
   return { fact: `${months}.`, next: view === 'agenda' ? t('What is coming up.') : `${t('Week {n}', { n: isoWeek(addDays(start, 3)) })}.` }
 }
 
-export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void }) {
+export function Header({ editing, onEdit, onToggleChat, find, onFind }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void }) {
   const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
   const ui = useUi()
   const canvas = useCanvas()
   const update = useUpdate()
   const { screen, view, date, dockOpen } = doc.ui
-  const { fact, next } = screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
+  // The same words the desk works from, so the headline says what is on it.
+  const looking = screen === 'notes' && !!find.trim()
+  const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).length : 0), [looking, find, doc.notes, doc.subjects, now])
+  const { fact, next } = looking ? findHeadline(found) : screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)
 
   return (
     <header className="top">
@@ -96,6 +101,19 @@ export function Header({ editing, onEdit, onToggleChat }: { editing: boolean; on
           </button>
         )}
         {screen === 'canvas' && canvas?.connection && <CanvasUpdate view={canvas} className="glass" />}
+        {screen === 'notes' && (
+          <div className={cx('finder glass', find && 'has')}>
+            <Search size={16} />
+            <input value={find} spellCheck={false} placeholder={t('Find a note')} aria-label={t('Find a note')} onChange={(e) => onFind(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && find && (e.stopPropagation(), onFind(''))} />
+            {find ? (
+              <IconButton label={t('Clear')} onClick={() => onFind('')}>
+                <X size={15} />
+              </IconButton>
+            ) : (
+              <kbd>/</kbd>
+            )}
+          </div>
+        )}
         {screen !== 'classes' && (
           <IconButton label={t('Add an event by typing (N)')} className="glass round quick-btn" onClick={() => ui.openQuickAdd()}>
             <Plus size={17} />

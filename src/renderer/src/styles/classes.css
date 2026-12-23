@@ -522,18 +522,18 @@
   margin-top: 16px;
 }
 
-.class-notes .note {
+.class-notes .note-peek {
   width: 100%;
   gap: 2px;
   margin: 0;
   transition: background-color var(--fast);
 }
 
-.class-notes .note:hover {
+.class-notes .note-peek:hover {
   background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
-.class-notes .note span {
+.class-notes .note-peek span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -707,9 +707,10 @@
   height: 24px;
 }
 
-.sp-side .note .icon-btn {
-  width: 26px;
-  height: 26px;
+.sp-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .sp-tabs {

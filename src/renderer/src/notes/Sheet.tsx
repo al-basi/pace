@@ -1,0 +1,208 @@
+// One note on a large sheet, with everything about it down the side: its class, the lecture
+// it was written in, the days it can come back, and the notes that go with it.
+
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Pin, PinOff, Presentation, Trash2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
+import { backDays, noteParts, type BackOn } from '../../../core/notes'
+import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
+import type { ID, Note } from '../../../core/types'
+import { newId } from '../../../core/util'
+import { ClassMark } from '../ClassMark'
+import { t } from '../i18n'
+import { useStore } from '../store'
+import { IconButton, Menu, colorVar, cx } from '../ui'
+import { Paper, type PaperHandle } from './Paper'
+import { dayText } from './tasks'
+
+const BACK: Record<BackOn, string> = { tomorrow: 'Tomorrow', week: 'In a week', exam: 'Before the exam' }
+
+export interface SheetProps {
+  note: Note
+  /** Where the back button goes, and what it is called. */
+  back: { label: string; go(): void }
+  /** The notes the arrows step through, in the order they lie on the desk. */
+  order: ID[]
+  /** Folded words to light up. */
+  lit?: string[]
+  words: NoteWords
+  lectures: Map<ID, string>
+  /** Where the note lay, for the short motion out of it. */
+  from?: DOMRect
+  onOpen(id: ID, from?: DOMRect): void
+  onClose(): void
+  onTopic(topic: string): void
+}
+
+export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, onClose, onTopic }: SheetProps) {
+  const { doc, all, tz, today, dispatch } = useStore()
+  const page = useRef<HTMLDivElement>(null)
+  const paper = useRef<PaperHandle>(null)
+  const [draft, setDraft] = useState(note.text)
+
+  // A whole sitting is one step of undo, and nothing typed is lost when the sheet is left.
+  const latest = useRef({ draft, note })
+  latest.current = { draft, note }
+  useEffect(() => {
+    const save = () => {
+      const { draft: text, note: n } = latest.current
+      if (text === n.text) return
+      latest.current.note = { ...n, text }
+      dispatch(text.trim() ? { type: 'note/update', id: n.id, patch: { text } } : { type: 'note/remove', id: n.id })
+    }
+    window.addEventListener('beforeunload', save)
+    return () => {
+      window.removeEventListener('beforeunload', save)
+      save()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note.id])
+  useEffect(() => setDraft(note.text), [note.id, note.text])
+
+  // The sheet grows out of the card it was opened from.
+  useLayoutEffect(() => {
+    if (!from || !page.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const p = page.current.getBoundingClientRect()
+    const cut = `inset(${Math.max(0, from.top - p.top)}px ${Math.max(0, p.right - from.right)}px ${Math.max(0, p.bottom - from.bottom)}px ${Math.max(0, from.left - p.left)}px round 12px)`
+    const round = getComputedStyle(page.current).borderRadius
+    page.current.animate([{ clipPath: cut }, { clipPath: `inset(0 round ${round})` }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note.id])
+  useEffect(() => paper.current?.focus('end'), [note.id])
+
+  const at = order.indexOf(note.id)
+  const step = (d: -1 | 1) => order[at + d] && onOpen(order[at + d])
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), step(e.key === 'ArrowDown' ? 1 : -1))
+      else if (e.key === 'Escape') (e.preventDefault(), onClose())
+      else return
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
+  })
+
+  const subject = doc.subjects.find((s) => s.id === note.subjectId && !s.archived)
+  const exam = subject?.examAt ? dayKey(subject.examAt, tz) : undefined
+  const left = exam ? diffDays(today, exam) : -1
+  const lecture = lectureOf(note, all)
+  const related = relatedNotes(note, doc.notes, words, lectures)
+  const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
+  const isBack = !!note.showOn && note.showOn <= today
+
+  return (
+    <div className="sheet" ref={page} style={subject ? colorVar(subject.color) : undefined} role="dialog" aria-label={noteParts(note.text).title || t('Note')}>
+      <div className="sheet-main">
+        <div className="sheet-top">
+          <button type="button" className="btn small" onClick={back.go}>
+            <ArrowLeft size={14} />
+            {back.label}
+          </button>
+          {order.length > 1 && (
+            <>
+              <IconButton label={t('The one before (Alt+Up)')} onClick={() => step(-1)} className={cx(at <= 0 && 'off')}>
+                <ChevronUp size={16} />
+              </IconButton>
+              <IconButton label={t('The next one (Alt+Down)')} onClick={() => step(1)} className={cx(at >= order.length - 1 && 'off')}>
+                <ChevronDown size={16} />
+              </IconButton>
+            </>
+          )}
+          <div className="sheet-acts">
+            <IconButton label={t('Boxes to tick')} onClick={() => paper.current?.toggle('tick')}>
+              <ListChecks size={16} />
+            </IconButton>
+            <IconButton label={t('List')} onClick={() => paper.current?.toggle('list')}>
+              <List size={16} />
+            </IconButton>
+            <i />
+            <IconButton label={note.pinned ? t('Unpin') : t('Pin to the top')} active={note.pinned} onClick={() => update({ pinned: note.pinned ? undefined : true })}>
+              {note.pinned ? <PinOff size={16} /> : <Pin size={16} />}
+            </IconButton>
+            <IconButton
+              label={t('Make it a to-do')}
+              onClick={() => {
+                onClose()
+                dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } })
+              }}
+            >
+              <ListTodo size={16} />
+            </IconButton>
+            <IconButton
+              label={t('Delete')}
+              onClick={() => {
+                onClose()
+                dispatch({ type: 'note/remove', id: note.id })
+              }}
+            >
+              <Trash2 size={16} />
+            </IconButton>
+          </div>
+        </div>
+        <div className="sheet-scroll" onMouseDown={(e) => e.target === e.currentTarget && paper.current?.focus('end')}>
+          <Paper ref={paper} titled text={draft} lit={lit} label={t('Note')} placeholder={t('Write')} onChange={setDraft} onLeave={onClose} onTopic={onTopic} />
+        </div>
+      </div>
+
+      <aside className="beside">
+        <Menu
+          label={t('Class')}
+          buttonClass="beside-class"
+          items={[
+            ...doc.subjects
+              .filter((s) => !s.archived)
+              .map((s) => ({ label: s.name || s.code, checked: s.id === note.subjectId, onSelect: () => update({ subjectId: s.id }) })),
+            { label: t('No class'), checked: !subject, onSelect: () => update({ subjectId: undefined }) }
+          ]}
+        >
+          {subject ? <ClassMark s={subject} size={26} /> : <span className="class-mark loose" />}
+          <span className="beside-who">
+            <b>{subject ? subject.name || subject.code : t('No class')}</b>
+            {left >= 0 && <small>{t('Exam in {n} days', { n: left })}</small>}
+          </span>
+          <ChevronDown size={14} />
+        </Menu>
+        <p className="beside-from">
+          {lecture ? <Presentation size={15} /> : <CalendarDays size={15} />}
+          <span>
+            {lecture
+              ? t('Lecture {n}, {day}', { n: lecture.number, day: dayText(dayKey(lecture.start, tz), today).toLowerCase() })
+              : `${dayText(dayKey(note.createdAt, tz), today)} ${fmtTime(note.createdAt, tz, doc.settings.hour12)}`}
+          </span>
+        </p>
+        <div className="beside-back">
+          <h2>{t('Bring it back')}</h2>
+          <div>
+            {backDays(today, exam).map(({ id, day }) => (
+              <button key={id} type="button" className={cx('btn small', note.showOn === day && 'on')} aria-pressed={note.showOn === day} title={fmtDayShort(day)} onClick={() => update({ showOn: note.showOn === day ? undefined : day })}>
+                {t(BACK[id])}
+              </button>
+            ))}
+            {isBack && (
+              <button type="button" className="btn small on" onClick={() => update({ showOn: undefined })}>
+                <Tick size={14} />
+                {t('Seen')}
+              </button>
+            )}
+          </div>
+        </div>
+        {related.length > 0 && (
+          <div className="beside-goes">
+            <h2>{t('Goes with this')}</h2>
+            {related.map(({ note: n, why }) => {
+              const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
+              return (
+                <button key={n.id} type="button" className="goes" onClick={() => onOpen(n.id)}>
+                  {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
+                  <b>{noteParts(n.text).title || n.text.split('\n')[0]}</b>
+                  <small>{why}</small>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}

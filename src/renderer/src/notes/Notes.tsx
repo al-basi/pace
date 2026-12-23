@@ -1,108 +1,315 @@
-// What you want to remember and what you have to do, in one place. A class narrows both.
+// The desk: everything you wrote down, as big as it matters right now, with the to-dos
+// beside it and the piles along the foot. One press opens a note into a large sheet.
 
-import { useEffect, useState } from 'react'
-import { hasTopic, noteGroups, taskGroups, topics, type TaskGroupId } from '../../../core/notes'
+import { NotebookPen, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, piles, type DeskNote } from '../../../core/desk'
+import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
+import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
+import type { ID, Note } from '../../../core/types'
+import { newId } from '../../../core/util'
+import type { Back } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
-import { colorVar, cx } from '../ui'
-import { Capture } from './Capture'
-import { NoteCard } from './NoteCard'
-import { TaskRow } from './tasks'
+import { colorVar, cx, inkOn } from '../ui'
+import { DeskCard, type CardActions } from './DeskCard'
+import { NewNote } from './NewNote'
+import { Sheet } from './Sheet'
+import { TaskRow, dayText } from './tasks'
 
 const GROUPS: Record<TaskGroupId, string> = { late: 'Overdue', today: 'Today', week: 'Next 7 days', later: 'Later', open: 'Any day', done: 'Done today' }
-/** More of them would push the notes away. */
-const TOPICS = 8
-/** A class this small stays in one column, under its own heading. */
-const WHOLE = 6
-const FILTER = 'pace.notesClass'
+const PILE = 'pace.notesClass'
 
-/** `focus` is the note or to-do that was picked somewhere else. */
-export function Notes({ focus }: { focus: string | null }) {
-  const { doc, tz, today } = useStore()
-  const subjects = doc.subjects.filter((s) => !s.archived)
-  const [chosen, setChosen] = useState(() => (focus ? '' : (sessionStorage.getItem(FILTER) ?? '')))
+/** A note or to-do picked somewhere else, and the way back to where that was. */
+export interface NoteFocus extends Back {
+  id: ID
+}
+
+export interface NotesProps {
+  focus: NoteFocus | null
+  find: string
+  onFind(query: string): void
+}
+
+export function Notes({ focus, find, onFind }: NotesProps) {
+  const { doc, all, tz, now, today, dispatch } = useStore()
+  const [chosen, setChosen] = useState(() => (focus ? '' : (sessionStorage.getItem(PILE) ?? '')))
+  const [open, setOpen] = useState<{ id: ID; from?: DOMRect } | null>(null)
+  // Notes written in this sitting stay at the front, so you can see where they landed.
+  const [fresh, setFresh] = useState<ID[]>([])
+  const scroll = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState({ width: 1000, height: 700 })
+
   useEffect(() => {
-    if (focus) setChosen('')
+    const el = scroll.current!
+    const on = new ResizeObserver(([e]) => setRoom({ width: e.contentRect.width, height: e.contentRect.height }))
+    on.observe(el)
+    return () => on.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!focus) return
+    setChosen('')
+    if (doc.notes.some((n) => n.id === focus.id)) setOpen({ id: focus.id })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
-  const subject = subjects.find((s) => s.id === chosen)
+
   const known = topics(doc)
-  // Kept as "#name", so it cannot be mistaken for a class. Gone when its last note is.
-  const topic = known.find((x) => `#${x}`.toLowerCase() === chosen.toLowerCase())
-  const chips = topic && !known.slice(0, TOPICS).includes(topic) ? [...known.slice(0, TOPICS - 1), topic] : known.slice(0, TOPICS)
+  const topic = known.find((x) => `#${x}` === chosen)
+  const subject = doc.subjects.find((s) => s.id === chosen && !s.archived)
   const choose = (id: string) => {
-    sessionStorage.setItem(FILTER, id)
+    sessionStorage.setItem(PILE, id)
     setChosen(id)
+    setOpen(null)
+    scroll.current?.scrollTo({ top: 0 })
   }
+  const showTopic = (x: string) => {
+    onFind('')
+    choose(`#${x}`)
+  }
+
+  const words = useMemo(() => noteWords(doc.notes), [doc.notes])
+  const lectures = useMemo(() => noteLectures(doc.notes, all), [doc.notes, all])
+  const onNow = useMemo(() => lectureNow(all, now), [all, now])
+
   const about = (text: string) => !topic || hasTopic(text, topic)
+  const inPile = (n: Note) => (chosen === 'loose' ? !n.subjectId || !doc.subjects.some((s) => s.id === n.subjectId && !s.archived) : !subject || n.subjectId === subject.id)
+  const mine = doc.notes.filter((n) => inPile(n) && about(n.text))
+
+  const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
+  const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])
+  const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, ...(chosen || topic ? {} : { now: onNow }) })
+  const hits = useMemo(() => new Map(found?.map((f) => [f.note.id, f.hits])), [found])
+
   const tasks = taskGroups(doc, today, tz, subject?.id)
     .map((g) => ({ ...g, tasks: g.tasks.filter((x) => about(x.kind === 'todo' ? x.todo.title : x.deadline.title)) }))
     .filter((g) => g.tasks.length)
-  const notes = noteGroups(doc.notes.filter((n) => (!subject || n.subjectId === subject.id) && about(n.text)), doc.subjects, today)
+
+  // Three columns need a wide window. The taller it is, the more lies open.
+  const columns = room.width >= 900 ? 3 : room.width >= 540 ? 2 : 1
+  const atOnce = openCount(room.height, columns)
+  const lies = list.slice(0, atOnce)
+  const rest = list.slice(atOnce).map((x) => x.note)
+  const spread = spreadOut(lies.slice(1), columns === 3 ? 3 : columns)
+
+  const act: CardActions = {
+    open: (note, from) => setOpen({ id: note.id, from }),
+    pin: (note) => dispatch({ type: 'note/update', id: note.id, patch: { pinned: note.pinned ? undefined : true } }),
+    seen: (note) => dispatch({ type: 'note/update', id: note.id, patch: { showOn: undefined } }),
+    remove: (note) => dispatch({ type: 'note/remove', id: note.id }),
+    toTodo: (note) => dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: note.text.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } }),
+    topic: showTopic
+  }
+  const card = (x: DeskNote, size: 'L' | 'M') => <DeskCard key={x.note.id} note={x.note} size={size} why={x.why} lit={hits.get(x.note.id) ?? lit} act={act} />
+
+  const openNote = open && doc.notes.find((n) => n.id === open.id)
+  const back = openNote && focus?.id === openNote.id ? focus : { label: t('Desk'), go: () => setOpen(null) }
 
   return (
-    <div className={cx('notes', topic && !tasks.length && 'only-notes')}>
-      <section className="notes-top glass" aria-label={t('New')}>
-        <Capture subject={subject} topic={topic} autoFocus={!focus} />
-        {subjects.length + chips.length > 0 && (
-          <div className="notes-filter" role="radiogroup" aria-label={t('Show')}>
-            <button type="button" role="radio" aria-checked={!subject && !topic} className={cx(!subject && !topic && 'on')} onClick={() => choose('')}>
-              {t('Everything')}
-            </button>
-            {subjects.map((s) => (
-              <button key={s.id} type="button" role="radio" aria-checked={s === subject} className={cx(s === subject && 'on')} title={s.name || s.code} onClick={() => choose(s === subject ? '' : s.id)}>
-                <ClassMark s={s} size={18} />
-                <span>{s.name || s.code}</span>
-              </button>
-            ))}
-            {chips.map((x) => (
-              <button key={`#${x}`} type="button" role="radio" aria-checked={x === topic} className={cx(x === topic && 'on')} onClick={() => choose(x === topic ? '' : `#${x}`)}>
-                #{x}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="notes-tasks glass" aria-label={t('To do')}>
-        {tasks.length ? (
-          tasks.map((g) => (
-            <div key={g.id} className={cx('task-group', g.id)}>
-              <h2>{t(GROUPS[g.id])}</h2>
-              <ul>
-                {g.tasks.map((task) => (
-                  <TaskRow key={task.id} task={task} hideClass={!!subject} hideDay={g.id === 'today'} open={task.id === focus} />
-                ))}
-              </ul>
-            </div>
-          ))
-        ) : (
-          <p className="notes-empty">{t('Nothing to do')}</p>
-        )}
-      </section>
-
-      <section className="notes-board glass" aria-label={t('Notes')}>
-        {notes.length ? (
-          <div className="note-columns">
-            {notes.map((g) => (
-              <div key={g.id} className={cx('note-group', g.id, notes.length > 1 && g.notes.length <= WHOLE && 'whole')} style={g.subject && colorVar(g.subject.color)}>
-                {/* With one class shown, its name is already on the button. */}
-                {!(subject && g.subject) && (notes.length > 1 || g.id !== 'loose') && (
-                  <h2>
-                    {g.subject && <ClassMark s={g.subject} size={20} />}
-                    {g.subject ? g.subject.name || g.subject.code : g.id === 'back' ? t('Back today') : g.id === 'pinned' ? t('Pinned') : t('Everything else')}
-                  </h2>
-                )}
-                {g.notes.map((n) => (
-                  <NoteCard key={n.id} note={n} showClass={(g.id === 'pinned' || g.id === 'back') && !subject} open={n.id === focus} onTopic={(x) => choose(`#${x}`)} />
-                ))}
+    <div className="desk">
+      <section className="desk-tasks glass" aria-label={t('To do')}>
+        <NewTodo subject={subject} topic={topic} />
+        <div className="desk-tasks-list">
+          {tasks.length ? (
+            tasks.map((g) => (
+              <div key={g.id} className={cx('task-group', g.id)}>
+                <h2>{t(GROUPS[g.id])}</h2>
+                <ul>
+                  {g.tasks.map((task) => (
+                    <TaskRow key={task.id} task={task} hideClass={!!subject} hideDay={g.id === 'today'} open={task.id === focus?.id} />
+                  ))}
+                </ul>
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="notes-empty">{subject ? t('No notes for {name}', { name: subject.name || subject.code }) : topic ? t('No notes for {name}', { name: `#${topic}` }) : t('No notes yet')}</p>
-        )}
+            ))
+          ) : (
+            <p className="desk-none">{subject || topic ? t('Nothing to do here') : t('Nothing to do')}</p>
+          )}
+        </div>
       </section>
+
+      <div className="desk-board">
+        <div className="desk-scroll" ref={scroll} {...(openNote ? { inert: '' } : {})}>
+          <div className={cx('desk-grid', `c${columns}`)}>
+            <div className="desk-main">
+              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
+              {lies[0] && card(lies[0], 'L')}
+              {columns > 1 ? (
+                <div className="desk-subs">
+                  {spread.slice(columns === 3 ? 1 : 0).map((col, i) => (
+                    <div key={i} className="desk-col">
+                      {col.map((x) => card(x, 'M'))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="desk-col">{spread[0]?.map((x) => card(x, 'M'))}</div>
+              )}
+              {!list.length && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (chosen === 'loose' ? t('Everything else') : '')} />}
+            </div>
+            {columns === 3 && <div className="desk-col desk-side">{spread[0]?.map((x) => card(x, 'M'))}</div>}
+          </div>
+          {rest.length > 0 && <Older notes={rest} byMonth={!found} lit={lit} onOpen={(id) => setOpen({ id })} />}
+        </div>
+
+        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} />
+
+        {openNote && (
+          <Sheet
+            key={openNote.id}
+            note={openNote}
+            back={back}
+            order={list.map((x) => x.note.id).concat(rest.map((n) => n.id))}
+            lit={lit && [...lit]}
+            words={words}
+            lectures={lectures}
+            from={open?.from}
+            onOpen={(id, from) => setOpen({ id, ...(from ? { from } : {}) })}
+            onClose={() => setOpen(null)}
+            onTopic={showTopic}
+          />
+        )}
+      </div>
     </div>
+  )
+}
+
+/** Fills the columns one card at a time, always the one standing lowest. */
+function spreadOut(list: DeskNote[], columns: number): DeskNote[][] {
+  const out: DeskNote[][] = Array.from({ length: columns }, () => [])
+  const tall = out.map(() => 0)
+  for (const x of list) {
+    const i = tall.indexOf(Math.min(...tall))
+    out[i].push(x)
+    // Near enough without measuring: a line of about forty letters, and a footer.
+    tall[i] += 70 + Math.ceil(x.note.text.length / 40) * 21
+  }
+  return out
+}
+
+function Nothing({ find, where }: { find: string; where: string }) {
+  if (find.trim())
+    return (
+      <div className="desk-none big">
+        <h3>{t('Nothing says \u201c{what}\u201d', { what: find.trim() })}</h3>
+        <p>{t('Try one other word from the same thought.')}</p>
+      </div>
+    )
+  return <p className="desk-none">{where ? t('Nothing about {name} yet', { name: where }) : t('No notes yet')}</p>
+}
+
+/** The light end of the desk: one line each, by the month they were written in. */
+function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolean; lit?: Set<string>; onOpen(id: ID): void }) {
+  const { doc, tz, today } = useStore()
+  const rows: { head: string; notes: Note[] }[] = []
+  for (const n of notes.slice(0, 200)) {
+    const d = new Date(n.createdAt)
+    const head = byMonth ? `${t(MONTHS[d.getMonth()])}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}` : t('Also')
+    if (rows.at(-1)?.head !== head) rows.push({ head, notes: [] })
+    rows.at(-1)!.notes.push(n)
+  }
+  return (
+    <section className="desk-older glass">
+      {rows.map((r) => (
+        <div key={r.head}>
+          <h2>{r.head}</h2>
+          <div className="desk-lines">
+            {r.notes.map((n) => {
+              const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
+              const title = noteParts(n.text).title || n.text.split('\n')[0]
+              return (
+                <button key={n.id} type="button" className="desk-line" data-nav data-id={n.id} onClick={() => onOpen(n.id)}>
+                  {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
+                  <b>{lit?.size ? title.split(/([\p{L}\p{N}]+)/u).map((w, i) => (lit.has(fold(w)) ? <mark key={i}>{w}</mark> : w)) : title}</b>
+                  <span>{byMonth ? fmtDayShort(dayKey(n.createdAt, tz)).replace(/\s\w+$/, '') : dayText(dayKey(n.createdAt, tz), today)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** One pile per class along the foot, and one for everything else. */
+function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean }) {
+  const { doc, tz, today, dispatch } = useStore()
+  const all = piles(notes, doc.subjects, found)
+  const [over, setOver] = useState('')
+  if (!doc.subjects.some((s) => !s.archived) && !notes.length) return null
+  return (
+    <div className="piles" role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
+      {all.map((p) => {
+        const exam = p.subject?.examAt ? dayKey(p.subject.examAt, tz) : undefined
+        const count = found ? p.found! : p.notes.length
+        return (
+          <button
+            key={p.id}
+            type="button"
+            className={cx('pile', `p${Math.min(3, Math.ceil(p.notes.length / 6))}`, chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', tall && 'tall')}
+            style={{ ...colorVar(p.subject?.color ?? 'var(--surface)'), '--c-ink': p.subject ? inkOn(p.subject.color) : 'var(--ink)' } as React.CSSProperties}
+            data-nav
+            aria-pressed={chosen === p.id}
+            title={p.name}
+            onClick={() => onChoose(p.id)}
+            onDragOver={(e) => e.dataTransfer.types.includes('application/pace-note') && (e.preventDefault(), setOver(p.id))}
+            onDragLeave={() => setOver('')}
+            onDrop={(e) => {
+              e.preventDefault()
+              setOver('')
+              const id = e.dataTransfer.getData('application/pace-note')
+              if (id) dispatch({ type: 'note/update', id, patch: { subjectId: p.subject?.id } })
+            }}
+          >
+            <span className="pile-head">
+              {p.subject ? <ClassMark s={p.subject} size={tall ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${tall ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
+              {!tall && <b>{p.name === 'Everything else' ? t('Everything else') : p.name}</b>}
+              <i>{count || ''}</i>
+            </span>
+            {tall && (
+              <>
+                <b>{p.name === 'Everything else' ? t('Everything else') : p.name}</b>
+                <span className="pile-top">
+                  {p.notes.slice(0, 2).map((n) => (
+                    <span key={n.id}>{noteParts(n.text).title || n.text.split('\n')[0]}</span>
+                  ))}
+                </span>
+                {exam && exam >= today && !found && <em>{t('Exam {day}', { day: fmtDayShort(exam).replace(/^\w+\s/, '') })}</em>}
+              </>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The line to-dos go in, above the list. */
+function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
+  const { doc, today, dispatch } = useStore()
+  const [text, setText] = useState('')
+  const read = readThought(text, 'todo', doc.subjects, today)
+  const s = doc.subjects.find((x) => x.id === (read?.subjectId ?? subject?.id))
+  return (
+    <label className="desk-adder">
+      <Plus size={16} />
+      <input
+        type="text"
+        value={text}
+        aria-label={t('New to-do')}
+        placeholder={t('Add a to-do')}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !read) return
+          e.preventDefault()
+          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}) }, newId(), Date.now()))
+          setText('')
+        }}
+      />
+      <span className="desk-adder-read">
+        {read?.dueOn && <span>{dayText(read.dueOn, today)}</span>}
+        {s && <ClassMark s={s} size={16} plain />}
+      </span>
+    </label>
   )
 }

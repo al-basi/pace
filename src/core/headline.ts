@@ -2,7 +2,7 @@
 
 import { taskGroups } from './notes'
 import type { Doc, Occurrence, Subject } from './types'
-import { WEEKDAYS, dayKey, dayStart, diffDays, fmtDayShort, weekdayOf } from './time'
+import { WEEKDAYS, dayKey, dayStart, diffDays, fmtDayShort, fmtTime, weekdayOf } from './time'
 
 export interface NextDeadline {
   subject: Subject
@@ -70,14 +70,25 @@ export function classesHeadline(subjects: Subject[], now: number, tz: string): {
 }
 
 /** Overdue first, then today, then whatever comes next. */
+/** While a note is being looked for, the headline says what came back. */
+export function findHeadline(found: number): { fact: string; next: string } {
+  return { fact: `${countWord(found)} ${found === 1 ? 'note' : 'notes'}.`, next: found > 1 ? 'The best match is the big one.' : found ? '' : 'Try one other word from the same thought.' }
+}
+
 export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string): { fact: string; next: string } {
   const today = dayKey(now, tz)
+  if (!doc.notes.length && !doc.todos.length) return { fact: 'A clear desk.', next: 'Put the first thing on it.' }
   const groups = taskGroups(doc, today, tz).filter((g) => g.id !== 'done')
-  const count = (id: string) => groups.find((g) => g.id === id)?.tasks.length ?? 0
-  const fact = `${countWord(groups.reduce((n, g) => n + g.tasks.length, 0))} to do.`
-  if (count('late')) return { fact, next: `${countWord(count('late'))} overdue.` }
-  if (count('today')) return { fact, next: `${countWord(count('today'))} for today.` }
+  const tasks = (id: string) => groups.find((g) => g.id === id)?.tasks ?? []
+  const soon = [...tasks('late'), ...tasks('today')]
+  const fact = soon.length ? `${countWord(soon.length)} for today.` : 'Nothing for today.'
+  // An hour on it is what makes one of them the one that decides the day.
+  const handIn = soon.find((x) => x.kind === 'handIn')
+  if (handIn?.kind === 'handIn') return { fact, next: `${handIn.deadline.title.split(':')[0]} is due at ${fmtTime(handIn.deadline.dueAt, tz, false)}.` }
+  if (soon.length) return { fact, next: '' }
   const next = groups[0]?.tasks[0]
   if (!next?.day) return { fact, next: doc.notes.length ? `${countWord(doc.notes.length)} ${doc.notes.length === 1 ? 'note' : 'notes'} kept.` : '' }
   return { fact, next: `${next.kind === 'todo' ? next.todo.title : next.deadline.title} is first, ${whenDay(dayStart(next.day, tz), now, tz)}.` }
 }
+
+
