@@ -30,7 +30,7 @@ npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/jou
 node .claude/skills/verify-pace/check.cjs notes
 ```
 
-- **Capture.** `key('5')` puts the keyboard in `.new-note .paper-field`. `.new-read` says how the line is understood.
+- **Capture.** `key('5')` puts the keyboard in `.new-note .paper-write`. `.new-read` says how the line is understood.
 - **Open one.** Click a `.card`, or arrow to it and press Enter. `.sheet` appears over the desk; `Escape` puts it back. `Alt+Up` and `Alt+Down` step to the next.
 - **Tick.** The `.check` in a `.tick` row, on the card or on the sheet.
 - **Piles.** `.pile` at the foot of the desk. Press it again to see everything.

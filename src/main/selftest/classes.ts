@@ -188,11 +188,11 @@ async function handIns(driver: Driver): Promise<void> {
   await wait(300)
   check('and it can be removed', !list().some((d) => d.id === id))
 
-  await js(`document.querySelector('.sp-side .capture textarea').focus()`)
+  await js(`document.querySelector('.sp-side .new-note .paper-write').focus()`)
   await typeText(driver, 'Selftest formula')
   await key('Enter')
   const written = getDoc().notes.find((n) => n.text === 'Selftest formula')
-  check('a note written on the page belongs to the class', written?.subjectId === getDoc().subjects[0].id && (await has('.sp-side .note', 'Selftest formula')))
+  check('a note written on the page belongs to the class', written?.subjectId === getDoc().subjects[0].id && (await has('.sp-notes .card', 'Selftest formula')))
   await key('Escape')
   check('Esc leaves the field first', await has('.sp'))
 

@@ -12,7 +12,7 @@ import type { Back } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
-import { colorVar, cx, inkOn } from '../ui'
+import { colorVar, cx } from '../ui'
 import { DeskCard, type CardActions } from './DeskCard'
 import { NewNote } from './NewNote'
 import { Sheet } from './Sheet'
@@ -167,7 +167,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
             key={openNote.id}
             note={openNote}
             back={back}
-            order={list.map((x) => x.note.id).concat(rest.map((n) => n.id))}
+            order={list.map((x) => x.note.id)}
             lit={litList}
             words={words}
             lectures={lectures}
@@ -291,7 +291,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[];
             key={p.id}
             type="button"
             className={cx('pile', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', big && 'tall', big && !p.notes.length && 'empty')}
-            style={{ ...colorVar(p.subject?.color ?? 'var(--surface)'), '--c-ink': p.subject ? inkOn(p.subject.color) : 'var(--ink)' } as React.CSSProperties}
+            style={colorVar(p.subject?.color ?? 'var(--surface)')}
             data-nav
             aria-pressed={chosen === p.id}
             title={p.name}

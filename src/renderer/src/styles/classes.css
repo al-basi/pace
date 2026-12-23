@@ -681,21 +681,12 @@
   gap: 16px;
 }
 
-.sp-side .capture {
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 8px 8px 12px;
-  border-radius: var(--r-md);
-  background: var(--sunken);
+.sp-side .new-note {
+  padding: 12px 14px 8px;
 }
 
-.sp-side .capture textarea {
-  flex-basis: 100%;
-  font-size: var(--text-md);
-}
-
-.sp-side .capture-read {
-  margin-right: auto;
+.sp-side .new-note .paper-write {
+  min-height: 44px;
 }
 
 /* It says so on top of the page. */

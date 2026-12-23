@@ -76,6 +76,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: 
           if (!v.trim()) setRefused(false)
         }}
         onSubmit={() => keep()}
+        onLeave={() => (document.activeElement as HTMLElement | null)?.blur()}
       />
       <footer>
         <div className="new-read" aria-live="polite">

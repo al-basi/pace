@@ -25,11 +25,6 @@ interface Options {
   autoFocus?: boolean
 }
 
-export function Capture(options: Options) {
-  const { doc, today } = useStore()
-  return <CaptureLine {...options} subjects={doc.subjects} today={today} onSave={useSaveThought()} />
-}
-
 /** `draft` names where unsaved words are kept until next time. */
 export function CaptureLine({ subject, topic, autoFocus, subjects, today, draft, onSave }: Options & { subjects: Subject[]; today: string; draft?: string; onSave(thought: Thought): void }) {
   const [text, setText] = useState(() => (draft && localStorage.getItem(draft)) || '')

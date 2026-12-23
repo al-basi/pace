@@ -12,8 +12,8 @@ import { AddHandIn } from './HandIns'
 import { LectureBar } from './home/widgets'
 import { t } from './i18n'
 import { ClassIconButton } from './IconPicker'
-import { Capture } from './notes/Capture'
 import { DeskCard, useCardActions } from './notes/DeskCard'
+import { NewNote } from './notes/NewNote'
 import { TaskRow } from './notes/tasks'
 import { usePlanner } from './planning'
 import { useStore } from './store'
@@ -185,7 +185,7 @@ function Side({ s }: { s: Subject }) {
   const act = useCardActions({ label: s.name || s.code, go: () => ui.openSubject(s.id) })
   return (
     <section className="sp-side">
-      <Capture subject={s} />
+      <NewNote subject={s} onKept={() => {}} onOpen={(id) => ui.openNotes(id)} />
       <div className="task-group">
         <h3>
           {t('To do')}
