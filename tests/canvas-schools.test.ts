@@ -218,6 +218,12 @@ describe('classes for the courses that have none', () => {
     expect(codes('भौतिक विज्ञान प्रयोगशाला और गणित')[0]).toMatch(/^भौवि/)
     expect(codes('วิทยาศาสตร์และเทคโนโลยีสำหรับทุกคน')).toEqual(['วิทยา'])
   })
+  it('"LEC-001" is a room and not a code, so classes at such a school stay apart', () => {
+    const s = school(c('1', 'COMPSCI 61A-LEC-001', 'COMPSCI 61A: Structure of programs'), c('2', 'MATH 53-LEC-001', 'MATH 53: Multivariable calculus'), c('3', 'ECON 1-LEC-001', 'ECON 1: Introduction'))
+    const { codes, after } = all(s)
+    expect(new Set(codes).size).toBe(3)
+    expect(after.subjects.map((x) => x.deadlines.length)).toEqual([1, 1, 1])
+  })
   it('adding one of them never takes the hand-ins of another', () => {
     const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
     for (const add of classesToAdd(s, start())) {
