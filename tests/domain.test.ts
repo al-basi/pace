@@ -364,6 +364,23 @@ describe('assistant tools', () => {
     for (const n of doc.notes) expect(everything).not.toContain(JSON.stringify(n.text).slice(1, 40))
   })
 
+  it('keeps the notes on events private too', () => {
+    const { ctx, doc, feeds } = setup()
+    const lecture = buildOccurrences(doc, feeds, { from: NOW - 7 * DAY, to: NOW + 7 * DAY }).find((o) => o.source === 'feed')!
+    const event = doc.events.find((e) => !e.allDay && e.start > NOW - 7 * DAY && e.start < NOW + 7 * DAY)!
+    const written: Doc = {
+      ...doc,
+      events: doc.events.map((e) => (e === event ? { ...e, notes: 'secret on mine' } : e)),
+      overlays: { ...doc.overlays, [lecture.key.slice(2)]: { ...doc.overlays[lecture.key.slice(2)], note: 'secret on a lecture' } }
+    }
+    const list = (shareNotes: boolean) => JSON.stringify(runTool('list_events', { from: dayKey(NOW - 7 * DAY, OSLO), to: dayKey(NOW + 7 * DAY, OSLO) }, { ...ctx, doc: { ...written, settings: { ...written.settings, shareNotes } } }))
+    expect(list(true)).toContain('secret on mine')
+    expect(list(true)).toContain('secret on a lecture')
+    expect(list(false)).not.toContain('secret')
+    // So it does not write over them without knowing.
+    expect(list(false)).toContain('"notes_private":true')
+  })
+
   it('suggests to-dos and notes, and changes nothing until they are accepted', () => {
     const { ctx, doc, proposals } = setup()
     const before = JSON.stringify(doc)

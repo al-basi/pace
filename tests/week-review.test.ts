@@ -86,6 +86,15 @@ describe('the week review', () => {
     expect(review(doc, at('2027-01-21', 12))).toMatchObject({ current: false, done: { lectures: 1, todos: 1, minutes: 85 } })
   })
 
+  it('counts lectures by when they were over in a class where being there is enough', () => {
+    const doc = make({
+      subjects: [{ ...subject, autoAttend: true }],
+      events: [lecture('there', '2027-01-12'), lecture('ticked', '2027-01-13', { done: true, doneAt: at('2027-01-13', 12) }), lecture('before', '2027-01-07'), lecture('ahead', '2027-01-16')]
+    })
+    expect(review(doc).done.lectures).toBe(2)
+    expect(review({ ...doc, subjects: [subject] }).done.lectures).toBe(1)
+  })
+
   it('counts whole days in a week with a change of the clocks', () => {
     const doc = make({ todos: [todo('first', { doneAt: at('2027-03-22', 0) }), todo('last', { doneAt: dayStart('2027-03-29', OSLO) - MIN }), todo('after', { doneAt: dayStart('2027-03-29', OSLO) })] })
     expect(weekReview(doc, [], at('2027-03-28', 23)).done.todos).toBe(2)

@@ -211,6 +211,30 @@ describe('classes for the courses that have none', () => {
     expect(all(school(c('1', '2026 HØST', 'Filosofi'))).created[0].code).toBe('Filosofi')
     expect(all(school(c('1', '日本語と日本文学の歴史入門についての講義', '日本語と日本文学の歴史入門についての講義'))).created[0].code).toBe('日本語と')
   })
+  it('letters that are written with marks are not cut in half', () => {
+    const codes = (...names: string[]) => all(school(...names.map((n, i) => c(`${i}`, `10${i}0`, n)))).created.map((x) => x.code)
+    // Tamil and Arabic with its vowels: a mark belongs to the letter before it.
+    expect(codes('தமிழ் இலக்கியம் மற்றும் வரலாறு', 'مُقَدِّمَة في عُلُوم الحاسوب المتقدمة')).toEqual(['தஇமவ', 'مُعُاا'])
+    expect(codes('भौतिक विज्ञान प्रयोगशाला और गणित')[0]).toMatch(/^भौवि/)
+    expect(codes('วิทยาศาสตร์และเทคโนโลยีสำหรับทุกคน')).toEqual(['วิทยา'])
+  })
+  it('"LEC-001" is a room and not a code, so classes at such a school stay apart', () => {
+    const s = school(c('1', 'COMPSCI 61A-LEC-001', 'COMPSCI 61A: Structure of programs'), c('2', 'MATH 53-LEC-001', 'MATH 53: Multivariable calculus'), c('3', 'ECON 1-LEC-001', 'ECON 1: Introduction'))
+    const { codes, after } = all(s)
+    expect(new Set(codes).size).toBe(3)
+    expect(after.subjects.map((x) => x.deadlines.length)).toEqual([1, 1, 1])
+  })
+  it('two parts of one course are two classes, also when only one is added', () => {
+    const s = school(c('1', 'Calculus (Part 1)'), c('2', 'Calculus (Part 2)'))
+    expect(s.courses.map(plainName)).toEqual(['Calculus (Part 1)', 'Calculus (Part 2)'])
+    for (const add of classesToAdd(s, start())) expect(applyCanvas(reduce(start(), { type: 'canvas/addClasses', classes: [add] }), s).subjects.map((x) => x.deadlines.length)).toEqual([1])
+  })
+  it('nothing of a code is left in the name', () => {
+    expect(plainName(c('1', 'FYS-MEK1110', 'FYS-MEK1110 – Mekanikk'))).toBe('Mekanikk')
+    expect(plainName(c('1', 'MAT-INF1100', 'MAT-INF1100 Modellering'))).toBe('Modellering')
+    expect(plainName(c('1', 'ECON 101', 'ECON 101 - 001 - Principles of economics - Fall 2026'))).toBe('Principles of economics')
+    expect(plainName(c('1', 'HIST2000', 'HIST2000 100 years of cinema'))).toBe('100 years of cinema')
+  })
   it('adding one of them never takes the hand-ins of another', () => {
     const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
     for (const add of classesToAdd(s, start())) {

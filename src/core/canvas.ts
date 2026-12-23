@@ -325,6 +325,10 @@ export const isCodeOf = (code: string, course: CanvasCourse): boolean => !!code.
 
 const LONGEST_NAME = 80
 const BESIDE = '\\p{L}\\p{N}'
+/** What some put in front of a code: "MAT-INF1100". */
+const HEAD = `(?:(?<![${BESIDE}])(?:\\p{Lu}+-)+)?`
+/** "(Part 2)" is another course than "(Part 1)", where "(Group 2)" is the same one. */
+const PART_OF = /^.(?:part|del|teil|deel|osa|parte|partie|level|nivå|niveau)[\s.]*\d/iu
 /** What schools hang on a code: "-1", "-FA26-002", "_2026_SM1", "-A". */
 const TAIL = `(?:[-_./](?:[${BESIDE}]*\\p{N}[${BESIDE}]*|\\p{Lu}(?![${BESIDE}])))*`
 const SECTION = /(?<![\p{L}\p{N}])(?:[Ss]ec(?:t|tion)?|SEC(?:T|TION)?|CRN)[\s.:#-]*(?:\d+\p{L}?|\p{Lu})(?![\p{L}\p{N}])/gu
@@ -336,14 +340,17 @@ export function plainName(course: CanvasCourse): string {
   const own = courseCode(course)
   let s = course.name.normalize('NFC')
   // The code goes first, with its tail. Other codes only where they stand in front, like in "CS 101 / MATH 101 Logic".
-  for (let code: string | undefined = findCourseCodes(own)[0]; code; ) {
-    s = trimmed(s.replace(new RegExp(code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + TAIL, 'gu'), ' '))
+  const known = findCourseCodes(own)[0]
+  for (let code: string | undefined = known; code; ) {
+    s = trimmed(s.replace(new RegExp(HEAD + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + TAIL, 'gu'), ' '))
     const next: string | undefined = findCourseCodes(withoutSemesters(s))[0]
     code = next && s.startsWith(next) ? next : undefined
   }
+  // "ECON 101 - 001 - Principles": the group.
+  if (known) s = s.replace(/^(?:0\d{1,2}|\d{3})\s*[-–—|:]\s+/, '')
   s = withoutSemesters(s)
     .replace(SECTION, ' ')
-    .replace(/\([^()]*\)|\[[^[\]]*\]/g, (all) => (/\p{L}{2}/u.test(all) && !/\d/.test(all) ? all : ' '))
+    .replace(/\([^()]*\)|\[[^[\]]*\]/g, (all) => (/\p{L}{2}/u.test(all) && (!/\d/.test(all) || PART_OF.test(all)) ? all : ' '))
     .replace(/(\s[-–—|:,/])(?:\s+[-–—|:,/])+(?=\s)/g, '$1')
   s = trimmed(trimmed(plain(s)).replace(YEAR_AT_EDGE, ''))
   if (s.length > LONGEST_NAME) s = trimmed(s.slice(0, LONGEST_NAME + 1).replace(/\s+\S*$/, '').slice(0, LONGEST_NAME))
