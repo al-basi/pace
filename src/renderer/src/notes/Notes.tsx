@@ -205,7 +205,9 @@ function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most
       cut.current = Math.min(cut.current, cards.length)
       setFits(Math.max(1, cards.length - over))
     } else if (cards.length === fits && fits < most && fits + 1 < cut.current) setFits(fits + 1)
-  })
+    // Measured only when something that changes the fit changes: not on every letter typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guess, most, when, fits])
   return Math.min(fits, most)
 }
 

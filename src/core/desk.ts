@@ -314,7 +314,8 @@ function lastLecture(byAge: Note[], now: Lecture, lectures?: Map<ID, string>): N
 }
 
 /**
- * How many notes lie open before the rest fold into one line each.
+ * A first guess at how many notes lie open, from the sizes alone. The page measures what
+ * it drew and settles from here, so this only has to be close.
  * The large one stands over the columns beside it, so those hold less. A third column
  * stands on its own and holds a full height of notes.
  */

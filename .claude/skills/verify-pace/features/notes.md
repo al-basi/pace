@@ -45,5 +45,5 @@ node .claude/skills/verify-pace/check.cjs notes
 - A class can be guessed from the text. The small x in `.new-read` refuses it.
 - A whole sitting on the sheet is one step of undo: the note is written once, when the sheet closes.
 - Ticking a line on a card shows no message on purpose, and does not open the note. Undo still works.
-- Only so many cards lie open; the rest are lines by month under "Older".
+- Only whole cards lie open: how many depends on the window. On the whole desk the rest waits in the piles; narrowed to one pile or to what was found, it is lines by month under "Older".
 

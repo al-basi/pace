@@ -190,6 +190,14 @@ describe('what lies on the desk', () => {
     const order = deskOrder(all, { today, now: lectureNow(lectures, at), lectures: noteLectures(all, lectures) })
     expect(order[0]).toEqual({ note: before, why: 'lecture' })
   })
+  it('puts what was just written first, and still says it comes back today', () => {
+    const [old, just] = [note('kept a while', { showOn: today }), note('written now', { showOn: today })]
+    const order = deskOrder([old, just], { today, fresh: [just.id] })
+    expect(order.map((x) => [x.note.text, x.why])).toEqual([
+      ['written now', 'back'],
+      ['kept a while', 'back']
+    ])
+  })
   it('shows every note once', () => {
     const kept = [note('one', { pinned: true }), note('two', { showOn: today }), note('three')]
     expect(deskOrder(kept, { today, fresh: [kept[2].id] })).toHaveLength(3)

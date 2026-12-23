@@ -5,7 +5,7 @@ import { fromAnyProgram } from './capture'
 import type { Driver } from './driver'
 
 export async function notes(driver: Driver): Promise<void> {
-  const { dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf } = driver
+  const { dispatch, getDoc, win, wait, js, key, has, press, check, drag, click, rectOf, until } = driver
   const type = async (text: string) => {
     for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
     await wait(200)
@@ -181,10 +181,15 @@ export async function notes(driver: Driver): Promise<void> {
   await wait(900)
   const due = errand()!.dueOn!
   const other = await js<string>(`[...document.querySelectorAll('.tg-dayhead')].map((d) => d.dataset.day).find((d) => d !== '${due}')`)
+  // The week slides into place: a drag that starts before it has stopped lands nowhere.
+  await until(async () => {
+    const r = await rectOf(chip)
+    return !!r && r.width > 60 && r.left === (await rectOf(chip))!.left
+  })
   const [chipAt, head] = [(await rectOf(chip))!, (await rectOf(`.tg-dayhead[data-day="${other}"]`))!]
   const events = getDoc().events.length
   await drag(chipAt.left + 40, chipAt.top + 8, head.left + 40, chipAt.top + 8)
-  await wait(300)
+  await until(async () => errand()?.dueOn !== due)
   check('dragging it to another day moves it there, and nothing else happens', errand()?.dueOn === other && getDoc().events.length === events && getDoc().ui.screen === 'calendar', `${due} to ${errand()?.dueOn}`)
   await js('window.pace.undo()')
   await wait(300)
