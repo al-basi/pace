@@ -139,7 +139,7 @@ async function handIns(driver: Driver): Promise<void> {
   await key('Escape')
   check('Esc closes the form', !(await has('.class .handin-add')))
 
-  await js(`document.querySelector('.class .class-todo li .check').click()`)
+  await js(`[...document.querySelectorAll('.class .class-todo li')].find((l) => l.textContent.includes(${JSON.stringify(start[0].title)}))?.querySelector('.check').click()`)
   await wait(300)
   check('ticking a hand-in off takes it out of the column', list()[0].done === true && !(await has('.class .class-todo li b', start[0].title)))
   await key('Z', ['control'])
@@ -159,8 +159,10 @@ async function handIns(driver: Driver): Promise<void> {
   check('what is overdue comes first', await js<boolean>(`document.querySelector('.class .class-todo li').textContent.includes('Late one') && !!document.querySelector('.class .class-todo li .late')`))
   for (const n of [1, 2]) dispatch({ type: 'deadline/add', subjectId: getDoc().subjects[0].id, deadline: { id: newId(), title: `Far ${n}`, dueAt: Date.now() + (30 + n) * 86_400_000 } })
   await wait(200)
-  check('a long list is cut', await has('.class .class-more', '2 more'))
-  await press('.class .class-more')
+  const rows = () => js<number>(`document.querySelectorAll('.class:first-of-type .class-todo li').length`)
+  const more = '.class:first-of-type .class-todo > ul + .class-more'
+  check('a long list is cut', (await rows()) === 4 && (await has(more, 'more')), String(await rows()))
+  await press(more)
   check('and opens', await has('.class .class-todo li', 'Far 2'))
 
   await press('.class .class-head')
