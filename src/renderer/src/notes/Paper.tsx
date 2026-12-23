@@ -65,7 +65,8 @@ interface Host {
   change(text: string): void
   /** True when Enter was taken for saving. */
   submit(): boolean
-  leave(): void
+  /** True when the page wanted Esc. */
+  leave(): boolean
   topic(name: string): void
   titled(): boolean
 }
@@ -85,17 +86,19 @@ type Kind = (typeof KINDS)[number]
 
 function paint(): void {
   if (!window.CSS?.highlights) return
-  for (const kind of KINDS) CSS.highlights.set(`pl-${kind}`, new Highlight(...[...live].flatMap((s) => s.found[kind])))
+  for (const kind of KINDS) CSS.highlights.set(`pl-${kind}`, new Highlight(...[...live].flatMap((sheet) => sheet.spans.flatMap((line) => line[kind]))))
 }
 
 class Sheet {
   lines: Line[] = [plainLine()]
-  found: Record<Kind, Range[]> = { topic: [], link: [], hit: [] }
+  /** What to light up, one entry per line, kept until that line's words change. */
+  spans: Record<Kind, Range[]>[] = []
   private history: History = noHistory()
   private lit = new Set<string>()
   /** The text as the outside last saw it. */
   private clean = ''
   private scroller: HTMLElement | null | undefined
+  private soon = 0
   private off: (() => void)[] = []
 
   constructor(
@@ -138,6 +141,7 @@ class Sheet {
   }
 
   stop(): void {
+    cancelAnimationFrame(this.soon)
     for (const drop of this.off) drop()
     live.delete(this)
     paint()
@@ -178,20 +182,24 @@ class Sheet {
     this.reveal(to)
   }
 
+  /** Brings the caret back into view on the next frame, so a key press never waits for a layout. */
   private reveal({ line }: Spot): void {
-    const el = this.root.children[line]
-    if (!el) return
-    if (this.scroller === undefined) {
-      let box = this.root.parentElement
-      while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement
-      this.scroller = box
-    }
-    const box = this.scroller
-    if (!box) return
-    const seen = box.getBoundingClientRect()
-    const here = el.getBoundingClientRect()
-    if (here.bottom > seen.bottom - 8) box.scrollTop += here.bottom - seen.bottom + 24
-    else if (here.top < seen.top) box.scrollTop -= seen.top - here.top + 16
+    cancelAnimationFrame(this.soon)
+    this.soon = requestAnimationFrame(() => {
+      const el = this.root.children[line]
+      if (!el) return
+      if (this.scroller === undefined) {
+        let box = this.root.parentElement
+        while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement
+        this.scroller = box
+      }
+      const box = this.scroller
+      if (!box) return
+      const seen = box.getBoundingClientRect()
+      const here = el.getBoundingClientRect()
+      if (here.bottom > seen.bottom - 8) box.scrollTop += here.bottom - seen.bottom + 24
+      else if (here.top < seen.top) box.scrollTop -= seen.top - here.top + 16
+    })
   }
 
   // ---- Drawing ----
@@ -210,16 +218,29 @@ class Sheet {
       const cls = cx('pl-line', `pl-${line.kind}`, line.done && 'pl-done', i === top && 'pl-title')
       if (el.className !== cls) el.className = cls
       const first = el.firstChild
+      let wrote = !first
       if (line.text) {
         if (first?.nodeType === Node.TEXT_NODE) {
-          if ((first as Text).data !== line.text) (first as Text).data = line.text
-        } else this.fill(el, document.createTextNode(line.text))
-      } else if (!(first instanceof HTMLBRElement)) this.fill(el, document.createElement('br'))
+          if ((first as Text).data !== line.text) {
+            ;(first as Text).data = line.text
+            wrote = true
+          }
+        } else {
+          this.fill(el, document.createTextNode(line.text))
+          wrote = true
+        }
+      } else if (!(first instanceof HTMLBRElement)) {
+        this.fill(el, document.createElement('br'))
+        wrote = true
+      }
       this.boxOn(el, line, i)
+      // Only a line whose words moved is read again: with 300 lines that is the whole cost of a key press.
+      if (wrote || !this.spans[i]) this.spans[i] = this.scan(el)
     })
+    this.spans.length = this.lines.length
     this.root.toggleAttribute('data-blank', this.lines.length === 1 && this.lines[0].kind === 'plain' && !this.lines[0].text)
     if (caret) this.point(caret, end ?? caret)
-    this.highlight()
+    paint()
   }
 
   /** Puts the words in, leaving the box where it is. */
@@ -230,7 +251,8 @@ class Sheet {
 
   /** The box is a real control, after the words so that no caret can stand before it. */
   private boxOn(el: HTMLElement, line: Line, i: number): void {
-    const had = el.querySelector<HTMLButtonElement>('.pl-box')
+    const last = el.lastElementChild
+    const had = last instanceof HTMLButtonElement ? last : null
     if (line.kind !== 'tick') return had?.remove()
     const box = had ?? document.createElement('button')
     if (!had) {
@@ -248,27 +270,30 @@ class Sheet {
       box.setAttribute('aria-label', says)
       box.title = says
     }
-    box.dataset.line = String(i)
+    if (box.dataset.line !== String(i)) box.dataset.line = String(i)
   }
 
   private highlight(): void {
-    this.found = { topic: [], link: [], hit: [] }
-    if (window.CSS?.highlights)
-      for (const el of this.root.children) {
-        const node = el.firstChild
-        if (node?.nodeType !== Node.TEXT_NODE) continue
-        const text = (node as Text).data
-        const add = (kind: Kind, from: number, len: number) => {
-          const range = document.createRange()
-          range.setStart(node, from)
-          range.setEnd(node, from + len)
-          this.found[kind].push(range)
-        }
-        for (const m of text.matchAll(URL)) add('link', m.index, m[0].length)
-        for (const m of text.matchAll(TOPIC)) add('topic', m.index + m[1].length, m[2].length + 1)
-        if (this.lit.size) for (const m of text.matchAll(WORD)) if (this.lit.has(fold(m[0]))) add('hit', m.index, m[0].length)
-      }
+    this.spans = [...this.root.children].map((el) => this.scan(el))
     paint()
+  }
+
+  /** The topics, web addresses and searched-for words in one line. */
+  private scan(el: Element): Record<Kind, Range[]> {
+    const out: Record<Kind, Range[]> = { topic: [], link: [], hit: [] }
+    const node = el.firstChild
+    if (!window.CSS?.highlights || node?.nodeType !== Node.TEXT_NODE) return out
+    const text = (node as Text).data
+    const add = (kind: Kind, from: number, len: number) => {
+      const range = document.createRange()
+      range.setStart(node, from)
+      range.setEnd(node, from + len)
+      out[kind].push(range)
+    }
+    for (const m of text.matchAll(URL)) add('link', m.index, m[0].length)
+    for (const m of text.matchAll(TOPIC)) add('topic', m.index + m[1].length, m[2].length + 1)
+    if (this.lit.size) for (const m of text.matchAll(WORD)) if (this.lit.has(fold(m[0]))) add('hit', m.index, m[0].length)
+    return out
   }
 
   /** The web address or topic under the pointer, if the pointer is inside one rather than at its edge. */
@@ -386,10 +411,8 @@ class Sheet {
       return this.tick(where.to.line)
     }
     if (e.key === 'Enter' && !e.shiftKey && !mod && !e.isComposing && this.host.submit()) return e.preventDefault()
-    if (e.key === 'Escape') {
-      e.stopPropagation()
-      return this.host.leave()
-    }
+    // Esc is the page's unless it asked for it here.
+    if (e.key === 'Escape' && this.host.leave()) return e.stopPropagation()
     // Nothing here is bold or italic.
     if (mod && (k === 'b' || k === 'i' || k === 'u')) e.preventDefault()
   }
@@ -474,7 +497,11 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
         now.current.onSubmit()
         return true
       },
-      leave: () => now.current.onLeave?.(),
+      leave: () => {
+        if (!now.current.onLeave) return false
+        now.current.onLeave()
+        return true
+      },
       topic: (name) => now.current.onTopic?.(name),
       titled: () => !!now.current.titled
     })
