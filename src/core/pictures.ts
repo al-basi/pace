@@ -4,16 +4,27 @@
 
 export const PICTURES = [
   { id: 'default', name: 'Mountain' },
+  { id: 'first-light', name: 'First light' },
+  { id: 'mountain-hut', name: 'Mountain hut' },
   { id: 'sky-islands', name: 'Sky islands' },
-  { id: 'castle-lights', name: 'Castle lights' },
-  { id: 'moon-lake', name: 'Moon lake' },
-  { id: 'moon-tree', name: 'Moon tree' },
-  { id: 'crystals', name: 'Crystals' },
-  { id: 'evening-train', name: 'Evening train' },
-  { id: 'great-tree', name: 'Great tree' },
-  { id: 'hill-house', name: 'Hill house' },
-  { id: 'seaside-stop', name: 'Seaside stop' },
-  { id: 'coast-road', name: 'Coast road' }
+  { id: 'floating-farm', name: 'Floating farm' },
+  { id: 'summer-path', name: 'Summer path' },
+  { id: 'rainy-station', name: 'Rainy station' },
+  { id: 'window-desk', name: 'Desk by the window' },
+  { id: 'rice-fields', name: 'Rice fields' },
+  { id: 'river-boat', name: 'River boat' },
+  { id: 'snow-village', name: 'Snowy village' },
+  { id: 'forest-stream', name: 'Forest stream' },
+  { id: 'harbour-town', name: 'Harbour town' },
+  { id: 'misty-fjord', name: 'Misty fjord' },
+  { id: 'birch-road', name: 'Birch road' },
+  { id: 'night-lake', name: 'Night lake' },
+  { id: 'noodle-stall', name: 'Noodle stall' },
+  { id: 'rooftop-night', name: 'Rooftop at night' },
+  { id: 'lake-camp', name: 'Lake camp' },
+  { id: 'coast-road', name: 'Coast road' },
+  { id: 'barley-field', name: 'Barley field' },
+  { id: 'snowy-bridge', name: 'Snowy bridge' }
 ] as const
 
 /**
