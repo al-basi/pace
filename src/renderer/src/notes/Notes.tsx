@@ -95,7 +95,10 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const lies = list.slice(0, atOnce)
   // Narrowed to one pile or to what was found, the whole of it must be reachable.
   const rest = chosen || found ? list.slice(atOnce).map((x) => x.note) : []
-  const spread = spreadOut(lies.slice(1), columns, UNDER_LEAD)
+  // A large card in a short window would be cut off at the foot: there, all of them are small
+  // and stand side by side, so a short desk still holds more than one note.
+  const grand = room.height >= 460
+  const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0)
 
   const act: CardActions = {
     open: (note, from) => setOpen({ id: note.id, from }),
@@ -137,7 +140,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
               {!found && <NewNote subject={subject} topic={topic} lecture={onNow} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
-              {lies[0] && card(lies[0], 'L')}
+              {grand && lies[0] && card(lies[0], 'L')}
               {columns > 1 ? (
                 <div className="desk-subs">
                   {spread.slice(columns === 3 ? 1 : 0).map((col, i) => (
@@ -149,7 +152,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
               ) : (
                 <div className="desk-col">{spread[0]?.map((x) => card(x, 'M'))}</div>
               )}
-              {!list.length && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (chosen === 'loose' ? t('Everything else') : '')} />}
+              {/* With nothing kept at all, the paper and what it offers to write already say so. */}
+              {!list.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (chosen === 'loose' ? t('Everything else') : '')} />}
             </div>
             {columns === 3 && <div className="desk-col desk-side">{spread[0]?.map((x) => card(x, 'M'))}</div>}
           </div>

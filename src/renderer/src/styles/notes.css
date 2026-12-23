@@ -82,13 +82,17 @@
   align-items: start;
 }
 
+/* On glass, because a picture is behind it and quiet words would be lost on one. */
 .desk-none {
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(var(--blur));
   color: var(--muted);
-  padding: 4px 2px;
 }
 
 .desk-none.big {
-  padding: 40px 8px;
+  padding: 32px 20px;
 }
 
 .desk-none.big h3 {
