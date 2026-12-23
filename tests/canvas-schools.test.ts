@@ -211,6 +211,13 @@ describe('classes for the courses that have none', () => {
     expect(all(school(c('1', '2026 HØST', 'Filosofi'))).created[0].code).toBe('Filosofi')
     expect(all(school(c('1', '日本語と日本文学の歴史入門についての講義', '日本語と日本文学の歴史入門についての講義'))).created[0].code).toBe('日本語と')
   })
+  it('letters that are written with marks are not cut in half', () => {
+    const codes = (...names: string[]) => all(school(...names.map((n, i) => c(`${i}`, `10${i}0`, n)))).created.map((x) => x.code)
+    // Tamil and Arabic with its vowels: a mark belongs to the letter before it.
+    expect(codes('தமிழ் இலக்கியம் மற்றும் வரலாறு', 'مُقَدِّمَة في عُلُوم الحاسوب المتقدمة')).toEqual(['தஇமவ', 'مُعُاا'])
+    expect(codes('भौतिक विज्ञान प्रयोगशाला और गणित')[0]).toMatch(/^भौवि/)
+    expect(codes('วิทยาศาสตร์และเทคโนโลยีสำหรับทุกคน')).toEqual(['วิทยา'])
+  })
   it('adding one of them never takes the hand-ins of another', () => {
     const s = school(c('1', 'English', 'English'), c('2', 'English literature', 'English literature'), c('3', 'English language', 'English language'))
     for (const add of classesToAdd(s, start())) {

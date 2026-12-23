@@ -22,17 +22,20 @@ const hasCode = (course: CanvasCourse) => findCourseCodes(courseCode(course)).le
 /** Same key, same class. A code of no known kind can be the same for a whole school, so there the name counts too. */
 const keyOf = (c: CanvasCourse) => squash(courseCode(c)) + (hasCode(c) ? '' : `|${plainName(c).toLowerCase()}`)
 
+/** Letters as people count them. In many scripts one is several characters, and cut in half it is another letter. */
+const letters = (s: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment)
+
 /** What a course without a proper code can be called, best first. */
 function shortNames(course: CanvasCourse): string[] {
   const name = plainName(course)
-  const words = (name || course.name).normalize('NFC').match(/[\p{L}\p{N}]+/gu) ?? []
+  const words = (name || course.name).normalize('NFC').match(/[\p{L}\p{N}\p{M}]+/gu) ?? []
   const strong = words.filter((w) => w.length > 3 || /^[\p{Lu}\p{N}]/u.test(w))
-  const initials = strong.map((w) => (/^\p{N}/u.test(w) ? w : [...w][0])).join('')
+  const initials = strong.map((w) => (/^\p{N}/u.test(w) ? w : letters(w)[0])).join('')
   return [
     // "2026 HØST" names no course.
     ...[trimmed(withoutSemesters(course.code)), name].filter((s) => [...s].length <= LONGEST_CODE && /\p{L}|\d\D+\d/u.test(s)),
-    ...(strong.length > 1 ? [initials.toUpperCase().slice(0, 8)] : []),
-    [...(strong[0] ?? words[0] ?? 'Class')].slice(0, 4).join('').toUpperCase()
+    ...(strong.length > 1 ? [letters(initials.toUpperCase()).slice(0, 8).join('')] : []),
+    letters(strong[0] ?? words[0] ?? 'Class').slice(0, 4).join('').toUpperCase()
   ]
 }
 
