@@ -47,9 +47,13 @@ export function weekReview(doc: Doc, all: Occurrence[], now: number): WeekReview
   const { from, next } = reviewedWeek(now, tz, doc.settings.weekStart)
   const inWeek = (at: number | undefined) => at !== undefined && dayKey(at, tz) >= from && dayKey(at, tz) < next
 
+  // Where being there is enough, nobody ticks a lecture: it is done when it is over.
+  const attended = new Set(doc.subjects.filter((s) => s.autoAttend).map((s) => s.id))
+  const doneAt = (o: Occurrence) => (o.done && o.doneAt !== undefined ? o.doneAt : attended.has(o.subjectId!) && o.end <= now ? o.end : undefined)
+
   // Hand-ins only say that they are done, not when, so they are not counted.
   const done = {
-    lectures: all.filter((o) => o.category === 'lecture' && o.subjectId && o.done && inWeek(o.doneAt)).length,
+    lectures: all.filter((o) => o.category === 'lecture' && o.subjectId && inWeek(doneAt(o))).length,
     todos: doc.todos.filter((x) => inWeek(x.doneAt)).length,
     minutes: [...studyMinutesByDay(doc, all)].reduce((sum, [day, minutes]) => sum + (day >= from && day < next ? minutes : 0), 0)
   }
