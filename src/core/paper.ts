@@ -97,6 +97,8 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
   const fresh = insert.map((s, i) => (i ? readLine(s) : { ...first, text: head + s }))
   // Several lines dropped at the very start of a line of their own keep their own marks.
   if (insert.length > 1 && !head && first.kind === 'plain') fresh[0] = readLine(insert[0])
+  // Writing over a whole line and on into the next one starts that line again.
+  else if (!head && insert[0] && to.line > from.line) fresh[0] = readLine(insert[0])
   const last = fresh.length - 1
   const at = fresh[last].text.length
   fresh[last] = { ...fresh[last], text: fresh[last].text + tail }

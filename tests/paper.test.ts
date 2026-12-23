@@ -103,6 +103,11 @@ describe('a sheet of paper', () => {
     expect(after(replace(lines, span(0, 2), ['a', 'b']))).toBe('[ ] hea\nb|llo')
     // Across lines the second line loses its own mark.
     expect(after(replace(readText('[ ] one\n- two'), span(0, 2, 1, 1), ['']))).toBe('[ ] on|wo')
+    // Writing over everything starts again, but writing over one item keeps it an item.
+    expect(after(replace(readText('- one\n- two'), span(0, 0, 1, 3), ['new']))).toBe('new|')
+    expect(after(replace(readText('- one\n- two'), span(0, 0, 0, 3), ['new']))).toBe('- new|\n- two')
+    // Pulling a line up into an empty item above keeps the item.
+    expect(after(replace(readText('- \nfoo'), span(0, 0, 1, 0), ['']))).toBe('- |foo')
   })
 
   it('turns "- " and "[ ] " into what they mean while you write', () => {
