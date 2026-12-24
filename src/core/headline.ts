@@ -80,7 +80,8 @@ export function pileHeadline(name: string, notes: number, examAt: number | undef
 
 /** While a note is being looked for, the headline says what came back. */
 export function findHeadline(found: number): { fact: string; next: string } {
-  return { fact: `${countWord(found)} ${found === 1 ? 'note' : 'notes'}.`, next: found > 1 ? 'The best match comes first.' : found ? '' : 'Try one other word from the same thought.' }
+  if (!found) return { fact: 'No notes.', next: 'Try one other word from the same thought.' }
+  return { fact: `${countWord(found)} ${found === 1 ? 'note' : 'notes'}.`, next: found > 1 ? 'The best match comes first.' : '' }
 }
 
 /** Overdue first, then today, then whatever comes next. */

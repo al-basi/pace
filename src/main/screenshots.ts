@@ -39,6 +39,8 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
 
   const shot = async (name: string) => {
     if (!process.env.PACE_SHOTS && !README.has(name)) return
+    // What the last step said about itself is no part of the screen.
+    await win.webContents.executeJavaScript(`document.querySelectorAll('.toast button:last-child').forEach((b) => b.click())`)
     await wait(700)
     const image = await win.webContents.capturePage()
     writeFileSync(join(out, `${name}.jpg`), image.toJPEG(84))

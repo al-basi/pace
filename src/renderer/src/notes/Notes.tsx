@@ -140,7 +140,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const openNote = open && doc.notes.find((n) => n.id === open.id)
   /** While the sheet is up, the desk under it is out of the way. */
   const away = openNote ? { inert: '' } : {}
-  const classes = (inColumn: boolean) => <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} inColumn={inColumn} inert={!!openNote} width={width} />
+  const classes = (inColumn: boolean) => <Piles notes={found ? doc.notes : doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} inColumn={inColumn} inert={!!openNote} width={width} />
   const back = openNote && focus?.id === openNote.id ? focus : { label: t('Desk'), go: () => setOpen(null) }
 
   return (
@@ -170,7 +170,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} newPage={newPage} autoFocus={!focus} onKept={(id) => (setFresh((x) => [id, ...x]), toTop())} onOpen={(id) => setOpen({ id })} />}
           {!wide && <Pages rows={shownPages} made={made} onOpen={(id) => setOpen({ id })} />}
           <div className="desk-list">
-            <Lists lists={lists} pagesAbout={pagesAbout} hideClass={!!subject} lit={(n) => hits.get(n.id) ?? lit} act={act} onPage={(id) => setOpen({ id })} />
+            <Lists lists={lists} open={openNote?.id} pagesAbout={pagesAbout} hideClass={!!subject} lit={(n) => hits.get(n.id) ?? lit} act={act} onPage={(id) => setOpen({ id })} />
             {/* With nothing kept at all, the paper and what it offers to write already say so. */}
             {!lists.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
           </div>
@@ -206,8 +206,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 }
 
 /**
- * The arrows walk from note to note by where it lies, not by its place in the page: the cards
- * stand in columns, so the one under this one is rarely the next one written.
+ * The arrows walk by where things lie, not by their place in the page: the list and the column
+ * stand side by side, and in a small window the chips of the pages and classes above and below.
  */
 function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   const now = document.activeElement
@@ -215,8 +215,10 @@ function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   const here = now.getBoundingClientRect()
   const [up, down, right] = [e.key === 'ArrowUp', e.key === 'ArrowDown', e.key === 'ArrowRight']
   const beyond = (r: DOMRect) => (up ? r.bottom <= here.top + 1 : down ? r.top >= here.bottom - 1 : right ? r.left >= here.right - 1 : r.right <= here.left + 1)
-  // Straight on counts for more than near, three to one, so a column is walked down before across.
-  const far = (r: DOMRect) => (up || down ? Math.abs(r.top - here.top) + Math.abs(r.left - here.left) * 3 : Math.abs(r.left - here.left) + Math.abs(r.top - here.top) * 3)
+  // Up and down, whatever stands straight over or under is next, however wide it is. Else
+  // straight on counts for more than near, three to one.
+  const across = (r: DOMRect) => (up || down ? (r.left < here.right && r.right > here.left ? 0 : Math.abs(r.left - here.left)) : Math.abs(r.top - here.top))
+  const far = (r: DOMRect) => (up || down ? Math.abs(r.top - here.top) : Math.abs(r.left - here.left)) + across(r) * 3
   const next = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav]')]
     .filter((el) => el !== now && el.getClientRects().length && beyond(el.getBoundingClientRect()))
     .sort((a, b) => far(a.getBoundingClientRect()) - far(b.getBoundingClientRect()))[0]
@@ -243,10 +245,13 @@ const HEADS: Record<string, string> = { fresh: 'Just written', back: 'Back today
 const ROWS = 100
 
 /** Everything written, one row each, under the day it was written. */
-function Lists({ lists, pagesAbout, hideClass, lit, act, onPage }: { lists: { id: string; notes: Note[] }[]; pagesAbout: Map<ID, Page[]>; hideClass: boolean; lit(n: Note): Set<string> | undefined; act: CardActions; onPage(id: ID): void }) {
+function Lists({ lists, open, pagesAbout, hideClass, lit, act, onPage }: { lists: { id: string; notes: Note[] }[]; open?: ID; pagesAbout: Map<ID, Page[]>; hideClass: boolean; lit(n: Note): Set<string> | undefined; act: CardActions; onPage(id: ID): void }) {
   const { doc, tz, today } = useStore()
   const [most, setMost] = useState(ROWS)
   const total = lists.reduce((n, x) => n + x.notes.length, 0)
+  // The sheet steps on to notes further down than this. Closed there, it needs a row to come back to.
+  const at = open ? lists.flatMap((x) => x.notes).findIndex((n) => n.id === open) : -1
+  if (at >= most) setMost(Math.ceil((at + 1) / ROWS) * ROWS)
   let room = most
   return (
     <>
@@ -282,6 +287,9 @@ function Lists({ lists, pagesAbout, hideClass, lit, act, onPage }: { lists: { id
 /** Pages worth a row before the rest fold away: a screenful, with the classes still in sight. */
 const PAGES_SHOWN = 8
 const CHIPS_SHOWN = 4
+/** Most students have four classes and some eight. Past that the topics under them would be out of sight. */
+const CLASSES_SHOWN = 8
+const CLASSES_FOLD = 10
 
 /**
  * What lasts: plans, people, places, anything with a name. A plan says how far it has come and
@@ -407,6 +415,9 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
   const { doc, dispatch } = useStore()
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
+  const [every, setEvery] = useState(false)
+  // Folded, a class still shows when it is the chosen one or has an answer, and so do the loose piles.
+  const shown = inColumn && !every && all.filter((p) => p.subject).length > CLASSES_FOLD ? all.filter((p, i) => i < CLASSES_SHOWN || !p.subject || p.id === chosen || !!p.found) : all
   const perRow = chipsPerRow(all.length, width)
   const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
   // The name goes beside the mark where every one of them fits. Once one does not, they all drop
@@ -419,7 +430,7 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
   return (
     <div className={cx('piles', inColumn && 'in-column')} style={inColumn ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
       {inColumn && <h2>{t('Classes')}</h2>}
-      {all.map((p, i) => {
+      {shown.map((p, i) => {
         const count = found ? p.found! : p.notes.length
         // On its own line the shortest of the two that fits, and failing both the name, cut short by the box.
         const label = inColumn ? name(p.name) : under ? chipLabel(name(p.name), p.subject?.code, chip - 24) || p.subject?.code || name(p.name) : beside[i]
@@ -451,6 +462,11 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
           </button>
         )
       })}
+      {all.length > shown.length && (
+        <button type="button" className="btn small" onClick={() => setEvery(true)}>
+          {t('{n} more', { n: all.length - shown.length })}
+        </button>
+      )}
     </div>
   )
 }
