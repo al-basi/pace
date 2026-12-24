@@ -40,7 +40,7 @@ export type Action =
   | { type: 'widget/reset' }
   | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
   | { type: 'todo/add'; todo: Todo }
-  | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn'>> }
+  | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'pageId'>> }
   /** Gives open to-dos a new day, all in one undo step. */
   | { type: 'todo/moveMany'; ids: string[]; dueOn: string }
   | { type: 'todo/done'; id: string; done: boolean; at: number }
@@ -49,7 +49,7 @@ export type Action =
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
   // `sitting` names one stretch at an open note. Everything written in it is one step back.
-  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>>; sitting?: string }
+  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn' | 'pageId'>>; sitting?: string }
   | { type: 'habit/add'; habit: Habit }
   | { type: 'habit/update'; id: string; name: string }
   | { type: 'habit/day'; id: string; day: string; done: boolean }

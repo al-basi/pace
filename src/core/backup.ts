@@ -246,7 +246,7 @@ function widgetInstance(w: unknown): WidgetInstance | null {
 
 function todo(v: unknown): Todo | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.title).trim()) return null
-  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined })
+  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined, pageId: optStr(v.pageId) })
 }
 
 function habit(v: unknown): Habit | null {
@@ -256,7 +256,7 @@ function habit(v: unknown): Habit | null {
 
 function note(v: unknown): Note | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.text).trim()) return null
-  return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined, showOn: isDayKey(v.showOn) ? v.showOn : undefined })
+  return compact({ id: str(v.id), text: str(v.text), createdAt: num(v.createdAt, 0), subjectId: optStr(v.subjectId), pinned: v.pinned === true || undefined, showOn: isDayKey(v.showOn) ? v.showOn : undefined, pageId: optStr(v.pageId) })
 }
 
 /** Earlier a note was the text inside a widget. It becomes a note like the others, once: its id comes from the widget. */

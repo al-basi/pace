@@ -101,6 +101,8 @@ export interface Todo {
   subjectId?: ID
   /** The day it has to be done, YYYY-MM-DD. */
   dueOn?: string
+  /** The note it is a step of. That note is a page while its first line is a heading. */
+  pageId?: ID
 }
 
 /** Something to remember. */
@@ -112,6 +114,8 @@ export interface Note {
   pinned?: boolean
   /** The day it comes back to the top, YYYY-MM-DD. It stays there until it is sent away. */
   showOn?: string
+  /** The page it was written about. That note is a page while its first line is a heading. */
+  pageId?: ID
 }
 
 export interface SubjectRule {

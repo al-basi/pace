@@ -1,6 +1,6 @@
 # The desk: notes, to-dos and finding them again
 
-The desk lays out what is worth looking at now. One paper at the top takes notes and to-dos; classes, days and topics are read from the line. A note opens on a sheet with its class, its lecture and what goes with it beside it. The field in the header finds a note from half a word, Ctrl+K finds everything.
+The desk lays out what is worth looking at now. One paper at the top takes notes and to-dos; classes, days, topics and pages are read from the line. A note opens on a sheet with its class, its lecture and what goes with it beside it. A note whose first line is a heading is a page: a plan with steps, and the plans that are running stand at the top of the right column. The field in the header finds a note from half a word, Ctrl+K finds everything.
 
 ## Sub-features
 
@@ -12,6 +12,9 @@ The desk lays out what is worth looking at now. One paper at the top takes notes
 - `markdown` shows what is written as what it means, while it is written: `# ` to `### ` headings, `**bold**`, `*italic*`,
   `_italic_`, `~~struck~~`, `` `code` ``, `[words](address)`, `> ` quotes, `1. ` numbered lists, `---` a line across, and
   Tab to step a list in. The text itself stays plain markdown, character for character.
+- `pages` are notes whose first line is a heading. A to-do with `pageId` is one of the page's steps and a note
+  with `pageId` was written about it; both are optional and nothing else about a page is stored. The sheet of a page
+  holds its steps, what is written about it, and the button that puts the `# ` there or takes it away.
 - `come-back` shows a note again on a day.
 - `piles` are one per class, plus everything else, and narrow the desk to one.
 - `anywhere` opens the same line in a small window while another program is in front.
@@ -31,6 +34,7 @@ Preconditions: a fresh build, and the demo week (`--demo`).
 ```sh
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/notes.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
+npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/pages.cjs --demo
 node .claude/skills/verify-pace/check.cjs notes
 ```
 
@@ -40,6 +44,10 @@ node .claude/skills/verify-pace/check.cjs notes
 - **Piles.** `.pile` at the foot of the desk. Press it again to see everything.
 - **Find.** `.finder input` in the header for notes; `key('k', 'control')` then `.find .quick-option` for everything.
 - **Anywhere.** Switch it on in the settings, call `shortcuts['Alt+Shift+N']()`, and drive the small window with `const small = await other()`.
+- **Pages.** `.pages .page-row` in the right column, or `.page-chip` where the window is too narrow for one;
+  `.page-head i` says "2 of 8" and `.page-next em` the step that comes next. On the sheet, `.beside-steps` holds the
+  steps and `.sheet-about` what is written about it. `.sheet-acts [aria-label="Make it a page"]` is the toggle, and
+  `.beside-tie` on an ordinary note chooses the page it belongs to. In the to-do list `.row-page` names the step's page.
 - **Proof.** `doc().notes` and `doc().todos`, then find the same item through the field.
 - **Markdown.** Type the mark and its space with char events, then read `.paper-write` back: a line wears `pl-head pl-h2`,
   `pl-quote`, `pl-number` (with `data-n`, the number it is drawn with), `pl-rule`, `pl-list`, `pl-tick`, and `pl-in1` to
@@ -64,5 +72,13 @@ node .claude/skills/verify-pace/check.cjs notes
 - Ctrl+B and Ctrl+I are bold and italic while the caret is in a note, and the side bar and the chat everywhere else.
   Tab steps a list in and out; on any other line it moves the keyboard on, as it must.
 - A heading that is the first line of a note is the title of the note on its card and in Ctrl+K, with the hashes gone.
+- A page is a note like any other: it is deleted, pinned, brought back and found the same way. Deleting one leaves its
+  steps and the notes written about it alone, and undo brings the ties back with the note.
+- A page is not also one of the cards, nor in the months below. While something is being looked for it is, because
+  there it is an answer, and it is ranked above an ordinary note that says the same words.
+- A step with a day stands in the to-do list like any to-do. Of the ones with no day only the **first open** step of
+  each page is there; ticking it brings the next. The rest are seen on the page.
+- The paper guesses a page as it guesses a class: only when the line says the whole name, or `#name` of it, and always
+  as a chip with a cross. The one-line "Add a to-do" field guesses nothing, because it has no room for the cross.
 - Only whole cards lie open: how many depends on the window. On the whole desk the rest waits in the piles; narrowed to one pile or to what was found, it is lines by month under "Older".
 
