@@ -91,12 +91,13 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id])
   const settle = () => {
-    const was = named.current
-    if (was === undefined) return
     const text = latest.current.draft
     const name = pageName(text)
+    // Cleared to be written again, it still has the name the links say.
+    if (name === undefined) return
+    const was = named.current
     named.current = name
-    if (name === undefined || was === name || gone.current) return
+    if (was === undefined || was === name || gone.current) return
     saved.current = text
     dispatch({ type: 'note/update', id: latest.current.note.id, patch: { text }, sitting: sitting.current, renamedFrom: was })
   }
@@ -105,7 +106,10 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // to be saved here are not thrown away for it.
   useEffect(() => {
     if (note.text === saved.current) return
-    if (latest.current.draft === saved.current) setDraft(note.text)
+    if (latest.current.draft === saved.current) {
+      setDraft(note.text)
+      named.current = pageName(note.text) ?? named.current
+    }
     saved.current = note.text
   }, [note.text])
 

@@ -138,6 +138,37 @@ module.exports = async ({ doc, key, press, check, shot, js, wait, has, win, mous
   const title = (await named('Flat with Jonas'))?.text.split('\n')[0]
   check('one step back brings the old name and the links that said it', back.includes('[[Flat with Jonas]]') && title === '# Flat with Jonas', JSON.stringify([back, title]))
 
+  // ---- The name the links say is the last one the page had, whatever happened in between ----
+  const link = async () => (await notes()).find((n) => n.text.startsWith('Ask Mira about'))?.text
+  await press('.page-row', 'Flat with Jonas')
+  await wait(700)
+  await press('.sheet .pl-head')
+  await key('End')
+  await chars(' A')
+  await key('ArrowDown')
+  await wait(800)
+  await js(`window.pace.undo()`)
+  await wait(800)
+  await press('.sheet .pl-head')
+  await key('End')
+  await chars(' B')
+  await key('ArrowDown')
+  await wait(800)
+  check('a rename after an undo still carries the links', (await link()).includes('[[Flat with Jonas B]]'), await link())
+  await press('.sheet .pl-head')
+  await key('Home', 'shift')
+  await key('Backspace')
+  await key('ArrowDown')
+  await wait(400)
+  await js(`(() => { const l = document.querySelector('.sheet .pl-line'); getSelection().collapse(l, 0) })()`)
+  await wait(200)
+  await chars(await js(`!!document.querySelector('.sheet .pl-line.pl-head')`) ? 'The flat' : '# The flat')
+  await key('ArrowDown')
+  await wait(800)
+  check('and so does a title cleared and written again', (await link()).includes('[[The flat]]'), await link())
+  await key('Escape')
+  await wait(500)
+
   // ---- Both themes, and a narrow window ----
   await press('.card', 'Ask Mira about')
   await wait(700)
