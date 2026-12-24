@@ -1,7 +1,7 @@
 // A keyboard shortcut that works in every program, written the way Electron wants it: "Alt+Shift+N".
 
 import type { Page } from './pages'
-import type { Settings, Subject } from './types'
+import type { ID, Settings, Subject } from './types'
 
 const HELD = ['Ctrl', 'Alt', 'Shift', 'Super']
 const KEY = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space)$/
@@ -44,5 +44,7 @@ export interface CaptureState {
   subjects: Subject[]
   /** So a line that names one of them can be put there. */
   pages: Page[]
+  /** What tells pages of the same name apart, by note. */
+  made: Map<ID, string>
   today: string
 }

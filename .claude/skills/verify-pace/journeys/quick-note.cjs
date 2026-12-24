@@ -35,10 +35,19 @@ module.exports = async (d) => {
   await wait(500)
   await small.type('Ask about the flat with jonas key')
   await wait(400)
-  await small.js(`document.querySelector('.capture-page .icon-btn').click()`)
+  await small.press('.capture-page .icon-btn')
   await wait(300)
   check('the page can be refused', !(await said()).includes('Flat'), await said())
   await small.key('Enter')
   await wait(600)
   check('and then it is on no page', (await doc()).notes.some((n) => n.text.startsWith('Ask about the flat') && !n.pageId))
+
+  // Two pages of one name, made on different days.
+  await act({ type: 'note/add', note: { id: 'twin', text: '# Flat with Jonas', createdAt: Date.now() - 40 * 864e5 } })
+  shortcuts['Alt+Shift+N']()
+  await wait(500)
+  await small.type('Flat with Jonas needs a new lock')
+  await wait(400)
+  check('pages of the same name are told apart by when they were made', /Flat with Jonas, \d+ [A-Z][a-z]{2}/.test(await said()), await said())
+  await small.shot('2-twins')
 }

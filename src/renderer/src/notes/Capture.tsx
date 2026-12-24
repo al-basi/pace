@@ -4,7 +4,7 @@ import { CalendarDays, Milestone, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { hasTopic, readThought, thoughtAction, type Thought } from '../../../core/notes'
 import { guessPage, type Page } from '../../../core/pages'
-import type { Subject } from '../../../core/types'
+import type { ID, Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { t } from '../i18n'
 import { useStore } from '../store'
@@ -27,7 +27,7 @@ interface Options {
 }
 
 /** `draft` names where unsaved words are kept until next time. */
-export function CaptureLine({ subject, topic, autoFocus, subjects, pages, today, draft, onSave }: Options & { subjects: Subject[]; pages: Page[]; today: string; draft?: string; onSave(thought: Thought): void }) {
+export function CaptureLine({ subject, topic, autoFocus, subjects, pages, made, today, draft, onSave }: Options & { subjects: Subject[]; pages: Page[]; made: Map<ID, string>; today: string; draft?: string; onSave(thought: Thought): void }) {
   const [text, setText] = useState(() => (draft && localStorage.getItem(draft)) || '')
   const [kind, setKind] = useState<Thought['kind']>(() => (localStorage.getItem(KIND) === 'todo' ? 'todo' : 'note'))
   const [refused, setRefused] = useState(false)
@@ -94,7 +94,7 @@ export function CaptureLine({ subject, topic, autoFocus, subjects, pages, today,
         {page && (
           <span className="capture-page">
             <Milestone size={14} />
-            <b>{page.name}</b>
+            <b>{[page.name, made.get(page.note.id)].filter(Boolean).join(', ')}</b>
             <IconButton label={t('Not about {name}', { name: page.name })} onClick={() => (setNoPage(true), field.current?.focus())}>
               <X size={13} />
             </IconButton>
