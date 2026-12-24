@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { findNotes, noteLectures, noteWords, relatedNotes } from '../src/core/desk'
+import { deskPages, guessPage, pagesOf, waitingSteps } from '../src/core/pages'
 import { search } from '../src/core/search'
 import type { Doc, Note, Todo } from '../src/core/types'
 
@@ -69,6 +70,31 @@ describe('Ctrl+K', () => {
   it('still finds a word that was spelled wrong', () => {
     const hits = search('gradiants', { doc, occurrences: [], now: Date.now() })
     expect(hits[0]?.title).toContain('gradients')
+  })
+})
+
+describe('the pages on the desk', () => {
+  const pages: Note[] = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, text: `# Plan number ${i} for the year\nWhat it is about`, createdAt: 1_700_000_000_000 + i }))
+  const notes = [...pages, ...many(500, ' #exam')]
+  const todos: Todo[] = Array.from({ length: 1000 }, (_, i) => ({
+    id: `t${i}`,
+    title: `Step ${i}`,
+    createdAt: i,
+    ...(i % 3 ? {} : { pageId: `p${i % 30}` }),
+    ...(i % 5 ? {} : { dueOn: '2027-03-01' })
+  }))
+
+  it('is worked out within a key press with 30 pages, 500 notes and 1000 to-dos', () => {
+    expect(best(50, () => deskPages(pagesOf(notes), todos, notes))).toBeLessThan(50)
+  })
+
+  it('knows which steps wait on their page within a key press', () => {
+    expect(best(50, () => waitingSteps(todos, pagesOf(notes)))).toBeLessThan(50)
+  })
+
+  it('guesses the page of a line being typed within a key press', () => {
+    const made = pagesOf(notes)
+    expect(best(50, () => guessPage('ask about plan number 7 for the year before Friday', made))).toBeLessThan(50)
   })
 })
 

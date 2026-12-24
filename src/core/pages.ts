@@ -1,0 +1,192 @@
+// A page is a note whose first line is a heading. Nothing about that is stored: it is read
+// from the text, so a page is renamed by rewriting a line and a long plan never needs filing.
+//
+// Two notes point at a page, both optional: a to-do with `pageId` is one of its steps, a note
+// with `pageId` is written about it. Both hold a note's id, so renaming breaks nothing, and a
+// pointer to a note that is gone, or is no longer a page, is simply not a tie any more.
+
+import { bare, fold, readLine, TOPIC } from './paper'
+import type { ID, Note, Todo } from './types'
+
+export interface Page {
+  note: Note
+  /** The words of the heading, with every mark taken off. */
+  name: string
+}
+
+/** The first line that has words in it. */
+function leadLine(text: string): string | undefined {
+  for (const raw of text.split('\n')) if (raw.trim()) return raw
+  return undefined
+}
+
+/** The name of the page a note is, or nothing when it is an ordinary note. */
+export function pageName(text: string): string | undefined {
+  const raw = leadLine(text)
+  if (raw === undefined) return undefined
+  const line = readLine(raw.trim())
+  if (line.kind !== 'head') return undefined
+  return bare(line.text).trim() || undefined
+}
+
+export const isPage = (note: Note): boolean => pageName(note.text) !== undefined
+
+/** Every page among the notes, in the order they were kept. */
+export function pagesOf(notes: Note[]): Page[] {
+  const out: Page[] = []
+  for (const note of notes) {
+    const name = pageName(note.text)
+    if (name !== undefined) out.push({ note, name })
+  }
+  return out
+}
+
+export const pageById = (id: ID | undefined, pages: Page[]): Page | undefined => (id ? pages.find((p) => p.note.id === id) : undefined)
+
+/** Puts "# " on the first line with words, or takes the heading off again. Everything else stays. */
+export function setPage(text: string, on: boolean): string {
+  const lines = text.split('\n')
+  const at = lines.findIndex((raw) => raw.trim())
+  if (at < 0) return text
+  const line = readLine(lines[at].trim())
+  if (on === (line.kind === 'head')) return text
+  lines[at] = on ? `# ${line.text}` : line.text
+  return lines.join('\n')
+}
+
+// ---- Steps ----
+
+/**
+ * The order a page's steps stand in: the ones with a day by that day, then the ones without
+ * as they were added, and the finished ones at the foot, where the page folds them away.
+ */
+function byStep(a: Todo, b: Todo): number {
+  if (!!a.doneAt !== !!b.doneAt) return a.doneAt ? 1 : -1
+  if (a.doneAt && b.doneAt) return a.doneAt - b.doneAt
+  if (!!a.dueOn !== !!b.dueOn) return a.dueOn ? -1 : 1
+  if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1
+  return a.createdAt - b.createdAt
+}
+
+export const stepsOf = (pageId: ID, todos: Todo[]): Todo[] => todos.filter((x) => x.pageId === pageId).sort(byStep)
+
+export interface Progress {
+  done: number
+  total: number
+  /** The first step still open. */
+  next?: Todo
+}
+
+export const progressOf = (steps: Todo[]): Progress => ({ done: steps.filter((x) => x.doneAt).length, total: steps.length, next: steps.find((x) => !x.doneAt) })
+
+/**
+ * The steps that wait on their page instead of standing in the to-do list: every open step
+ * with no day after the first of its page. Ticking the first brings the next, so a plan of
+ * forty steps asks for one thing at a time. A step with a day is a to-do like any other.
+ */
+export function waitingSteps(todos: Todo[], pages: Page[]): Set<ID> {
+  const out = new Set<ID>()
+  if (!pages.length) return out
+  const known = new Set(pages.map((p) => p.note.id))
+  const first = new Map<ID, Todo>()
+  for (const x of todos) {
+    if (x.doneAt || x.dueOn || !x.pageId || !known.has(x.pageId)) continue
+    const had = first.get(x.pageId)
+    if (!had) first.set(x.pageId, x)
+    else if (byStep(x, had) < 0) (first.set(x.pageId, x), out.add(had.id))
+    else out.add(x.id)
+  }
+  return out
+}
+
+// ---- What is written about a page ----
+
+/** A note is about a page when it says the page's name in full. Shorter than this, a name is a word. */
+const SHORTEST_NAME = 4
+
+const wordy = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c)
+
+/** The name written out as whole words, somewhere in the folded text. */
+function names(folded: string, name: string): boolean {
+  if (name.length < SHORTEST_NAME) return false
+  for (let i = folded.indexOf(name); i >= 0; i = folded.indexOf(name, i + 1)) {
+    if (!wordy(folded[i - 1]) && !wordy(folded[i + name.length])) return true
+  }
+  return false
+}
+
+// A note is read again on every render of the desk and never changes without being replaced,
+// so each one is folded once and the copy is dropped with the note itself.
+const folded = new WeakMap<Note, string>()
+
+function foldedText(note: Note): string {
+  let out = folded.get(note)
+  if (out === undefined) folded.set(note, (out = fold(note.text)))
+  return out
+}
+
+/**
+ * The notes written about each page, newest first: those tied to it, and those that name it.
+ * A page names another page only by being tied to it: a plan that mentions a plan is a plan
+ * of its own, not a line under it.
+ */
+export function aboutPages(pages: Page[], notes: Note[]): Map<ID, Note[]> {
+  const out = new Map<ID, Note[]>(pages.map((p) => [p.note.id, []]))
+  if (!pages.length) return out
+  const named = pages.map((p) => fold(p.name))
+  const isPage = new Set(pages.map((p) => p.note.id))
+  for (const n of [...notes].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (n.pageId && out.has(n.pageId) && n.pageId !== n.id) {
+      out.get(n.pageId)!.push(n)
+      continue
+    }
+    if (isPage.has(n.id)) continue
+    const text = foldedText(n)
+    for (let i = 0; i < pages.length; i++) if (names(text, named[i])) out.get(pages[i].note.id)!.push(n)
+  }
+  return out
+}
+
+export const aboutPage = (page: Page, notes: Note[]): Note[] => aboutPages([page], notes).get(page.note.id) ?? []
+
+// ---- The guess of a page ----
+
+const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, '')
+
+/**
+ * The page a line is about: it says the page's name in full, or "#name" of it. The desk shows
+ * the guess as a chip that can be refused, never silently, because a wrong guess costs more
+ * than none at all.
+ */
+export function guessPage(text: string, pages: Page[]): Page | undefined {
+  if (!pages.length || !text.trim()) return undefined
+  const tags = new Set([...text.matchAll(TOPIC)].map((m) => plain(m[2])))
+  const tagged = tags.size ? pages.find((p) => tags.has(plain(p.name))) : undefined
+  if (tagged) return tagged
+  const said = fold(text)
+  return pages.find((p) => names(said, fold(p.name)))
+}
+
+// ---- The order on the desk ----
+
+export interface DeskPage extends Progress {
+  page: Page
+}
+
+/**
+ * The pages worth a row on the desk: the ones with a day first and nearest first, then the
+ * pinned ones, then the ones written about lately. The desk keeps the first few and folds
+ * the rest away.
+ */
+export function deskPages(pages: Page[], todos: Todo[], notes: Note[]): DeskPage[] {
+  if (!pages.length) return []
+  const rows = pages.map((page) => ({ page, ...progressOf(stepsOf(page.note.id, todos)) }))
+  // Only a page with nothing dated and no pin is placed by when it was last written about,
+  // so the notes are read at all only when one of them is.
+  const loose = rows.filter((r) => !r.next?.dueOn && !r.page.note.pinned)
+  const about = loose.length ? aboutPages(loose.map((r) => r.page), notes) : new Map<ID, Note[]>()
+  const lately = (r: { page: Page }) => Math.max(r.page.note.createdAt, about.get(r.page.note.id)?.[0]?.createdAt ?? 0)
+  const rank = (r: DeskPage) => (r.next?.dueOn ? 0 : r.page.note.pinned ? 1 : 2)
+  const sooner = (a: DeskPage, b: DeskPage) => (!a.next?.dueOn || !b.next?.dueOn || a.next.dueOn === b.next.dueOn ? 0 : a.next.dueOn < b.next.dueOn ? -1 : 1)
+  return rows.sort((a, b) => rank(a) - rank(b) || sooner(a, b) || lately(b) - lately(a))
+}
