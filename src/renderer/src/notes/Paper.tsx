@@ -19,6 +19,7 @@ import {
   naming,
   noHistory,
   numbers,
+  pageLinks,
   pieces,
   plainLine,
   readLine,
@@ -32,6 +33,7 @@ import {
   titleAt,
   toggle as toggleMark,
   unmark,
+  withMarks,
   wrap,
   writeLine,
   writeText,
@@ -44,7 +46,7 @@ import {
   type Span,
   type Spot
 } from '../../../core/paper'
-import { pageByName, pagesOf, type Page } from '../../../core/pages'
+import { linkTo, nameKey, pageByName, pageName, pagesOf, type Page } from '../../../core/pages'
 import { newId } from '../../../core/util'
 import { useUi } from '../app-context'
 import { t } from '../i18n'
@@ -73,7 +75,7 @@ interface PaperProps {
   onLeave?(): void
   onTopic?(topic: string): void
   /** The line that was being written is finished: the caret has left it, or the paper has. */
-  onSettle?(): void
+  onSettle?(text: string): void
 }
 
 /** A page offered after "[[". The last one makes a page of the name that was typed. */
@@ -100,7 +102,7 @@ interface Host {
   leave(): boolean
   topic(name: string): void
   titled(): boolean
-  settle(): void
+  settle(text: string): void
   /** Is there a page of this name? */
   has(name: string): boolean
   /** The names worth offering after "[[", newest page first. */
@@ -219,9 +221,10 @@ class Sheet {
     this.off.push(() => document.removeEventListener('selectionchange', moved))
     for (const type of ['copy', 'cut'] as const)
       on(type, (e) => {
-        const where = this.selection()
+        const picked = this.selection()
         // With nothing picked out there is nothing to take: what the student copied before stays.
-        if (!where || !e.clipboardData || (where.from.line === where.to.line && where.from.at === where.to.at)) return
+        if (!picked || !e.clipboardData || (picked.from.line === picked.to.line && picked.from.at === picked.to.at)) return
+        const where = withMarks(this.lines, picked, type === 'cut')
         e.preventDefault()
         e.clipboardData.setData('text/plain', sliceText(this.lines, where))
         if (type !== 'cut') return
@@ -543,9 +546,14 @@ class Sheet {
   // ---- Changing the text ----
 
   private apply(edit: Edit): void {
+    const from = this.open?.line
     this.lines = edit.lines
     this.draw(edit.caret, edit.end)
-    if (this.tell()) this.wrote = edit.caret.line
+    if (this.tell()) {
+      // Enter leaves a line as surely as an arrow does, and there the caret has already moved.
+      if (from !== undefined && from !== edit.caret.line) this.host.settle(this.clean)
+      this.wrote = edit.caret.line
+    }
     this.offer()
   }
 
@@ -562,7 +570,7 @@ class Sheet {
   private finished(): void {
     if (this.wrote === null) return
     this.wrote = null
-    this.host.settle()
+    this.host.settle(this.clean)
   }
 
   // ---- "[[" offers the pages there are, and makes the one there is not ----
@@ -587,19 +595,21 @@ class Sheet {
     const same = (a: Spot | null, b: Spot | null) => !!a && !!b && a.line === b.line && a.at === b.at
     if (!same(this.shut, asked && asked.here)) this.shut = null
     if (!asked || this.shut) return this.close()
-    const want = fold(asked.query.trim())
+    const want = nameKey(asked.query)
     const seen = new Set<string>()
     const rows: Row[] = []
     // The ones whose name begins with what was typed come first; of the rest, the newest page.
     for (const pass of [true, false])
       for (const name of this.host.names()) {
-        const key = fold(name)
+        const key = nameKey(name)
+        if (!key) continue
         if (seen.has(key) || !key.includes(want) || key.startsWith(want) !== pass) continue
         seen.add(key)
         if (rows.length < OFFERED) rows.push({ name })
       }
-    const made = asked.query.trim()
-    if (made && !seen.has(want)) rows.push({ name: made, make: true })
+    // The name the page will have, so the link says the same.
+    const made = pageName(`# ${asked.query}`)
+    if (made && want && !seen.has(want)) rows.push({ name: made, make: true })
     if (!rows.length) return this.close()
     const el = this.root.children[asked.here.line]
     const spot = getSelection()?.getRangeAt(0).getBoundingClientRect()
@@ -626,15 +636,15 @@ class Sheet {
     this.root.focus({ preventScroll: true })
     // A step back of its own: it takes the whole name off and leaves what was typed.
     this.keep('paste', to)
-    this.apply(replace(this.lines, { from: asked.here, to }, [`[[${row.name}]]`]))
+    this.apply(replace(this.lines, { from: asked.here, to }, [linkTo(row.name)]))
     if (row.make) this.host.page(row.name, true)
   }
 
   /** The page the caret stands in, for the keyboard. */
   private pageAt({ line, at }: Spot): string | undefined {
     const text = this.lines[line]?.text ?? ''
-    for (const piece of pieces(text)) if (piece.kind === 'page' && at >= piece.from && at <= piece.to) return text.slice(piece.open, piece.close)
-    return undefined
+    const link = pageLinks(pieces(text)).find((p) => at >= p.from && at <= p.to)
+    return link && text.slice(link.open, link.close)
   }
 
   private keep(doing: Doing, caret: Spot): void {
@@ -665,12 +675,12 @@ class Sheet {
     const target = range ? { from: this.spot(range.startContainer, range.startOffset), to: this.spot(range.endContainer, range.endOffset) } : null
     const now = this.selection() ?? target
     if (!now) return
-    const where = target ?? now
     const type = e.inputType
     if (type === 'historyUndo') return this.back(false)
     if (type === 'historyRedo') return this.back(true)
     const line = this.lines[now.from.line]
     const flat = now.from.line === now.to.line && now.from.at === now.to.at
+    const where = flat ? (target ?? now) : withMarks(this.lines, target ?? now, type.startsWith('delete'))
 
     if (type === 'insertParagraph' || type === 'insertLineBreak') {
       this.keep('line', now.from)
@@ -832,8 +842,11 @@ class Sheet {
 
   /** `fresh` draws every line again, for a change the words alone do not show, such as a new page. */
   redraw(fresh = false): void {
-    if (fresh) this.drawn = new WeakMap()
-    this.draw()
+    if (!fresh) return this.draw()
+    // The words are put in anew, so a caret among them has to be put back.
+    const where = document.activeElement === this.root ? this.selection() : null
+    this.drawn = new WeakMap()
+    this.draw(where?.from, where?.to)
   }
 
   /** `still` leaves the sheet where it is scrolled to, until something is written. */
@@ -908,7 +921,7 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
       },
       topic: (name) => now.current.onTopic?.(name),
       titled: () => !!now.current.titled,
-      settle: () => now.current.onSettle?.(),
+      settle: (text) => now.current.onSettle?.(text),
       has: (name) => !!pageByName(name, live.current.pages),
       names: () => live.current.pages.map((p) => p.name),
       page: (name, only) => open.current(name, only),

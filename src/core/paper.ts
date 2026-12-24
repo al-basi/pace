@@ -416,8 +416,36 @@ export const bareLine = (raw: string): string => (MARKABLE.test(raw) || MARKED.t
 
 // ---- Naming a page while you write ----
 
-/** "[[Name]]", wherever it stands in a line. The name is one line of plain words. */
-export const PAGE = /\[\[([^[\]\n]+)\]\]/g
+/**
+ * What was picked out, with the marks round it. A mark that is folded away cannot be picked out, so
+ * the browser stops short of it, and "**bold**" rubbed out would leave two stars nobody could see
+ * before. A piece whose words are all taken goes whole. With `inner`, also when nothing but its own
+ * words was picked out: without it those words can be written over and stay bold.
+ */
+export function withMarks(lines: Line[], { from, to }: Span, inner: boolean): Span {
+  const grown = (line: number, start: number, end: number): [number, number] => {
+    const grow = (list: Piece[]): void => {
+      for (const p of list) {
+        if (p.kind === 'words') continue
+        grow(p.kids)
+        if (start > p.open || end < p.close || !(inner || start <= p.from || end >= p.to)) continue
+        start = Math.min(start, p.from)
+        end = Math.max(end, p.to)
+      }
+    }
+    grow(pieces(lines[line].text))
+    return [start, end]
+  }
+  if (from.line === to.line) {
+    if (from.at === to.at) return { from, to }
+    const [start, end] = grown(from.line, from.at, to.at)
+    return { from: { ...from, at: start }, to: { ...to, at: end } }
+  }
+  return { from: { ...from, at: grown(from.line, from.at, lines[from.line].text.length)[0] }, to: { ...to, at: to.at ? grown(to.line, 0, to.at)[1] : 0 } }
+}
+
+/** The "[[Name]]" pieces of a line, inside bold words and the like as well. Code and web addresses hold none. */
+export const pageLinks = (list: Piece[]): Shaped[] => list.flatMap((p) => (p.kind === 'words' ? [] : p.kind === 'page' ? [p] : pageLinks(p.kids)))
 
 /** A name being written after "[[": where the brackets stand, and what has been typed since. */
 export interface Naming {

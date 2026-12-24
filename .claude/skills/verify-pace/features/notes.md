@@ -39,7 +39,7 @@ Preconditions: a fresh build, and the demo week (`--demo`).
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/notes.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/pages.cjs --demo
-npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/page-links.cjs --demo
+npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/page-links.cjs --demo `journeys/page-links-kept.cjs` holds the hard cases: names with brackets or marks, a title finished with Enter, deleting folded marks.
 node .claude/skills/verify-pace/check.cjs notes
 ```
 

@@ -5,7 +5,7 @@ import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { findNotes, piles } from '../src/core/desk'
 import { taskGroups } from '../src/core/notes'
-import { aboutPage, dayOfTodo, deskPages, guessPage, isPage, madeOf, pageByName, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
+import { aboutPage, aboutPages, dayOfTodo, deskPages, guessPage, isPage, linkTo, madeOf, pageByName, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
 import { reduce, type Action } from '../src/core/reducer'
 import { search } from '../src/core/search'
 import { runTool } from '../src/core/tools'
@@ -376,5 +376,52 @@ describe('a page on the desk and in the to-do list', () => {
     const said = [note('p', '# Exchange to Lisbon'), note('a', 'the exchange to Lisbon is expensive', { createdAt: 9 })]
     expect(findNotes('exchange lisbon', said, [], 10)[0].note.id).toBe('p')
     expect(search('exchange lisbon', { doc: { notes: said, todos: [], subjects: [] }, occurrences: [], now: 10 })[0].id).toBe('p')
+  })
+})
+
+describe('a link is what is drawn as a link, and nothing else', () => {
+  const at = (id: string, text: string, more: Partial<Note> = {}) => note(id, text, more)
+  const rename = (notes: Note[], id: string, text: string, from: string) =>
+    reduce({ ...defaultDoc('2026-12-22'), notes } as Doc, { type: 'note/update', id, patch: { text }, renamedFrom: from }).notes
+  const textOf = (notes: Note[], id: string) => notes.find((n) => n.id === id)!.text
+
+  it('leaves code and web addresses as they stand', () => {
+    const text = 'Write `[[Oil]]`, read [the manual](https://example.org/[[Oil]]), and see **the [[Oil]] page**'
+    const notes = [at('p', '# Oil'), at('a', text)]
+    expect(textOf(rename(notes, 'p', '# Bike oil', 'Oil'), 'a')).toBe(text.replace('the [[Oil]] page', 'the [[Bike oil]] page'))
+    const page = { note: at('p', '# Oi'), name: 'Oi' }
+    expect(aboutPage(page, [page.note, at('a', 'Write `[[Oi]]`'), at('b', '[here](https://example.org/[[Oi]])'), at('c', '*[[Oi]]*')]).map((n) => n.id)).toEqual(['c'])
+  })
+
+  it('never moves a link to another page that already has the new name', () => {
+    const notes = [at('old', '# Flat', { createdAt: 1 }), at('p', '# Money', { createdAt: 5 }), at('a', 'See [[Money]]')]
+    expect(textOf(rename(notes, 'p', '# Flat', 'Money'), 'a')).toBe('See [[Money]]')
+  })
+
+  it('lists a note under the page it is on and under the page it links to', () => {
+    const notes = [at('a', '# Autumn'), at('b', '# Budget'), at('n', 'Moved to [[Budget]]', { pageId: 'a' })]
+    const about = aboutPages(pagesOf(notes), notes)
+    expect(about.get('a')!.map((n) => n.id)).toEqual(['n'])
+    expect(about.get('b')!.map((n) => n.id)).toEqual(['n'])
+    const twice = [at('a', '# Autumn'), at('n', 'See [[Autumn]]', { pageId: 'a' })]
+    expect(aboutPages(pagesOf(twice), twice).get('a')).toHaveLength(1)
+  })
+
+  it('does not read a shorter name out of the inside of a link', () => {
+    const notes = [at('a', '# Flat'), at('b', '# Flat in Lisbon'), at('n', 'See [[Flat in Lisbon]]')]
+    const pages = pagesOf(notes)
+    expect(guessPage('See [[Flat in Lisbon]]', pages)).toBeUndefined()
+    expect(guessPage('See [[Flat in Lisbon]] about the flat', pages)?.name).toBe('Flat')
+    expect(aboutPages(pages, notes).get('a')).toEqual([])
+  })
+
+  it('reaches a page whose name has brackets or marks in it', () => {
+    const pages = pagesOf([at('a', '# Plan [draft]'), at('b', '# **Money** this year'), at('c', '# __init__')])
+    expect(linkTo('Plan [draft]')).toBe('[[Plan draft]]')
+    for (const p of pages) expect(pageByName(linkTo(p.name).slice(2, -2), pages)).toBe(p)
+    expect(pageByName('**Money** this year', pages)?.note.id).toBe('b')
+    const notes = [at('p', '# Plan'), at('a', 'See [[Plan]]')]
+    expect(textOf(rename(notes, 'p', '# Plan [draft]', 'Plan'), 'a')).toBe('See [[Plan draft]]')
+    expect(textOf(rename(notes, 'p', '# []', 'Plan'), 'a')).toBe('See [[Plan]]')
   })
 })

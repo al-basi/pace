@@ -3,7 +3,8 @@
 module.exports = async ({ doc, key, type, press, check, shot, js, wait, has }) => {
   await key('5')
   await js(`document.activeElement.blur()`)
-  await wait(300)
+  // A busy machine takes longer than any fixed pause to put the page up.
+  for (let i = 0; i < 50 && !(await has('.pages .page-row')); i++) await wait(100)
   check('the plans that are running stand at the top of the right column', await has('.pages .page-row', 'Exchange next autumn'))
   check('each says how far it has come and what comes next', (await has('.page-head i', 'of')) && (await has('.page-next em', 'Read both course lists')))
   check('a page is not also one of the cards', !(await has('.desk-list .card h3', 'Exchange next autumn')))

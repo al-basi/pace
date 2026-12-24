@@ -65,9 +65,9 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     dispatch({ type: 'note/update', id: n.id, patch: { text }, sitting: sitting.current })
   }
   // Leaving the sheet finishes the name as surely as leaving the line does.
-  const settled = useRef(() => {})
+  const settled = useRef((_text: string) => {})
   useEffect(() => {
-    const now = () => (settled.current(), save.current())
+    const now = () => (settled.current(latest.current.draft), save.current())
     window.addEventListener('beforeunload', now)
     return () => {
       window.removeEventListener('beforeunload', now)
@@ -90,8 +90,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     named.current = pageName(note.text)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id])
-  const settle = () => {
-    const text = latest.current.draft
+  const settle = (text: string) => {
     const name = pageName(text)
     // Cleared to be written again, it still has the name the links say.
     if (name === undefined) return

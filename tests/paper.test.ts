@@ -25,6 +25,7 @@ import {
   titleAt,
   toggle,
   unmark,
+  withMarks,
   wrap,
   writeLine,
   writeText,
@@ -465,4 +466,26 @@ describe('writing the name of a page', () => {
 it('never folds away a link that has no words', () => {
   for (const s of ['[](https://a.b)', 'see [](https://a.b) here', '[ ](https://a.b)']) expect(bare(s)).toBe(s)
   expect(bare('see [the notes](https://a.b)')).toBe('see the notes')
+})
+
+describe('marks that are folded away', () => {
+  const at = (line: number, x: number) => ({ line, at: x })
+  const taken = (text: string, from: [number, number], to: [number, number], inner = true) => {
+    const lines = readText(text)
+    return sliceText(lines, withMarks(lines, { from: at(...from), to: at(...to) }, inner))
+  }
+  it('go with the words they are round', () => {
+    // As the browser gives it: the end stands before the two stars.
+    expect(taken('last **bold**', [0, 0], [0, 11])).toBe('last **bold**')
+    expect(taken('**bold** first', [0, 2], [0, 14])).toBe('**bold** first')
+    expect(taken('see [words](https://a.b/c) now', [0, 5], [0, 10])).toBe('[words](https://a.b/c)')
+    expect(taken('**_both_**', [0, 3], [0, 7])).toBe('**_both_**')
+    expect(taken('one **two**\nthree `four`', [0, 6], [1, 11])).toBe('**two**\nthree `four`')
+  })
+  it('stay when only some of the words are taken, or the words are written over', () => {
+    expect(taken('last **bold**', [0, 7], [0, 9])).toBe('bo')
+    expect(taken('last **bold** word', [0, 7], [0, 11], false)).toBe('bold')
+    expect(taken('last **bold**', [0, 0], [0, 11], false)).toBe('last **bold**')
+    expect(taken('a\n**b**', [0, 0], [1, 0])).toBe('a\n')
+  })
 })
