@@ -130,11 +130,11 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
 /** "- ", "[ ] ", "## ", "> ", "1. " and "---" at the start of a line turn into the mark they stand for. */
 export function shape(lines: Line[], caret: Spot): Edit {
   const line = lines[caret.line]
-  const read = readLine(line.text)
-  if (read.kind === 'plain' || read.kind === line.kind || caret.at < read.mark.length) return { lines, caret }
-  // A mark written inside a line that already wears one keeps both, so the text is untouched.
-  const grown = { ...read, mark: line.mark + read.mark }
-  return { lines: put(lines, caret.line, grown), caret: { line: caret.line, at: caret.at - read.mark.length } }
+  // The whole written line is read again, so not one character moves: only the mark may grow.
+  const read = readLine(writeLine(line))
+  const grew = read.mark.length - line.mark.length
+  if (read.kind === line.kind || grew <= 0 || caret.at < grew) return { lines, caret }
+  return { lines: put(lines, caret.line, read), caret: { line: caret.line, at: caret.at - grew } }
 }
 
 /** The mark the line under this one gets from Enter. '' when the shape does not carry on. */
@@ -175,18 +175,28 @@ export function enter(lines: Line[], { from, to }: Span): Edit {
 export function numbers(lines: Line[]): number[] {
   const out: number[] = []
   const run: number[] = []
+  /** How far in the last line of a list stood, -1 when the last line was none. */
+  let under = -1
   for (const line of lines) {
     const deep = depthOf(line)
     if (line.kind === 'number') {
       const seen = run[deep]
       run.length = deep + 1
-      out.push((run[deep] = seen === undefined ? Number(/\d+/.exec(line.mark)![0]) : seen + 1))
+      // A run that opens under a line of its own list starts at one; one that opens on its own keeps the number written.
+      const first = deep > under && under >= 0 ? 1 : Number(/\d+/.exec(line.mark)![0])
+      out.push((run[deep] = seen === undefined ? first : seen + 1))
+      under = deep
       continue
     }
     out.push(0)
     // A bullet or a box ends the numbering it stands among; words under it end all of it. An empty line ends nothing.
-    if (line.kind === 'list' || line.kind === 'tick') run.length = deep
-    else if (line.text.trim() || line.kind === 'rule') run.length = 0
+    if (line.kind === 'list' || line.kind === 'tick') {
+      run.length = deep
+      under = deep
+    } else if (line.text.trim() || line.kind === 'rule') {
+      run.length = 0
+      under = -1
+    }
   }
   return out
 }

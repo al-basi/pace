@@ -308,6 +308,8 @@ describe('the shapes markdown gives a line', () => {
     expect(numbers(readText('1. a\n\n2. b\nwords\n7. c'))).toEqual([1, 0, 2, 0, 7])
     expect(numbers(readText('1. a\n  1. deep\n  1. deeper\n2. b'))).toEqual([1, 1, 2, 2])
     expect(numbers(readText('- dash\n1. a'))).toEqual([0, 1])
+    // A line stepped in under its list starts that list again, without the text being rewritten.
+    expect(numbers(readText('1. a\n2. b\n  3. c'))).toEqual([1, 2, 1])
   })
 
   it('steps a list in and out with Tab, and leaves everything else to the keyboard', () => {
