@@ -184,11 +184,6 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 }
 
 /**
- * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
- * there it grows a card at a time until one is cut, and stops just under that. A card half
- * under the edge says less than no card at all.
- */
-/**
  * The arrows walk from note to note by where it lies, not by its place in the page: the cards
  * stand in columns, so the one under this one is rarely the next one written.
  */
@@ -209,6 +204,11 @@ function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   next.scrollIntoView({ block: 'nearest' })
 }
 
+/**
+ * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
+ * there it grows a card at a time until one is cut, and stops just under that. A card half
+ * under the edge says less than no card at all.
+ */
 function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most: number, when: string): number {
   const [fits, setFits] = useState(guess)
   const cut = useRef(Infinity)

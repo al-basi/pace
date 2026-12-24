@@ -158,7 +158,10 @@ export function App() {
       openQuickAdd: () => setOverlay({ kind: 'quick' }),
       openSearch: () => setOverlay({ kind: 'search' }),
       openNotes: (id, back) => {
+        // The way back is read from where we stand, and only then does that window close:
+        // otherwise the note opens behind the class page and nothing seems to happen.
         setNoteFocus({ id, ...(back ?? cameFrom.current()) })
+        setOverlay(null)
         choosePile('')
         setFind('')
         dispatch({ type: 'ui/update', patch: { screen: 'notes' } })
