@@ -3,7 +3,7 @@
 
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Pin, PinOff, Presentation, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
+import { lectureOf, relatedNotes, withEarlier, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, type BackOn } from '../../../core/notes'
 import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
@@ -112,12 +112,12 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     return () => window.removeEventListener('keydown', on, true)
   }, [])
 
-  const subject = doc.subjects.find((s) => s.id === note.subjectId && !s.archived)
+  const subject = doc.subjects.find((s) => s.id === note.subjectId)
   const exam = subject?.examAt ? dayKey(subject.examAt, tz) : undefined
   const left = exam ? diffDays(today, exam) : -1
   // Neither of these changes while a letter is typed, and both read every note: worked out
   // again on each key press they would be most of what a key press costs.
-  const lecture = useMemo(() => lectureOf(note, all), [note, all])
+  const lecture = useMemo(() => lectureOf(note, withEarlier(all, doc.subjects)), [note, all, doc.subjects])
   const related = useMemo(() => relatedNotes(note, doc.notes, words, lectures), [note, doc.notes, words, lectures])
   const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
   /** Leaves the sheet for good. The last words are saved first, so that undo brings them back too. */
@@ -227,7 +227,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           <div className="beside-goes">
             <h2>{t('Goes with this')}</h2>
             {related.map(({ note: n, why }) => {
-              const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
+              const s = doc.subjects.find((x) => x.id === n.subjectId)
               return (
                 <button key={n.id} type="button" className="goes" onClick={() => onOpen(n.id)}>
                   {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}

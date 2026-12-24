@@ -3,7 +3,7 @@
 
 import { NotebookPen, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, piles, type DeskNote } from '../../../core/desk'
+import { LOOSE, deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, pileOf, piles, withEarlier, type DeskNote } from '../../../core/desk'
 import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
 import { bareLine } from '../../../core/paper'
 import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
@@ -79,22 +79,23 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   }
   // The last note of a topic can be deleted while it is open: then there is nothing to be in.
   useEffect(() => {
-    if ((chosen.startsWith('#') && !topic) || (chosen && chosen !== 'loose' && !chosen.startsWith('#') && !subject)) onPile('')
+    if ((chosen.startsWith('#') && !topic) || (chosen && !LOOSE[chosen] && !chosen.startsWith('#') && !subject)) onPile('')
   })
 
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
-  const lectures = useMemo(() => noteLectures(doc.notes, all), [doc.notes, all])
+  const lectures = useMemo(() => noteLectures(doc.notes, withEarlier(all, doc.subjects)), [doc.notes, doc.subjects, all])
+  const over = useMemo(() => new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id)), [doc.subjects])
   const onNow = useMemo(() => lectureNow(all, now), [all, now])
 
   const about = (text: string) => !topic || hasTopic(text, topic)
-  const inPile = (n: Note) => (chosen === 'loose' ? !n.subjectId || !doc.subjects.some((s) => s.id === n.subjectId && !s.archived) : !subject || n.subjectId === subject.id)
+  const inPile = (n: Note) => !chosen || !!topic || pileOf(n, doc.subjects) === chosen
   const mine = doc.notes.filter((n) => inPile(n) && about(n.text))
 
   const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
   const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])
   // The writing field redraws on a new array, so it must be the same one until the words change.
   const litList = useMemo(() => (lit ? [...lit] : undefined), [lit])
-  const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, ...(chosen || topic ? {} : { now: onNow }) })
+  const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, over, ...(chosen || topic ? {} : { now: onNow }) })
   const hits = useMemo(() => new Map(found?.map((f) => [f.note.id, f.hits])), [found])
 
   const tasks = taskGroups(doc, today, tz, subject?.id)
@@ -166,7 +167,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
                 <div className="desk-col">{spread[0]?.map((x) => card(x, 'M'))}</div>
               )}
               {/* With nothing kept at all, the paper and what it offers to write already say so. */}
-              {!list.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (chosen === 'loose' ? t('Everything else') : '')} />}
+              {!list.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
             </div>
             {columns === 3 && <div className="desk-col desk-side">{spread[0]?.map((x) => card(x, 'M'))}</div>}
           </div>
@@ -295,7 +296,7 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
           <h2>{r.head}</h2>
           <div className="desk-lines">
             {r.notes.map((n) => {
-              const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
+              const s = doc.subjects.find((x) => x.id === n.subjectId)
               const title = noteParts(n.text).title || bareLine(n.text.split('\n')[0])
               return (
                 <button key={n.id} type="button" className="desk-line" data-nav data-id={n.id} onClick={() => onOpen(n.id)}>
@@ -317,7 +318,7 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
   )
 }
 
-const name = (x: string) => (x === 'Everything else' ? t('Everything else') : x)
+const name = (x: string) => (Object.values(LOOSE).includes(x) ? t(x) : x)
 
 const CHIP_GAP = 8
 /** Under this a chip cannot hold even a short code, so rows grow no wider than they must. */
@@ -345,7 +346,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
   // Past six, a pile card would be too narrow to say anything, so they all become chips.
-  const big = tall && all.length <= 6
+  const big = tall && (all.length <= 6 || (all.length === 7 && width >= 1000))
   const perRow = chipsPerRow(all.length, width)
   const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
   // The name goes beside the mark where every one of them fits. Once one does not, they all drop
@@ -353,7 +354,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
   const beside = all.map((p) => chipLabel(name(p.name), p.subject?.code, chip - CHIP_TAKEN))
   const under = !big && beside.some((x) => !x)
   // With no classes there is only "Everything else", and one pile says nothing.
-  if (!doc.subjects.some((s) => !s.archived)) return null
+  if (all.length < 2) return null
   return (
     <div className={cx('piles', big && 'tall')} style={big ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
       {all.map((p, i) => {
@@ -371,7 +372,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
             aria-pressed={chosen === p.id}
             title={p.name}
             onClick={() => onChoose(p.id)}
-            onDragOver={(e) => e.dataTransfer.types.includes('application/pace-note') && (e.preventDefault(), setOver(p.id))}
+            onDragOver={(e) => p.id !== 'earlier' && e.dataTransfer.types.includes('application/pace-note') && (e.preventDefault(), setOver(p.id))}
             onDragLeave={() => setOver('')}
             onDrop={(e) => {
               e.preventDefault()

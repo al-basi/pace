@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deskOrder, findNotes, guessClass, keyWords, lectureNow, lectureOf, noteLectures, noteWords, openCount, piles, relatedNotes, stem, wordHit } from '../src/core/desk'
+import { deskOrder, findNotes, guessClass, keyWords, lectureNow, lectureOf, noteLectures, noteWords, openCount, piles, relatedNotes, stem, withEarlier, wordHit } from '../src/core/desk'
 import { search } from '../src/core/search'
 import { defaultRule } from '../src/core/subjects'
 import { HOUR, atTime } from '../src/core/time'
@@ -238,14 +238,28 @@ describe('piles', () => {
       ['Everything else', 1]
     ])
   })
-  it('leaves an archived class without one and puts its notes under everything else', () => {
-    const loose = piles(kept, classes).find((p) => p.id === 'loose')!
-    expect(loose.notes.map((n) => n.text)).toEqual(expect.arrayContaining(['The battle of Hastings', 'Return the books']))
+  it('gathers the classes that are over in one pile, apart from everything else', () => {
+    const texts = (id: string) => piles(kept, classes).find((p) => p.id === id)?.notes.map((n) => n.text)
+    expect(texts('loose')).toEqual(['Return the books'])
+    expect(texts('earlier')).toEqual(['The battle of Hastings'])
+  })
+  it('gives a class that is over its lectures back, and lets its notes lie last', () => {
+    const over = classes.find((s) => s.archived)!
+    const rule = { calendarIds: [], match: ['HIST100'], lectureWords: [], excludeWords: [], countUnlabeled: true }
+    const at = 1_700_000_000_000
+    const event = { key: 'k', uid: 'u', calendarId: 'c', title: 'HIST100 lecture', start: at, end: at + 3_600_000, category: 'other', allDay: false } as unknown as Occurrence
+    const written = { ...note('In the lecture', { subjectId: over.id }), createdAt: at + 60_000 }
+    const mine = [{ ...over, rule }]
+    expect(noteLectures([written], [event]).size).toBe(0)
+    expect(noteLectures([written], withEarlier([event], mine)).get(written.id)).toBe(`${over.id}@${at}`)
+    const newer = { ...written, id: 'new', createdAt: at + 9e9 }
+    const older = { ...note('Bike code'), createdAt: at }
+    expect(deskOrder([newer, older], { today, over: new Set([over.id]) }).map((x) => x.note.id)).toEqual([older.id, 'new'])
   })
   it('works with no classes at all', () => {
     expect(piles(kept, []).map((p) => p.id)).toEqual(['loose'])
   })
   it('counts what was found in each pile', () => {
-    expect(piles(kept, classes, [kept[1]]).map((p) => p.found)).toEqual([0, 1, 0])
+    expect(piles(kept, classes, [kept[1]]).map((p) => p.found)).toEqual([0, 1, 0, 0])
   })
 })

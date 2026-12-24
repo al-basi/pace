@@ -122,9 +122,9 @@ describe('to-dos', () => {
     expect(reduce(doc, { type: 'todo/plan', id: 'a', event: { ...event, calendarId: 'gone' } })).toBe(doc)
   })
 
-  it('finished ones are dropped after a month, open ones never', () => {
+  it('finished ones are kept, so what was done last term can still be found', () => {
     const old = { ...doc, todos: [todo('finished', { createdAt: 0, doneAt: NOW - 31 * DAY }), todo('recent', { doneAt: NOW - DAY }), todo('open', { createdAt: 0 })] }
-    expect(reduce(old, { type: 'todo/add', todo: todo('new') }).todos.map((x) => x.id)).toEqual(['recent', 'open', 'new'])
+    expect(reduce(old, { type: 'todo/add', todo: todo('new') }).todos.map((x) => x.id)).toEqual(['finished', 'recent', 'open', 'new'])
   })
 })
 

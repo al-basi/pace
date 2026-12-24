@@ -10,7 +10,6 @@ import { setDone, setOverlay, setTodoDone } from './done'
 import { tickLine } from './notes'
 import { localEventTimes } from './occurrences'
 import { resolveProposal } from './proposals'
-import { DAY } from './time'
 import { newId } from './util'
 
 export type Action =
@@ -167,8 +166,6 @@ function setDeadlines(doc: Doc, subjectId: string, change: (list: Deadline[]) =>
   return deadlines ? { ...doc, subjects: doc.subjects.map((s) => (s === subject ? { ...s, deadlines } : s)) } : doc
 }
 
-/** Finished to-dos older than this are dropped when a new one is written. */
-const KEEP_DONE = 30 * DAY
 /** Three years of a daily habit. */
 const HABIT_DAYS = 1100
 
@@ -263,7 +260,7 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'widget/layout':
       return { ...doc, widgets: doc.widgets.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)) }
     case 'todo/add':
-      return { ...doc, todos: [...doc.todos.filter((t) => !t.doneAt || t.doneAt > a.todo.createdAt - KEEP_DONE), a.todo] }
+      return { ...doc, todos: [...doc.todos, a.todo] }
     case 'todo/update': {
       const title = a.patch.title?.trim()
       if (title === '' || !doc.todos.some((t) => t.id === a.id)) return doc

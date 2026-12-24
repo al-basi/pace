@@ -54,7 +54,7 @@ interface CardProps {
 export function DeskCard({ note, size, why, lit, act }: CardProps) {
   const { doc, tz, today, dispatch } = useStore()
   const card = useRef<HTMLElement>(null)
-  const subject = doc.subjects.find((s) => s.id === note.subjectId && !s.archived)
+  const subject = doc.subjects.find((s) => s.id === note.subjectId)
   const { title, body, from } = noteParts(note.text)
   const lines = noteLines(body)
   // When something was looked for, the line that has it comes first.

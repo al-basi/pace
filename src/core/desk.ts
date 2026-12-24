@@ -7,6 +7,7 @@
 
 import { noteParts } from './notes'
 import { fold } from './paper'
+import { categorize, findSubject } from './subjects'
 import type { ID, Note, Occurrence, Subject } from './types'
 
 // ---- Words ----
@@ -95,6 +96,19 @@ export interface Lecture {
   end: number
   /** Which lecture of the term it is, counting from one. */
   number: number
+}
+
+/**
+ * An archived class claims no events, so its timetable is out of the way everywhere else.
+ * Its notes were still written in its lectures, and this gives them those back.
+ */
+export function withEarlier(occurrences: Occurrence[], subjects: Subject[]): Occurrence[] {
+  const earlier = subjects.filter((s) => s.archived).map((s) => ({ ...s, archived: undefined }))
+  if (!earlier.length) return occurrences
+  return occurrences.map((o) => {
+    const s = o.subjectId ? undefined : findSubject(earlier, o.calendarId, o.title)
+    return s ? { ...o, subjectId: s.id, category: categorize(o.title, s) } : o
+  })
 }
 
 const lecturesOf = (occurrences: Occurrence[], subjectId: ID) =>
@@ -309,13 +323,15 @@ export interface DeskOptions {
   now?: Lecture
   /** Which lecture each note was written in, from `noteLectures`. */
   lectures?: Map<ID, string>
+  /** The classes that are over. Their notes come after all the others. */
+  over?: Set<ID>
 }
 
 /** Something this short would leave the large card empty. */
 const ENOUGH = 160
 
 /** Everything, as big as it matters right now: what comes back today, what was just written, then the newest. */
-export function deskOrder(notes: Note[], { today, fresh = [], now, lectures }: DeskOptions): DeskNote[] {
+export function deskOrder(notes: Note[], { today, fresh = [], now, lectures, over }: DeskOptions): DeskNote[] {
   const byAge = [...notes].sort((a, b) => b.createdAt - a.createdAt)
   const out: DeskNote[] = []
   const put = (note: Note | undefined, why?: DeskWhy) => {
@@ -330,6 +346,8 @@ export function deskOrder(notes: Note[], { today, fresh = [], now, lectures }: D
   for (const n of byAge) if (isBack(n)) put(n, 'back')
   if (now) put(lastLecture(byAge, now, lectures), 'lecture')
   for (const n of byAge) if (n.pinned) put(n)
+  // A class that is over gives its place to the ones that are running.
+  if (over?.size) for (const n of byAge) if (!n.subjectId || !over.has(n.subjectId)) put(n)
   for (const n of byAge) put(n)
 
   // Something short is never the big one: there would be nothing in it. What was just
@@ -366,7 +384,7 @@ export function openCount(height: number, columns: number): number {
 // ---- Piles ----
 
 export interface Pile {
-  /** A class id, or 'loose' for everything else. */
+  /** A class id, 'loose' for everything else, or 'earlier' for the classes that are archived. */
   id: string
   subject?: Subject
   name: string
@@ -375,13 +393,28 @@ export interface Pile {
   found?: number
 }
 
-/** One pile per class that is not archived, and one for everything else. A pile may be empty. */
+/** The piles that are no class, by id. */
+export const LOOSE: Record<string, string> = { loose: 'Everything else', earlier: 'Earlier classes' }
+
+/** The pile a note lies in. */
+export const pileOf = (note: Note, subjects: Subject[]): string => {
+  const s = note.subjectId ? subjects.find((x) => x.id === note.subjectId) : undefined
+  return !s ? 'loose' : s.archived ? 'earlier' : s.id
+}
+
+/**
+ * One pile per class that is running, one for everything else, and one for all the classes
+ * that are over, once they have a note. Any other pile may be empty.
+ */
 export function piles(notes: Note[], subjects: Subject[], found?: Note[]): Pile[] {
-  const active = subjects.filter((s) => !s.archived)
-  const known = new Set(active.map((s) => s.id))
-  const mine = (id: string) => (n: Note) => (id === 'loose' ? !n.subjectId || !known.has(n.subjectId) : n.subjectId === id)
+  const where = new Map(notes.map((n) => [n.id, pileOf(n, subjects)]))
+  const mine = (id: string) => (n: Note) => where.get(n.id) === id
   const newest = (a: Note, b: Note) => b.createdAt - a.createdAt
-  return [...active.map((s) => ({ id: s.id, subject: s, name: s.name || s.code })), { id: 'loose', name: 'Everything else' }].map((p) => ({
+  return [
+    ...subjects.filter((s) => !s.archived).map((s) => ({ id: s.id, subject: s, name: s.name || s.code })),
+    { id: 'loose', name: LOOSE.loose },
+    ...([...where.values()].includes('earlier') ? [{ id: 'earlier', name: LOOSE.earlier }] : [])
+  ].map((p) => ({
     ...p,
     notes: notes.filter(mine(p.id)).sort(newest),
     ...(found ? { found: found.filter(mine(p.id)).length } : {})

@@ -3,7 +3,7 @@
 
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, Sparkles, X } from 'lucide-react'
 import { canvasHeadline } from '../../core/canvas'
-import { findNotes } from '../../core/desk'
+import { LOOSE, findNotes, pileOf } from '../../core/desk'
 import { classesHeadline, findHeadline, homeHeadline, notesHeadline, pileHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import { hasTopic } from '../../core/notes'
@@ -31,9 +31,8 @@ function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fa
 /** The headline of one pile: a class, a #topic, or what belongs to no class. */
 function deskHeadline(doc: Doc, pile: string, now: number, tz: string): { fact: string; next: string } {
   const s = doc.subjects.find((x) => x.id === pile && !x.archived)
-  const known = new Set(doc.subjects.filter((x) => !x.archived).map((x) => x.id))
-  const notes = doc.notes.filter((n) => (s ? n.subjectId === s.id : pile === 'loose' ? !n.subjectId || !known.has(n.subjectId) : hasTopic(n.text, pile.slice(1))))
-  return pileHeadline(s ? s.name || s.code : pile === 'loose' ? t('Everything else') : pile, notes.length, s?.examAt, now, tz)
+  const notes = doc.notes.filter((n) => (pile.startsWith('#') ? hasTopic(n.text, pile.slice(1)) : pileOf(n, doc.subjects) === pile))
+  return pileHeadline(s ? s.name || s.code : LOOSE[pile] ? t(LOOSE[pile]) : pile, notes.length, s?.examAt, now, tz)
 }
 
 export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void; pile: string }) {
