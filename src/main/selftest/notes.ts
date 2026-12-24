@@ -55,6 +55,24 @@ export async function notes(driver: Driver): Promise<void> {
   await clickOn('.card', 'Selftest thought', '[aria-label="Pin to the top"]')
   check('a note can be pinned', !!thought()?.pinned)
 
+  // ---- The keyboard alone: arrow to a note, Enter opens it, Alt moves to the next ----
+  await js(`document.querySelector('.desk-grid .card').focus()`)
+  const first = await js<string>(`document.activeElement.getAttribute('aria-label')`)
+  await key('Down')
+  const second = await js<string>(`document.activeElement.getAttribute('aria-label')`)
+  check('the arrows walk from note to note', !!first && !!second && first !== second, `${first} then ${second}`)
+  await key('Enter')
+  await wait(400)
+  check('Enter opens the one you are on', (await has('.sheet')) && (await has('.sheet .paper-write', second.slice(0, 12))))
+  await key('Down', ['alt'])
+  await wait(400)
+  check('Alt+Down goes to the next one', (await has('.sheet')) && !(await has('.sheet .paper-write', second.slice(0, 12))))
+  await key('Up', ['alt'])
+  await wait(400)
+  check('and Alt+Up comes back', await has('.sheet .paper-write', second.slice(0, 12)))
+  await key('Escape')
+  await wait(300)
+
   // ---- Lists to tick, topics, and notes that come back ----
   await writeOnPaper()
   await type('Selftest list #selftopic')
@@ -186,9 +204,13 @@ export async function notes(driver: Driver): Promise<void> {
     const r = await rectOf(chip)
     return !!r && r.width > 60 && r.left === (await rectOf(chip))!.left
   })
-  const [chipAt, head] = [(await rectOf(chip))!, (await rectOf(`.tg-dayhead[data-day="${other}"]`))!]
+  const head = (await rectOf(`.tg-dayhead[data-day="${other}"]`))!
   const events = getDoc().events.length
-  await drag(chipAt.left + 40, chipAt.top + 8, head.left + 40, chipAt.top + 8)
+  // A sent press can be dropped on a busy machine. Once more before it counts as a failure.
+  // Onto the all-day row of that day: a drop one row lower would be a time, not a day.
+  const allDay = (await rectOf('.tg-allday'))!
+  const chipAt = (await rectOf(chip))!
+  await drag(chipAt.left + 40, chipAt.top + 8, head.left + 40, allDay.top + allDay.height / 2)
   await until(async () => errand()?.dueOn !== due)
   check('dragging it to another day moves it there, and nothing else happens', errand()?.dueOn === other && getDoc().events.length === events && getDoc().ui.screen === 'calendar', `${due} to ${errand()?.dueOn}`)
   await js('window.pace.undo()')
@@ -201,14 +223,18 @@ export async function notes(driver: Driver): Promise<void> {
   const column = (await rectOf(`.tg-col[data-day="${other}"]`))!
   const yOf = (hour: number) => hours.top + (hour - hours.first) * hours.hourH + 4
   const aside = () => getDoc().events.find((e) => e.id === errand()?.eventId)
-  await drag(chipAt.left + 40, chipAt.top + 8, column.left + 40, yOf(hours.first + 3))
-  await wait(300)
+  const toHour = async (hour: number, again = true) => {
+    const at = (await rectOf(chip))!
+    const was = aside()?.start
+    await drag(at.left + 40, at.top + 8, column.left + 40, yOf(hour))
+    await until(async () => !!aside() && aside()!.start !== was)
+    if (again && aside()?.start === was) await toHour(hour, false)
+  }
+  await toHour(hours.first + 3)
   const tz = getDoc().settings.timezone
   const minutes = getDoc().settings.defaultEventMinutes
   check('dragging it onto an hour sets that time aside', aside()?.start === atTime(other, (hours.first + 3) * 60, tz) && aside()!.end - aside()!.start === minutes * MIN && errand()?.dueOn === due, aside() && new Date(aside()!.start).toISOString())
-  const again = (await rectOf(chip))!
-  await drag(again.left + 40, again.top + 8, column.left + 40, yOf(hours.first + 4))
-  await wait(300)
+  await toHour(hours.first + 4)
   check('doing it again moves that time', aside()?.start === atTime(other, (hours.first + 4) * 60, tz) && getDoc().events.length === events + 1)
   await js('window.pace.undo()')
   await js('window.pace.undo()')

@@ -25,11 +25,13 @@ interface Props {
   /** A lecture on right now. A note written in it belongs to that class. */
   lecture?: Lecture
   autoFocus?: boolean
+  /** Beside a class, where the paper is one panel among several and must not shout. */
+  small?: boolean
   onKept(id: ID): void
   onOpen(id: ID): void
 }
 
-export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: Props) {
+export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
   const [text, setText] = useState('')
   const [refused, setRefused] = useState(false)
@@ -58,7 +60,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: 
 
   return (
     <section
-      className={cx('new-note', has && 'has')}
+      className={cx('new-note', has && 'has', small && 'small')}
       style={target ? colorVar(target.color) : undefined}
       aria-label={t('New note')}
       onClick={(e) => !(e.target as HTMLElement).closest('button') && paper.current?.focus()}
@@ -66,7 +68,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, onKept, onOpen }: 
     >
       <Paper
         ref={paper}
-        titled
+        titled={!small}
         text={text}
         autoFocus={autoFocus}
         label={t('New note')}

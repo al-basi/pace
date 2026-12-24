@@ -681,12 +681,12 @@
   gap: 16px;
 }
 
-.sp-side .new-note {
-  padding: 12px 14px 8px;
+.sp-side .new-note.small {
+  padding: 10px 12px 6px;
 }
 
 .sp-side .new-note .paper-write {
-  min-height: 44px;
+  min-height: 40px;
 }
 
 /* It says so on top of the page. */
