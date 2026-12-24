@@ -36,4 +36,13 @@ module.exports = async ({ doc, js, key, press, type, wait, check, shot, act, win
   await wait(1000)
   check('Day has the to-dos of today on top', await js(`[...document.querySelectorAll('.w-cal.day .w-cal-top button')].some((e) => e.innerText.includes('Post the letter'))`))
   await shot('4-day')
+  // The To do widget, narrow: a long name is cut before the class and the date beside it.
+  const [first] = (await doc()).widgets
+  await act({ type: 'widget/remove', id: first.id })
+  await act({ type: 'widget/add', widget: { ...first, id: 'list', type: 'todo', w: 3 } })
+  await wait(900)
+  await js(`document.querySelector('.widget-todo').scrollIntoView({ block: 'center' })`)
+  const names = await js(`[...document.querySelectorAll('.widget-todo li')].map((li) => { const b = li.querySelector('.row-title b'), next = li.querySelector('.row-main').nextElementSibling; return [getComputedStyle(b).display, Math.round(b.getBoundingClientRect().right), Math.round(next.getBoundingClientRect().left)] })`)
+  check('names stay clear of the dates in To do', names.length > 5 && names.every(([display, right, left]) => display !== 'inline' && right <= left), JSON.stringify(names.slice(0, 3)))
+  await shot('5-todo')
 }

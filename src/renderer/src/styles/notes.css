@@ -1327,6 +1327,10 @@ button.card-chip:hover {
   max-width: 100%;
 }
 
+.row-title b {
+  display: block;
+}
+
 /* The plan a step belongs to, under its words: quiet until it is wanted, and then the way there. */
 .row-page {
   max-width: 100%;
