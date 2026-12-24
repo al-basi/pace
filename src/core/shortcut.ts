@@ -1,5 +1,6 @@
 // A keyboard shortcut that works in every program, written the way Electron wants it: "Alt+Shift+N".
 
+import type { Page } from './pages'
 import type { Settings, Subject } from './types'
 
 const HELD = ['Ctrl', 'Alt', 'Shift', 'Super']
@@ -41,5 +42,7 @@ export interface CaptureState {
   accent: string
   corners: number
   subjects: Subject[]
+  /** So a line that names one of them can be put there. */
+  pages: Page[]
   today: string
 }

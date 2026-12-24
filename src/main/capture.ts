@@ -3,6 +3,7 @@
 import { BrowserWindow, ipcMain, nativeTheme, screen } from 'electron'
 import { join } from 'node:path'
 import { thoughtAction, type Thought } from '../core/notes'
+import { pagesOf } from '../core/pages'
 import type { Action } from '../core/reducer'
 import { isShortcut, type CaptureState } from '../core/shortcut'
 import type { Doc, Settings } from '../core/types'
@@ -34,8 +35,8 @@ export function startCapture(host: Host) {
 
   const paper = () => (nativeTheme.shouldUseDarkColors ? '#1A1A1C' : '#FFFFFF')
   const tell = () => {
-    const { settings, subjects } = host.getDoc()
-    const state: CaptureState = { dark: nativeTheme.shouldUseDarkColors, accent: settings.accent, corners: settings.look.corners, subjects, today: host.today() }
+    const { settings, subjects, notes } = host.getDoc()
+    const state: CaptureState = { dark: nativeTheme.shouldUseDarkColors, accent: settings.accent, corners: settings.look.corners, subjects, pages: pagesOf(notes), today: host.today() }
     win?.setBackgroundColor(paper())
     win?.webContents.send('capture', state)
   }
