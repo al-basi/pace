@@ -40,7 +40,7 @@ export type Action =
   | { type: 'widget/reset' }
   | { type: 'widget/layout'; id: string; patch: { w?: number; h?: number } }
   | { type: 'todo/add'; todo: Todo }
-  | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'pageId'>> }
+  | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'pageId' | 'waits'>> }
   /** Gives open to-dos a new day, all in one undo step. */
   | { type: 'todo/moveMany'; ids: string[]; dueOn: string }
   | { type: 'todo/done'; id: string; done: boolean; at: number }

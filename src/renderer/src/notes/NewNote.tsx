@@ -13,8 +13,9 @@ import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import { IconButton, colorVar, cx } from '../ui'
+import { MomentGuess, useMomentGuess } from './moment'
 import { Paper, type PaperHandle } from './Paper'
-import { dayText } from './tasks'
+import { dayInLine } from './tasks'
 
 /** What a first day looks like: three lines, and what each becomes. */
 const TRIES = ['# Exchange next autumn', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
@@ -73,7 +74,11 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
   const read = readThought(text, 'note', doc.subjects, today)
   const guessed = read && !read.subjectId && !subject ? guessClass(read.text, doc.notes, words) : undefined
   const onLecture = read?.kind === 'note' && !read.subjectId && !subject && !guessed ? lecture?.subjectId : undefined
-  const id = refused ? undefined : (read?.subjectId ?? subject?.id ?? guessed ?? onLecture)
+  const guess = useMomentGuess(read, read?.subjectId ?? subject?.id ?? guessed)
+  const { moment, again } = guess
+  // Waiting for a class's own event says which class it is about.
+  const waited = moment && 'subjectId' in moment ? moment.subjectId : undefined
+  const id = refused ? undefined : (read?.subjectId ?? subject?.id ?? guessed ?? waited ?? onLecture)
   const target = doc.subjects.find((s) => s.id === id && !s.archived)
   // The page is guessed from the words as the class is, and shown before anything is kept.
   const page = !noPage && read ? guessPage(read.text, pages) : undefined
@@ -94,10 +99,11 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
     if (!read) return
     const noteId = newId()
     const whole = { ...read, text: large ? text.trim() : read.text, kind: (large ? 'note' : read.kind) as 'note' | 'todo' }
-    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id, pageId: page?.note.id }, noteId, Date.now()))
+    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id, pageId: page?.note.id, waits: whole.kind === 'todo' ? moment : undefined }, noteId, Date.now()))
     setText('')
     setRefused(false)
     setNoPage(false)
+    again()
     if (whole.kind === 'note') onKept(noteId)
     if (large) onOpen(noteId)
     else paper.current?.focus()
@@ -123,6 +129,7 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
           if (!v.trim()) {
             setRefused(false)
             setNoPage(false)
+            again()
           }
         }}
         onSubmit={() => keep()}
@@ -139,9 +146,10 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
           {read?.kind === 'todo' && has && (
             <span>
               <ListTodo size={15} />
-              {read.dueOn ? t('To-do, {day}', { day: dayText(read.dueOn, today).toLowerCase() }) : t('To-do')}
+              {read.dueOn ? t('To-do, {day}', { day: dayInLine(read.dueOn, today) }) : t('To-do')}
             </span>
           )}
+          {has && <MomentGuess guess={guess} onDone={() => paper.current?.focus()} />}
           {target && (
             <span className="new-class">
               <ClassMark s={target} size={20} />

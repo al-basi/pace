@@ -81,4 +81,8 @@ node .claude/skills/verify-pace/check.cjs notes
 - The paper guesses a page as it guesses a class: only when the line says the whole name, or `#name` of it, and always
   as a chip with a cross. The one-line "Add a to-do" field guesses nothing, because it has no room for the cross.
 - Only whole cards lie open: how many depends on the window. On the whole desk the rest waits in the piles; narrowed to one pile or to what was found, it is lines by month under "Older".
-
+- A to-do can wait for an event (`Todo.waits`): "Bring the goggles to the lab" stands on the day of the next lab, lies in
+  that event, in Today and in its reminder, and moves to the one after when it is not ticked. A day set by hand wins.
+  Nothing is guessed for a note, for a line with a day in it, or from one word in the middle of a line ("Lab report 4").
+  Two or three classes that fit become a choice under the line; left alone, the to-do is kept without one.
+  Journey: `journeys/moments.cjs`.

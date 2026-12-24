@@ -7,6 +7,7 @@
 
 import { dayKey } from './time'
 import { bare, fold, readLine, TOPIC } from './paper'
+import type { NextOf } from './moments'
 import type { ID, LocalEvent, Note, Todo } from './types'
 
 export interface Page {
@@ -68,15 +69,20 @@ const dueDay: DayOf = (todo) => todo.dueOn
  * calendar, by hand or by the assistant. A day that has passed did not happen, so the to-do is
  * open again and waits for a new one. Everything that sorts or counts to-dos by day reads them
  * through this, so a step put in Thursday afternoon is on Thursday wherever it is shown.
+ * One that waits for an event is on the day of the next one, and on no day when there is none.
  */
 export const dayOfTodo =
-  (events: LocalEvent[], today: string, tz: string): DayOf =>
+  (events: LocalEvent[], today: string, tz: string, next?: NextOf): DayOf =>
   (todo) => {
     if (todo.dueOn) return todo.dueOn
-    if (!todo.eventId) return undefined
-    const event = events.find((e) => e.id === todo.eventId)
+    const event = todo.eventId ? events.find((e) => e.id === todo.eventId) : undefined
     const planned = event && (event.date ?? dayKey(event.start, tz))
-    return planned && planned >= today ? planned : undefined
+    if (planned && planned >= today) return planned
+    const waited = todo.waits && next?.(todo.waits)
+    if (!waited) return undefined
+    // One that began last night and is still on is today's.
+    const day = dayKey(waited.start, tz)
+    return day < today ? today : day
   }
 
 /**

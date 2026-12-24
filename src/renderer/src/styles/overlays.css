@@ -226,6 +226,24 @@ input.panel-title:hover {
   gap: 5px;
 }
 
+.panel-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-waiting li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.panel-waiting li.done > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 .panel-links {
   display: flex;
   flex-direction: column;

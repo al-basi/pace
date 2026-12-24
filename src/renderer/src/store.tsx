@@ -1,12 +1,13 @@
 import type { CanvasLogin, CanvasProblem, CanvasView } from '../../core/canvas'
 import type { ChatGptCommand, ChatGptView } from '../../core/chatgpt'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { attended, guessMoments, nextOf, type NextOf } from '../../core/moments'
 import { buildOccurrences, localEventTimes, termStartOf } from '../../core/occurrences'
 import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
 import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
-import type { Calendar, Change, Doc, Feeds, LocalEvent, Occurrence, Proposal, SavedView, Settings, Subject } from '../../core/types'
+import type { Calendar, Change, Doc, Feeds, LocalEvent, Moment, Occurrence, Proposal, SavedView, Settings, Subject } from '../../core/types'
 import type { UpdateView } from '../../core/update'
 import { useNewEvent } from './new-event'
 
@@ -129,6 +130,10 @@ interface Store {
   today: string
   /** Everything, hidden calendars included. Use for progress and planning. */
   all: Occurrence[]
+  /** The next event of the kind a to-do waits for, among the ones the student goes to. */
+  nextOf: NextOf
+  /** The events a line may wait for. Shown before it is saved, so it can be refused. */
+  guessMoments(text: string, subjectId?: string): Moment[]
   /** What the views show: the active view's calendars and types, plus pending proposals. */
   visible: ViewOcc[]
   /** The saved view in use, or null for "Everything". */
@@ -244,6 +249,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.events, doc?.calendars, doc?.subjects, doc?.overlays, doc?.settings.timezone, feeds, windowKey])
 
+  const moments = useMemo(() => {
+    const mine = doc ? attended(all, doc.calendars, doc.subjects) : []
+    // Far enough ahead for anything that comes back, near enough to be read on every key press.
+    const soon = mine.filter((o) => o.end > now && o.start < now + 90 * DAY)
+    const known = new Map<string, Occurrence | undefined>()
+    return {
+      nextOf: (m: Moment) => {
+        const key = JSON.stringify(m)
+        if (!known.has(key)) known.set(key, nextOf(m, mine, now))
+        return known.get(key)
+      },
+      guessMoments: (text: string, subjectId?: string) => guessMoments(text, soon, doc?.subjects ?? [], now, subjectId)
+    }
+  }, [all, doc?.calendars, doc?.subjects, now])
+
   const derived = useMemo(() => {
     const subjects = new Map<string, Subject>()
     const calendars = new Map<string, Calendar>()
@@ -313,6 +333,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     tz,
     today,
     all,
+    ...moments,
     ...derived,
     compare,
     setCompare,

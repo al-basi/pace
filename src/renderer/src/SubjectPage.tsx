@@ -174,11 +174,11 @@ function Sessions({ s, onHide }: { s: Subject; onHide(hide: Category[]): void })
 }
 
 function Side({ s }: { s: Subject }) {
-  const { doc, tz, today } = useStore()
+  const { doc, tz, today, nextOf } = useStore()
   const ui = useUi()
   const [adding, setAdding] = useState(false)
   const add = useRef<HTMLButtonElement>(null)
-  const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => g.tasks)
+  const tasks = taskGroups(doc, today, tz, s.id, nextOf).flatMap((g) => g.tasks)
   // Handed in, latest first, so a wrong tick can be taken back.
   const handedIn = s.deadlines.filter((d) => d.done).sort((a, b) => b.dueAt - a.dueAt)
   const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)

@@ -36,7 +36,7 @@ function deskHeadline(doc: Doc, pile: string, now: number, tz: string): { fact: 
 }
 
 export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void; pile: string }) {
-  const { doc, visible, now, tz, today, dispatch, pending, activeView } = useStore()
+  const { doc, visible, now, tz, today, dispatch, pending, activeView, nextOf } = useStore()
   const ui = useUi()
   const canvas = useCanvas()
   const update = useUpdate()
@@ -45,7 +45,7 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { 
   const looking = screen === 'notes' && !!find.trim()
   const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).length : 0), [looking, find, doc.notes, doc.subjects, now])
   const openPile = screen === 'notes' && !looking && pile ? deskHeadline(doc, pile, now, tz) : null
-  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)))
+  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)))
 
   return (
     <header className="top">

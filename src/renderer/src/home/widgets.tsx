@@ -6,6 +6,7 @@
 import { ClassMark } from '../ClassMark'
 import { Flame, Pause, Play, Square, Wand2 } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { waitingFor } from '../../../core/moments'
 import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
 import { freeSlots } from '../../../core/freetime'
@@ -71,7 +72,8 @@ function Agenda() {
 }
 
 function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
-  const { tz, doc, subjects, dispatch } = useStore()
+  const { tz, doc, subjects, dispatch, nextOf } = useStore()
+  const kept = waitingFor(o, doc.todos, nextOf)
   const ui = useUi()
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
   const code = subject?.code
@@ -87,6 +89,8 @@ function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
           <i className="if-narrow">{time} </i>
           {sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}
         </span>
+        {/* What was kept for it. It is ticked in the event itself, one press away. */}
+        {kept.length > 0 && <span className="row-kept">{kept.map((x) => x.title).join(', ')}</span>}
       </button>
       <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
     </li>

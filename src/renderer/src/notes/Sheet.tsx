@@ -19,7 +19,7 @@ import { t } from '../i18n'
 import { useStore } from '../store'
 import { IconButton, Menu, colorVar, cx, useEscape } from '../ui'
 import { Paper, type PaperHandle } from './Paper'
-import { TaskRow, dayText } from './tasks'
+import { TaskRow, dayInLine, dayText } from './tasks'
 
 const BACK: Record<BackOn, string> = { tomorrow: 'Tomorrow', week: 'In a week', exam: 'Before the exam' }
 
@@ -41,7 +41,7 @@ export interface SheetProps {
 }
 
 export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, onClose, onTopic }: SheetProps) {
-  const { doc, all, tz, today, dispatch } = useStore()
+  const { doc, all, tz, today, dispatch, nextOf } = useStore()
   const box = useRef<HTMLDivElement>(null)
   const paper = useRef<PaperHandle>(null)
   const [draft, setDraft] = useState(note.text)
@@ -129,7 +129,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // The heading is read from what is on the sheet, so the page takes shape as "# " is typed.
   const name = pageName(draft)
   const page: Page | undefined = name === undefined ? undefined : { note, name }
-  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz), [doc.events, today, tz])
+  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz, nextOf), [doc.events, today, tz, nextOf])
   const steps = useMemo(() => (name === undefined ? [] : stepsOf(note.id, doc.todos, dayOf)), [name, note.id, doc.todos, dayOf])
   // Every other page, for a note to belong to. A page never belongs to itself.
   const others = useMemo(() => pagesOf(doc.notes).filter((p) => p.note.id !== note.id), [doc.notes, note.id])
@@ -246,7 +246,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           {lecture ? <Presentation size={15} /> : <CalendarDays size={15} />}
           <span>
             {lecture
-              ? t('Lecture {n}, {day}', { n: lecture.number, day: dayText(dayKey(lecture.start, tz), today).toLowerCase() })
+              ? t('Lecture {n}, {day}', { n: lecture.number, day: dayInLine(dayKey(lecture.start, tz), today) })
               : `${dayText(dayKey(note.createdAt, tz), today)} ${fmtTime(note.createdAt, tz, doc.settings.hour12)}`}
           </span>
         </p>

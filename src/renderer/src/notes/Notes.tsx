@@ -17,6 +17,7 @@ import { useStore } from '../store'
 import { IconButton, colorVar, cx } from '../ui'
 import { DeskCard, type CardActions } from './DeskCard'
 import { NewNote } from './NewNote'
+import { MomentGuess, useMomentGuess } from './moment'
 import { Sheet } from './Sheet'
 import { TaskRow, dayText } from './tasks'
 
@@ -37,7 +38,7 @@ export interface NotesProps {
 }
 
 export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps) {
-  const { doc, all, tz, now, today, dispatch } = useStore()
+  const { doc, all, tz, now, today, dispatch, nextOf } = useStore()
   const [open, setOpen] = useState<{ id: ID; from?: DOMRect } | null>(null)
   // Notes written in this sitting stay at the front, so you can see where they landed.
   const [fresh, setFresh] = useState<ID[]>([])
@@ -98,7 +99,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   // A page has a block of its own, so it does not lie among the cards as well. What was looked
   // for is the one exception: there, everything that answers is an answer.
   const mine = doc.notes.filter((n) => here(n) && !isPage.has(n.id))
-  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz), [doc.events, today, tz])
+  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz, nextOf), [doc.events, today, tz, nextOf])
   // A plan of a class that is over lies in the pile of earlier classes, like its other notes.
   const running = (n: Note) => !!chosen || !n.subjectId || !over.has(n.subjectId)
   const rows = useMemo(() => deskPages(pages.filter((p) => here(p.note) && running(p.note)), doc.todos, doc.notes, dayOf), [pages, doc.todos, doc.notes, doc.subjects, dayOf, chosen, topic])
@@ -110,7 +111,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, over, ...(chosen || topic ? {} : { now: onNow }) })
   const hits = useMemo(() => new Map(found?.map((f) => [f.note.id, f.hits])), [found])
 
-  const tasks = taskGroups(doc, today, tz, subject?.id)
+  const tasks = taskGroups(doc, today, tz, subject?.id, nextOf)
     .map((g) => ({ ...g, tasks: g.tasks.filter((x) => about(x.kind === 'todo' ? x.todo.title : x.deadline.title)) }))
     .filter((g) => g.tasks.length)
 
@@ -503,21 +504,32 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
   const { doc, today, dispatch } = useStore()
   const [text, setText] = useState('')
   const read = readThought(text, 'todo', doc.subjects, today)
-  const s = doc.subjects.find((x) => x.id === (read?.subjectId ?? subject?.id))
+  const named = read?.subjectId ?? subject?.id
+  const guess = useMomentGuess(read, named)
+  const { moment, again } = guess
+  // Waiting for a class's own event says which class it is about.
+  const s = doc.subjects.find((x) => x.id === (named ?? (moment && 'subjectId' in moment ? moment.subjectId : undefined)))
+  const field = useRef<HTMLInputElement>(null)
   return (
+    <>
     <label className="desk-adder">
       <Plus size={16} />
       <input
+        ref={field}
         type="text"
         value={text}
         aria-label={t('New to-do')}
         placeholder={t('Add a to-do')}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          if (!e.target.value.trim()) again()
+        }}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !read) return
           e.preventDefault()
-          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}) }, newId(), Date.now()))
+          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}), waits: moment }, newId(), Date.now()))
           setText('')
+          again()
         }}
       />
       <span className="desk-adder-read">
@@ -525,5 +537,9 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
         {s && <ClassMark s={s} size={16} plain />}
       </span>
     </label>
+    <div className="desk-adder-moment" aria-live="polite">
+      <MomentGuess guess={guess} onDone={() => field.current?.focus()} />
+    </div>
+    </>
   )
 }

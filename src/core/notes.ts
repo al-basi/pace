@@ -8,7 +8,8 @@ import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
 import { hasWord } from './subjects'
 import { addDays, dayKey, diffDays } from './time'
-import type { Deadline, Doc, Note, Subject, Todo } from './types'
+import type { NextOf } from './moments'
+import type { Deadline, Doc, Moment, Note, Subject, Todo } from './types'
 
 export interface Thought {
   kind: 'note' | 'todo'
@@ -18,6 +19,8 @@ export interface Thought {
   dueOn?: string
   /** The page it is a step of, or was written about. Set by whoever offers the page, never read out of the text. */
   pageId?: string
+  /** To-dos only: the event it waits for. Offered like the page, never read out of the text here. */
+  waits?: Moment
 }
 
 /** "- buy milk", "[] buy milk" and "todo buy milk" are to-dos wherever they are written. */
@@ -68,9 +71,9 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
   return out
 }
 
-export function thoughtAction({ kind, text, subjectId, dueOn, pageId }: Thought, id: string, createdAt: number): Action {
+export function thoughtAction({ kind, text, subjectId, dueOn, pageId, waits }: Thought, id: string, createdAt: number): Action {
   const shared = { id, createdAt, ...(subjectId ? { subjectId } : {}), ...(pageId ? { pageId } : {}) }
-  return kind === 'note' ? { type: 'note/add', note: { ...shared, text } } : { type: 'todo/add', todo: { ...shared, title: text, ...(dueOn ? { dueOn } : {}) } }
+  return kind === 'note' ? { type: 'note/add', note: { ...shared, text } } : { type: 'todo/add', todo: { ...shared, title: text, ...(dueOn ? { dueOn } : waits ? { waits } : {}) } }
 }
 
 // ---- To-dos and hand-ins, by when they are due ----
@@ -87,10 +90,10 @@ export interface TaskGroup {
  * The steps of a page with no day wait on their page, all but the first, so a plan of forty
  * steps never becomes the list.
  */
-export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, today: string, tz: string, subjectId?: string): TaskGroup[] {
+export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, today: string, tz: string, subjectId?: string, next?: NextOf): TaskGroup[] {
   const subjects = doc.subjects.filter((s) => !s.archived && (!subjectId || s.id === subjectId))
   const pages = pagesOf(doc.notes)
-  const dayOf = dayOfTodo(doc.events, today, tz)
+  const dayOf = dayOfTodo(doc.events, today, tz, next)
   const waiting = waitingSteps(doc.todos, pages, dayOf)
   const groups: Record<TaskGroupId, Task[]> = { late: [], today: [], week: [], later: [], open: [], done: [] }
   const put = (task: Task) => {
