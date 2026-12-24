@@ -137,6 +137,9 @@ describe('a sheet of paper', () => {
     // Writing over everything starts again, but writing over one item keeps it an item.
     expect(after(replace(readText('- one\n- two'), span(0, 0, 1, 3), ['new']))).toBe('new|')
     expect(after(replace(readText('- one\n- two'), span(0, 0, 0, 3), ['new']))).toBe('- new|\n- two')
+    // Part of the next line is not the whole of it, so the dash of the first one was never picked out.
+    expect(after(replace(readText('- one\n- two'), span(0, 0, 1, 1), ['x']))).toBe('- x|wo')
+    expect(after(replace(readText('## head\n> said'), span(0, 0, 1, 2), ['x']))).toBe('## x|id')
     // Pulling a line up into an empty item above keeps the item.
     expect(after(replace(readText('- \nfoo'), span(0, 0, 1, 0), ['']))).toBe('- |foo')
   })
