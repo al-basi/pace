@@ -144,6 +144,14 @@ describe('notes', () => {
     expect(noteParts(text).body + '').toContain('**warm**')
   })
 
+  it('shows a page a note points at by its name, with the brackets gone', () => {
+    const text = '# Deposit\nJonas puts in 6000. See [[Money]].'
+    expect(noteParts(text).title).toBe('Deposit')
+    expect(notePreview(text).body).toBe('Jonas puts in 6000. See Money.')
+    // What is stored is the characters that were typed, every one of them.
+    expect(noteParts(text).body).toContain('[[Money]]')
+  })
+
   it('puts boxes on the marked lines and takes them off again', () => {
     const on = toggleBoxes('List\n- a\nb', 5, 10)
     expect(on.text).toBe('List\n[ ] a\n[ ] b')
@@ -205,6 +213,12 @@ describe('search', () => {
     expect(find('sheet bring')).toEqual(['n'])
     expect(find('formula zebra')).toEqual([])
     expect(find(' ')).toEqual([])
+  })
+  it('finds a note by the page it points at, and says the name without its brackets', () => {
+    const linked = { ...d, notes: [note('k', 'Deposit\nJonas puts in 6000. See [[Money]].')] }
+    const hit = search('money', { doc: linked, occurrences: [], now })[0]
+    expect(hit).toMatchObject({ id: 'k', title: 'Deposit' })
+    expect(hit.text).toBe('Jonas puts in 6000. See Money.')
   })
   it('puts the class first and shows a repeated event once, at its next time', () => {
     expect(find('fysikk')).toEqual(['f', 'next'])
