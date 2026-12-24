@@ -161,7 +161,8 @@ class Sheet {
     for (const type of ['copy', 'cut'] as const)
       on(type, (e) => {
         const where = this.selection()
-        if (!where || !e.clipboardData) return
+        // With nothing picked out there is nothing to take: what the student copied before stays.
+        if (!where || !e.clipboardData || (where.from.line === where.to.line && where.from.at === where.to.at)) return
         e.preventDefault()
         e.clipboardData.setData('text/plain', sliceText(this.lines, where))
         if (type !== 'cut') return
@@ -170,7 +171,8 @@ class Sheet {
         // goes whole: a line left half standing keeps the mark it was written with.
         const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
         const gone = replace(this.lines, where, [''])
-        this.apply(whole ? unmark(gone.lines, gone.caret) : gone)
+        const left = whole ? unmark(gone.lines, gone.caret, true) : gone
+        this.apply(shape(left.lines, left.caret))
       })
     live.add(this)
   }
@@ -529,7 +531,9 @@ class Sheet {
       // A last line only half rubbed out keeps the line standing, so its mark stays.
       const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
       const gone = replace(this.lines, where, [''])
-      return this.apply(whole && !flat ? unmark(gone.lines, gone.caret) : gone)
+      // The line the caret is left on takes shape again: a line across that keeps a word is three dashes.
+      const left = whole && !flat ? unmark(gone.lines, gone.caret, true) : gone
+      return this.apply(shape(left.lines, left.caret))
     }
     const data = e.data ?? e.dataTransfer?.getData('text/plain')
     if (data == null) return

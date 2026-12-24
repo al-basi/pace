@@ -169,14 +169,20 @@ describe('random edits on random notes', () => {
           } else if (op === 'back' || op === 'cut') {
             const flat = where.from.line === where.to.line && where.from.at === where.to.at
             // A whole line rubbed out or cut goes with its mark, exactly as the sheet does it.
-            const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= was[where.to.line].text.length)
-            if (op === 'cut' && whole && !flat) {
-              const taken = sliceText(was, where)
+            const whole = !where.from.at && where.to.at >= was[where.to.line].text.length
+            const taken = sliceText(was, where)
+            if (op === 'cut' && whole && !flat)
               expect(taken.startsWith(was[where.from.line].mark), `${what}: a whole line was taken without its mark`).toBe(true)
-            }
             const gone = spliced(lines, where, [''], what)
-            const out = whole && !flat ? unmark(gone.lines, gone.caret) : gone
+            const left = whole && !flat ? unmark(gone.lines, gone.caret, true) : gone
+            const out = shape(left.lines, left.caret)
             sane(out.lines, out.caret, undefined, `${what} after`)
+            // Cutting words out and putting them straight back gives the note it started with.
+            if (!flat) {
+              const put = replace(out.lines, { from: out.caret, to: out.caret }, taken.split('\n'))
+              const back = shape(put.lines, put.caret)
+              expect(writeText(back.lines), `${what}: cut and paste did not give the same note back`).toBe(writeText(was))
+            }
             lines = out.lines
           } else if (op === 'enter') {
             const flat = where.from.line === where.to.line && where.from.at === where.to.at

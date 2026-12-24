@@ -106,10 +106,15 @@ export function setMark(line: Line, kind: 'plain' | 'list' | 'tick'): { line: Li
 /** The text a selection covers. A line taken whole brings its mark along. */
 export function sliceText(lines: Line[], { from, to }: Span): string {
   const some = lines.slice(from.line, to.line + 1)
+  // The first line brings its mark along only when the last line goes whole with it, which is when
+  // rubbing the same words out takes that mark too. A line left standing keeps its mark, so copying
+  // it as well would write it twice over when the words are put back.
+  const whole = !from.at && to.at >= lines[to.line].text.length
   return some
     .map((line, i) => {
       const text = i === some.length - 1 ? line.text.slice(0, to.at) : line.text
-      return i === 0 && from.at > 0 ? text.slice(from.at) : line.mark + text
+      if (i > 0) return line.mark + text
+      return from.at > 0 ? text.slice(from.at) : whole ? line.mark + text : text
     })
     .join('\n')
 }
@@ -233,8 +238,13 @@ export function indent(lines: Line[], { from, to }: Span, by: 1 | -1): Edit | nu
   return { lines: out, caret: from, end: to }
 }
 
-/** Backspace at the very start of a marked line takes the mark off instead of joining lines. */
-export function unmark(lines: Line[], caret: Spot): Edit {
+/**
+ * Backspace at the very start of a marked line takes the mark off instead of joining lines, and the
+ * line keeps how far it stood in. `whole` takes that away too, for a line rubbed out altogether:
+ * what a cut takes away is then exactly what it copied, so putting it back writes nothing twice.
+ */
+export function unmark(lines: Line[], caret: Spot, whole = false): Edit {
+  if (whole) return { lines: put(lines, caret.line, plainLine(lines[caret.line].text)), caret }
   const { line, shift } = setMark(lines[caret.line], 'plain')
   return { lines: put(lines, caret.line, line), caret: { line: caret.line, at: Math.max(0, caret.at + shift) } }
 }

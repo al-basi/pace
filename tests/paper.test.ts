@@ -144,6 +144,20 @@ describe('a sheet of paper', () => {
     expect(after(replace(readText('- \nfoo'), span(0, 0, 1, 0), ['']))).toBe('- |foo')
   })
 
+  it('gives the same note back when words are cut out and put straight back', () => {
+    for (const text of ['Week\n- milk\n[x] eggs\n## Later', 'Deep\n  - one\n  - two\nplain', 'Links\n- see [it](https://x.no)\n> said\n---\n1. first']) {
+      const lines = readText(text)
+      for (const where of [span(1, 0, 2, 0), span(1, 0, 2, 2), span(1, 0, 3, 0), span(1, 1, 2, 1)]) {
+        const whole = !where.from.at && where.to.at >= lines[where.to.line].text.length
+        const taken = sliceText(lines, where)
+        const gone = replace(lines, where, [''])
+        const left = whole ? unmark(gone.lines, gone.caret, true) : gone
+        const put = replace(left.lines, { from: left.caret, to: left.caret }, taken.split('\n'))
+        expect(writeText(shape(put.lines, put.caret).lines), `${JSON.stringify(text)} at ${JSON.stringify(where)}`).toBe(text)
+      }
+    }
+  })
+
   it('turns "- " and "[ ] " into what they mean while you write', () => {
     expect(after(shape(readText('- '), at(0, 2)))).toBe('- |')
     expect(after(shape(readText('[ ] '), at(0, 4)))).toBe('[ ] |')

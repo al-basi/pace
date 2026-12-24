@@ -56,4 +56,42 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, has }) =>
   const whole = await screen()
   check('cutting whole lines takes their marks with them', whole.endsWith('List\npl-plain|'), whole)
   await shot('md-rub-cut')
+
+  // ---- Cut and paste in the same place gives the same note back ----
+  for (const [id, text] of [
+    ['p1', 'Week\n- milk and bread\n[x] eggs\n## Later notes'],
+    ['p2', 'Deep\n  - one deep item\n  - another\nplain tail'],
+    ['p3', 'Links\n- see [the notes](https://example.com)\n> said so\n---\n1. first']
+  ]) {
+    await open(id, text)
+    await press(sheet)
+    await key('Home', 'control')
+    await key('ArrowDown')
+    await key('Home')
+    await key('ArrowDown', 'shift')
+    await key('ArrowDown', 'shift')
+    await key('x', 'control')
+    await wait(350)
+    await key('v', 'control')
+    await wait(450)
+    await key('Escape')
+    await wait(1600)
+    check(`${id} is the same note after a cut and a paste in the same place`, (await stored(id)) === text, JSON.stringify(await stored(id)))
+  }
+
+  // ---- Ctrl+C with nothing picked out leaves the clipboard alone ----
+  await open('p4', 'Copy\n- a line')
+  await press(sheet)
+  await key('Home', 'control')
+  await key('ArrowDown')
+  await key('End', 'shift')
+  await key('c', 'control')
+  await wait(200)
+  await key('End')
+  await key('c', 'control')
+  await wait(200)
+  await key('v', 'control')
+  await wait(350)
+  const twice = await screen()
+  check('Ctrl+C with nothing picked out keeps what was copied before', twice.includes('pl-list|a linea line'), twice)
 }
