@@ -310,6 +310,8 @@ export interface Shaped {
 export type Piece = { kind: 'words'; from: number; to: number } | Shaped
 
 const WORDY = /[\p{L}\p{N}]/u
+/** Words without one of these characters can hold no shape at all, and are left alone at once. */
+export const MARKED = /[*_~`[]/
 /** "**" is tried before "*", so three stars are read from the outside in. */
 const PAIRS: { mark: string; kind: Shape }[] = [
   { mark: '**', kind: 'bold' },
@@ -350,6 +352,7 @@ function shapeAt(text: string, i: number): Shaped | null {
 
 /** A line's words cut into plain pieces and shaped ones. `from` is where `text` starts in the line. */
 export function pieces(text: string, from = 0): Piece[] {
+  if (!MARKED.test(text)) return from < text.length ? [{ kind: 'words', from, to: text.length }] : []
   const out: Piece[] = []
   let word = from
   const words = (end: number): void => {

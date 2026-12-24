@@ -144,5 +144,16 @@ module.exports = async (d) => {
   check('what is saved is the markdown itself, character for character', !!saved && saved.text.startsWith('## Trip to Bergen\nTake the **warm** coat\n1. pack\n2. book the train\n3. sleep\n---\n> and the #topic stays a topic'), JSON.stringify(saved && saved.text))
   check('and the screen said the same before it was saved', written.includes('Trip to Bergen') && !written.includes('## '), written)
   await wait(300)
+
+  // ---- The same shapes where the note is only read ----
+
+  const card = `[...document.querySelectorAll('.card')].find((e) => e.textContent.includes('Bergen'))`
+  const read = await js(`${card}.textContent`)
+  check('the note lies on the desk with not one mark left to read', !['**', '## ', '> ', '---'].some((m) => read.includes(m)), read)
+  // The first line was a heading, so on the card it is the title of the note.
+  check('its heading is the title of the card, in words alone', (await js(`${card}.querySelector('h3').textContent`)) === 'Trip to Bergen')
+  check('the numbered lines, the quote and the line across are all drawn there', (await js(`['nl-number', 'nl-quote', 'nl-rule'].filter((c) => ${card}.querySelector('.' + c)).join(',')`)) === 'nl-number,nl-quote,nl-rule', await js(`${card}.querySelector('.card-body').innerHTML`))
+  check('the words that were marked bold are bold on the card', (await js(`!!${card}.querySelector('strong')`)) === true)
+  check('the title of the pile under it says the words alone', (await js(`[...document.querySelectorAll('.pile')].some((e) => e.textContent.includes('## '))`)) === false)
   await shot('markdown-card')
 }

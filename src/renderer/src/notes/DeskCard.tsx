@@ -92,8 +92,8 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
       <div className="card-body">
         {shown.map((l, i) =>
           l.ticked === undefined ? (
-            <div key={i} className={cx(/^\u2022 /.test(l.text) && 'li')}>
-              {l.text ? <Words text={l.text.replace(/^\u2022 /, '')} lit={lit} onTopic={act.topic} /> : '\u00a0'}
+            <div key={i} className={cx(l.kind === 'list' && 'li', l.kind && l.kind !== 'list' && `nl-${l.kind}`, !!l.level && `nl-h${l.level}`)} data-n={l.n ? `${l.n}.` : undefined}>
+              {l.text ? <Words text={l.text} lit={lit} onTopic={act.topic} /> : '\u00a0'}
             </div>
           ) : (
             <div key={i} className={cx('tick', l.ticked && 'done')}>

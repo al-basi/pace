@@ -15,6 +15,7 @@ import {
   fold,
   indent,
   levelOf,
+  MARKED,
   noHistory,
   numbers,
   pieces,
@@ -89,8 +90,6 @@ const swap = (lines: Line[], at: number, line: Line): Line[] => {
 
 /** The element each shape inside a line is drawn with. */
 const TAGS: Record<Shape, string> = { bold: 'strong', italic: 'em', strike: 's', code: 'code', link: 'span' }
-/** A line with none of these characters can hold no shape, so the caret moving over it draws nothing again. */
-const INK = /[*_~`[]/
 const ONE_URL = /^https?:\/\/[^\s<>"]+$/
 
 // One registry for every sheet on the screen: the browser keeps highlights by name, not by field.
@@ -368,7 +367,7 @@ class Sheet {
     const was = this.open
     this.open = where ? where.to : null
     if (was?.line === this.open?.line && was?.at === this.open?.at) return
-    const stays = (spot: Spot | null) => !spot || !INK.test(this.lines[spot.line]?.text ?? '')
+    const stays = (spot: Spot | null) => !spot || !MARKED.test(this.lines[spot.line]?.text ?? '')
     if (stays(was) && stays(this.open)) return
     // The line is drawn again under the caret, so the caret is put back in the same place among the words.
     this.draw(this.open ?? undefined)

@@ -274,6 +274,45 @@
   cursor: pointer;
 }
 
+/* The same shapes where a note is only read: on a card, where there is no caret and the marks
+   are gone for good. A card clamps its lines, so nothing here is drawn beside the text. */
+.nl-head {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.nl-h1 {
+  font-size: 1.25em;
+}
+
+.nl-h2 {
+  font-size: 1.12em;
+}
+
+.nl-quote {
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--line-strong);
+  color: var(--muted);
+}
+
+.nl-number {
+  padding-inline-start: 18px;
+  text-indent: -18px;
+}
+
+.nl-number::before {
+  content: attr(data-n) '\00a0';
+  color: var(--muted);
+}
+
+.nl-rule {
+  height: 1px;
+  margin: 7px 0;
+  overflow: hidden;
+  background: var(--line-strong);
+  color: transparent;
+}
+
 /* Topics, web addresses and the words a search found. Drawn over the text itself,
    so the caret walks through them as if they were ordinary letters. */
 ::highlight(pl-topic) {

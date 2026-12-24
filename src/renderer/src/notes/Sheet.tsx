@@ -5,6 +5,7 @@ import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, L
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, type BackOn } from '../../../core/notes'
+import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
 import type { Action } from '../../../core/reducer'
 import type { ID, Note } from '../../../core/types'
@@ -230,7 +231,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
               return (
                 <button key={n.id} type="button" className="goes" onClick={() => onOpen(n.id)}>
                   {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
-                  <b>{noteParts(n.text).title || n.text.split('\n')[0]}</b>
+                  <b>{noteParts(n.text).title || bareLine(n.text.split('\n')[0])}</b>
                   <small>{why}</small>
                 </button>
               )
