@@ -52,6 +52,17 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
     if (focus && doc.notes.some((n) => n.id === focus.id)) setOpen({ id: focus.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  // Closing a note puts the keyboard back on the card it was opened from, not on nothing at all.
+  const was = useRef<ID | null>(null)
+  useEffect(() => {
+    if (open) {
+      was.current = open.id
+      return
+    }
+    const card = was.current && scroll.current?.querySelector<HTMLElement>(`[data-nav][data-id="${was.current}"]`)
+    was.current = null
+    if (card && document.activeElement === document.body) card.focus()
+  }, [open])
 
   const known = topics(doc)
   const topic = known.find((x) => `#${x}` === chosen)
@@ -96,8 +107,9 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   // Narrowed to one pile or to what was found, the whole of it must be reachable.
   const rest = chosen || found ? list.slice(atOnce).map((x) => x.note) : []
   // A large card in a short window would be cut off at the foot: there, all of them are small
-  // and stand side by side, so a short desk still holds more than one note.
-  const grand = room.height >= 460
+  // and stand side by side, so a short desk still holds more than one note. The paper and a large
+  // card together take about 400 px, so under that much again there is no room for a second row.
+  const grand = room.height >= 560
   const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0)
 
   const act: CardActions = {
@@ -160,7 +172,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           {rest.length > 0 && <Older notes={rest} byMonth={!found} lit={lit} onOpen={(id) => setOpen({ id })} />}
         </div>
 
-        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} />
+        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} width={room.width} />
 
         {openNote && (
           <Sheet
@@ -183,11 +195,6 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 }
 
 /**
- * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
- * there it grows a card at a time until one is cut, and stops just under that. A card half
- * under the edge says less than no card at all.
- */
-/**
  * The arrows walk from note to note by where it lies, not by its place in the page: the cards
  * stand in columns, so the one under this one is rarely the next one written.
  */
@@ -208,6 +215,11 @@ function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   next.scrollIntoView({ block: 'nearest' })
 }
 
+/**
+ * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
+ * there it grows a card at a time until one is cut, and stops just under that. A card half
+ * under the edge says less than no card at all.
+ */
 function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most: number, when: string): number {
   const [fits, setFits] = useState(guess)
   const cut = useRef(Infinity)
@@ -303,20 +315,41 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
 
 const name = (x: string) => (x === 'Everything else' ? t('Everything else') : x)
 
+const CHIP_GAP = 8
+/** Under this a chip cannot hold even a short code, so rows grow no wider than they must. */
+const CHIP_ROOM = 150
+
+/** Chips per row, so that both rows come out even and there are never more than two. */
+function chipsPerRow(count: number, width: number): number {
+  const fit = Math.max(1, Math.floor((width + CHIP_GAP) / (CHIP_ROOM + CHIP_GAP)))
+  return Math.ceil(count / Math.min(2, Math.max(1, Math.ceil(count / fit))))
+}
+
+/** The full name where it fits, else the class code. Neither: the mark and the hover still name it. */
+function chipLabel(full: string, code: string | undefined, room: number): string {
+  const wide = (s: string) => s.length * 6.6 + 4
+  if (room >= wide(full)) return full
+  return code && room >= wide(code) ? code : ''
+}
+
 /** One pile per class along the foot, and one for everything else. */
-function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean }) {
+function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean; width: number }) {
   const { doc, tz, today, dispatch } = useStore()
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
   // Past six, a pile card would be too narrow to say anything, so they all become chips.
   const big = tall && all.length <= 6
+  const perRow = chipsPerRow(all.length, width)
+  // What a chip has left for a name once the mark, the count and the padding have had their share.
+  const room = (width - (perRow - 1) * CHIP_GAP) / perRow - 76
   // With no classes there is only "Everything else", and one pile says nothing.
   if (!doc.subjects.some((s) => !s.archived)) return null
   return (
-    <div className="piles" role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
+    <div className={cx('piles', big && 'tall')} style={big ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
       {all.map((p) => {
         const exam = p.subject?.examAt ? dayKey(p.subject.examAt, tz) : undefined
         const count = found ? p.found! : p.notes.length
+        const label = chipLabel(name(p.name), p.subject?.code, room)
         return (
           <button
             key={p.id}
@@ -338,8 +371,8 @@ function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[];
           >
             <span className="pile-head">
               {p.subject ? <ClassMark s={p.subject} size={big ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
-              {!big && <b>{name(p.name)}</b>}
-              <i>{count || ''}</i>
+              {!big && label && <b>{label}</b>}
+              <i>{count}</i>
             </span>
             {big && (
               <>

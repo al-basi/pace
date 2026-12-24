@@ -2,7 +2,7 @@
 // It says how it understood the line before it is kept, and a guess can be refused.
 
 import { CornerDownLeft, ListTodo, Maximize2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { guessClass, noteWords, type Lecture } from '../../../core/desk'
 import { hasTopic, readThought, thoughtAction } from '../../../core/notes'
 import { fmtTime } from '../../../core/time'
@@ -17,6 +17,26 @@ import { dayText } from './tasks'
 
 /** What a first day looks like: three lines, and what each becomes. */
 const TRIES = ['Room 214 on Thursday, not 112', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
+
+/**
+ * A half-written thought waits where it was left. Changing screen takes the paper off the page and
+ * closing the window takes it off the machine, so what is on it lives outside both until it is kept.
+ */
+const DRAFT = 'pace.draft.'
+const readDraft = (where: string): string => {
+  try {
+    return localStorage.getItem(DRAFT + where) ?? ''
+  } catch {
+    return ''
+  }
+}
+const holdDraft = (where: string, text: string): void => {
+  try {
+    text ? localStorage.setItem(DRAFT + where, text) : localStorage.removeItem(DRAFT + where)
+  } catch {
+    // No store, no waiting draft. Nothing else about the paper changes.
+  }
+}
 
 interface Props {
   /** The pile that is open: what is written goes there unless the words say otherwise. */
@@ -33,26 +53,16 @@ interface Props {
 
 export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
-  // Where unsaved words wait: one place per pile, so a line meant for one class is not
-  // picked up by another, and none of it is lost when the screen changes or the window closes.
-  const where = `pace.newNote${subject ? `.${subject.id}` : topic ? `.#${topic}` : ''}`
-  const [text, setText] = useState(() => localStorage.getItem(where) ?? '')
+  // Beside a class the paper is that class's own; on the desk there is one.
+  const where = small ? `class.${subject?.id ?? ''}` : 'desk'
+  const [text, setTextNow] = useState(() => readDraft(where))
+  const setText = (v: string) => {
+    setTextNow(v)
+    holdDraft(where, v)
+  }
   const [refused, setRefused] = useState(false)
   const paper = useRef<PaperHandle>(null)
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
-  const write = (next: string) => {
-    setText(next)
-    if (next.trim()) localStorage.setItem(where, next)
-    else localStorage.removeItem(where)
-  }
-  // Another pile was opened: its own unsaved words belong on the paper now.
-  const was = useRef(where)
-  useEffect(() => {
-    if (was.current === where) return
-    was.current = where
-    setText(localStorage.getItem(where) ?? '')
-    setRefused(false)
-  }, [where])
 
   const read = readThought(text, 'note', doc.subjects, today)
   const guessed = read && !read.subjectId && !subject ? guessClass(read.text, doc.notes, words) : undefined
@@ -67,7 +77,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
     const noteId = newId()
     const whole = { ...read, text: large ? text.trim() : read.text, kind: (large ? 'note' : read.kind) as 'note' | 'todo' }
     dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id }, noteId, Date.now()))
-    write('')
+    setText('')
     setRefused(false)
     if (whole.kind === 'note') onKept(noteId)
     if (large) onOpen(noteId)
@@ -90,7 +100,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
         label={t('New note')}
         placeholder={t('What do you want to remember?')}
         onChange={(v) => {
-          write(v)
+          setText(v)
           if (!v.trim()) setRefused(false)
         }}
         onSubmit={() => keep()}
@@ -135,7 +145,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
       {!doc.notes.length && !has && (
         <div className="new-tries">
           {TRIES.map((x) => (
-            <button key={x} type="button" className="try" onClick={() => (write(x), paper.current?.focus())}>
+            <button key={x} type="button" className="try" onClick={() => (setText(x), paper.current?.focus())}>
               {t(x)}
             </button>
           ))}
