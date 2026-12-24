@@ -8,6 +8,14 @@ const { basename, join, resolve } = require('path')
 const Module = require('module')
 const real = require('electron')
 
+// Nothing may put an error box on the user's screen. Whoever reads the output may stop reading
+// (`| head`, a time limit): that is no error. Any other crash ends the run and says why.
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {})
+process.on('uncaughtException', (err) => {
+  console.error('CRASH', err)
+  real.app.exit(1)
+})
+
 const REPO = resolve(__dirname, '../../..')
 const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const script = process.argv.slice(2).find((a) => a.endsWith('.cjs') && resolve(a) !== __filename)

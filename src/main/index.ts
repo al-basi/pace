@@ -38,6 +38,10 @@ import { ownPictures } from './own-pictures'
 import { Store } from './store'
 import { startUpdates, type Updates } from './updates'
 
+// Started from a terminal that has since been closed, there is nobody to write to. That is no
+// reason to stop, or to show the student an error box.
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {})
+
 app.setName('Pace')
 // Windows shows notifications only for an app it can name: the installed one by its id, a development build by its file.
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'app.pace.calendar' : process.execPath)
@@ -46,6 +50,12 @@ app.commandLine.appendSwitch('lang', 'en-GB')
 const selfTestMode = process.argv.includes('--selftest')
 // Both modes run off-screen against demo data in a throwaway folder.
 const screenshotMode = process.argv.includes('--screenshots') || selfTestMode
+// A test that crashes ends there. It never leaves an error box on the screen of whoever runs it.
+if (screenshotMode)
+  process.on('uncaughtException', (err) => {
+    console.error('CRASH', err)
+    app.exit(1)
+  })
 if (process.env.PACE_DATA_DIR) app.setPath('userData', process.env.PACE_DATA_DIR)
 else if (!screenshotMode) bringOldData(join(app.getPath('appData'), 'Chroniq'), app.getPath('userData'))
 else {
