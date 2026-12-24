@@ -15,8 +15,10 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, has, win,
   // ---- What the cards show ----
   const cards = await js(`[...document.querySelectorAll('.desk-main .card')].slice(0, 6).map((c) => c.innerText.replace(/\\n+/g, ' / ')).join('\\n')`)
   check('no card shows a mark as a character', !/(\*\*|##|~~|\]\(http)/.test(cards), cards)
-  check('a heading is the title of its card', cards.includes('Reading week'), cards)
-  check('a note that is only a heading still shows its words', cards.includes('Only a heading'), cards)
+  // A note that starts with a heading is a page, and lies in the block of pages.
+  const plans = await js(`[...document.querySelectorAll('.page-row b')].map((e) => e.textContent).join(' / ')`)
+  check('a heading is the name of its page', plans.includes('Reading week'), plans)
+  check('a note that is only a heading still shows its words', plans.includes('Only a heading'), plans)
   await shot('md-look-cards-dark')
 
   // ---- Ctrl+K ----
@@ -31,7 +33,7 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, has, win,
   await wait(300)
 
   // ---- The message after a change ----
-  await press('.card', 'Reading week')
+  await press('.page-row', 'Reading week')
   await wait(700)
   check('the sheet opened for the message test', await has('.sheet .paper-write'))
   await press('.sheet .paper-write')

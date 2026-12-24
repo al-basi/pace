@@ -2,7 +2,7 @@
 // box that a screen reader can find and tick, and one Ctrl+Z takes a whole stretch back.
 //   npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
 module.exports = async (d) => {
-  const { js, key, check, wait, win, press, shot, doc } = d
+  const { js, key, check, wait, win, press, shot, doc, act } = d
   const chars = async (text) => {
     for (const ch of text) win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
     await wait(220)
@@ -147,11 +147,15 @@ module.exports = async (d) => {
 
   // ---- The same shapes where the note is only read ----
 
+  // A note that starts with a heading is a page and lies in the block of pages, not as a card.
+  check('it lies among the pages, by its name alone', (await js(`[...document.querySelectorAll('.page-row b')].map((e) => e.textContent).join('|')`)).includes('Trip to Bergen'))
+  const trip = (await doc()).notes.find((n) => n.text.startsWith('## Trip to Bergen'))
+  await act({ type: 'note/update', id: trip.id, patch: { text: trip.text.replace('## Trip', 'Trip').replace('1. pack', '## Before\n1. pack') } })
+  await wait(400)
   const card = `[...document.querySelectorAll('.card')].find((e) => e.textContent.includes('Bergen'))`
   const read = await js(`${card}.textContent`)
   check('the note lies on the desk with not one mark left to read', !['**', '## ', '> ', '---'].some((m) => read.includes(m)), read)
-  // The first line was a heading, so on the card it is the title of the note.
-  check('its heading is the title of the card, in words alone', (await js(`${card}.querySelector('h3').textContent`)) === 'Trip to Bergen')
+  check('its first line is the title of the card, in words alone', (await js(`${card}.querySelector('h3').textContent`)) === 'Trip to Bergen')
   check('the numbered lines, the quote and the line across are all drawn there', (await js(`['nl-number', 'nl-quote', 'nl-rule'].filter((c) => ${card}.querySelector('.' + c)).join(',')`)) === 'nl-number,nl-quote,nl-rule', await js(`${card}.querySelector('.card-body').innerHTML`))
   check('the words that were marked bold are bold on the card', (await js(`!!${card}.querySelector('strong')`)) === true)
   check('the title of the pile under it says the words alone', (await js(`[...document.querySelectorAll('.pile')].some((e) => e.textContent.includes('## '))`)) === false)

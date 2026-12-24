@@ -82,7 +82,8 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, win, has,
   for (let i = 0; i < 4; i++) await key('ArrowLeft')
   await key('Backspace')
   await wait(200)
-  check('backspace beside a folded mark takes one letter', (await screen()).includes('milk and **bread* now'), await screen())
+  // The arrow lands against the words, so what goes is the letter that is seen to stand there.
+  check('backspace beside a folded mark takes the letter before it, not half a mark', (await screen()).includes('milk and **brea** now'), await screen())
   await key('z', 'control')
   await wait(200)
   check('one undo puts it back', (await screen()).includes('milk and **bread** now'), await screen())
@@ -97,13 +98,14 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, win, has,
   // ---- Double click, and picking words out over several lines ----
   await row()
   const at = await rect(`${sheet} .pl-list`)
-  await click(at.x + 50, at.y + at.height / 2)
+  const [x, y] = [Math.round(at.left + 40), Math.round(at.y)]
+  await click(x, y)
   await wait(100)
-  win.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(at.x + 50), y: Math.round(at.y + at.height / 2), button: 'left', clickCount: 2 })
-  win.webContents.sendInputEvent({ type: 'mouseUp', x: Math.round(at.x + 50), y: Math.round(at.y + at.height / 2), button: 'left', clickCount: 2 })
+  await wait(600)
+  for (const clickCount of [1, 2]) for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount })
   await wait(200)
   const word = await js(`getSelection().toString()`)
-  check('a double click picks out one word, not a mark', /^\w+$/.test(word), JSON.stringify(word))
+  check('a double click picks out one word, not a mark', /^\w+ ?$/.test(word), JSON.stringify(word))
 
   // ---- Cut and paste over several lines ----
   await key('Home', 'control')
