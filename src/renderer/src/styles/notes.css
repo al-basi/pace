@@ -753,6 +753,11 @@ button.card-chip:hover {
   right: 8px;
 }
 
+/* Unless there is something there to press: a row keeps the room the tools will want. */
+.card.row:has(> footer .btn.small) > footer {
+  padding-right: 86px;
+}
+
 .card-tools .icon-btn {
   width: 26px;
   height: 26px;
