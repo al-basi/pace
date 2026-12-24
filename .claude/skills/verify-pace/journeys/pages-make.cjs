@@ -34,7 +34,7 @@ module.exports = async ({ doc, key, type, press, check, shot, js, wait, has, act
   const { notes, calendars } = await doc()
   const lisbon = notes.find((n) => n.text === '# Move to Lisbon').id
   await act({ type: 'todo/add', todo: { id: 'step-a', title: 'Call the landlord', createdAt: Date.now(), pageId: lisbon } })
-  check('adding a step says so', await has('.toasts', 'Step added'))
+  check('adding a step says so', await has('.toasts', 'To-do added'))
   const at = Date.now() + 2 * 864e5
   await act({ type: 'todo/plan', id: 'step-a', event: { id: 'ev-a', calendarId: calendars.find((c) => c.kind === 'local').id, title: 'Call the landlord', start: at, end: at + 36e5 } })
   await wait(300)

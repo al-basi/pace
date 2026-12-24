@@ -1,20 +1,21 @@
 // One line of a to-do list. Clicking its text opens it for editing: words, class, day, and time set aside.
 
-import { CalendarClock, CalendarPlus, FileUp, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, FileUp, NotebookPen, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { findNotes } from '../../../core/desk'
 import { saysMoment } from '../../../core/moments'
-import type { Task } from '../../../core/notes'
-import type { Page } from '../../../core/pages'
+import { noteName, type Task } from '../../../core/notes'
+import { dayOfTodo, isPage, madeOf, pagesOf, waitingSteps } from '../../../core/pages'
 import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import { timeFor } from '../../../core/todo-time'
-import type { Deadline, Subject, Todo } from '../../../core/types'
+import type { Deadline, ID, Note, Subject, Todo } from '../../../core/types'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { DateField, MomentField } from '../fields'
 import { t } from '../i18n'
 import { usePlanner } from '../planning'
 import { useStore } from '../store'
-import { Check, IconButton, Menu, colorVar, cx } from '../ui'
+import { Check, IconButton, Menu, colorVar, cx, refocus } from '../ui'
 import { useWaits } from './moment'
 
 export function dayText(day: string, today: string): string {
@@ -52,6 +53,46 @@ export const ClassTag = ({ s, mark }: { s: Subject; mark?: boolean }) => (
   </span>
 )
 
+/** How many notes to choose from at once. More are found by their words. */
+const OFFERED = 8
+
+/** Chooses the page or note something goes with. Pages stand first, since that is where to-dos mostly go. */
+export function NotePick({ value, notes, className, onPick }: { value?: Note; notes: Note[]; className?: string; onPick(note: Note | undefined): void }) {
+  const { doc, now, tz } = useStore()
+  const items = (words: string) => {
+    const newest = (list: Note[]) => [...list].sort((a, b) => b.createdAt - a.createdAt)
+    const found = words.trim() ? findNotes(words, notes, doc.subjects, now).map((f) => f.note) : [...newest(notes.filter(isPage)), ...newest(notes.filter((n) => !isPage(n)))]
+    const shown = found.slice(0, OFFERED).map((note) => ({ note, name: noteName(note.text) }))
+    const made = madeOf(shown, tz, doc.settings.hour12)
+    return [
+      ...(value && !words.trim() ? [{ label: t('No note'), onSelect: () => onPick(undefined) }] : []),
+      ...shown.map(({ note: n, name }) => ({ label: [name, made.get(n.id)].filter(Boolean).join(', '), checked: n.id === value?.id, onSelect: () => onPick(n) }))
+    ]
+  }
+  if (!notes.length) return null
+  return (
+    <Menu label={value ? t('Goes with {name}', { name: noteName(value.text) }) : t('Goes with a note')} find={t('Find a note')} items={items} className={cx('note-pick', className)} buttonClass="btn small">
+      <NotebookPen size={14} />
+      <span>{value ? noteName(value.text) : t('Note')}</span>
+    </Menu>
+  )
+}
+
+/**
+ * Says where a step went. With no day it waits for the steps before it, so it is not in the list
+ * it was just written or picked in, and that must not look like lost work. True when it does.
+ */
+export function useStepNews() {
+  const { doc, today, tz, nextOf, toast } = useStore()
+  return (todo: Todo): boolean => {
+    const note = doc.notes.find((n) => n.id === todo.pageId)
+    const todos = doc.todos.some((x) => x.id === todo.id) ? doc.todos.map((x) => (x.id === todo.id ? todo : x)) : [...doc.todos, todo]
+    if (!note || !waitingSteps(todos, pagesOf(doc.notes), dayOfTodo(doc.events, today, tz, nextOf)).has(todo.id)) return false
+    toast(t('It comes up after the other steps of {name}.', { name: noteName(note.text) }))
+    return true
+  }
+}
+
 /** Sets time aside for a to-do. */
 function useFindTime() {
   const { doc, visible, tz, dispatch, toast } = useStore()
@@ -79,7 +120,7 @@ interface RowProps {
   open?: boolean
 }
 
-export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} page={task.page} {...rest} /> : <HandInRow task={task} {...rest} />)
+export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} about={task.about} {...rest} /> : <HandInRow task={task} {...rest} />)
 
 function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClass }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
@@ -129,10 +170,11 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClas
   )
 }
 
-function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string; page?: Page } & Omit<RowProps, 'task'>) {
+function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string; about?: { id: ID; name: string } } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
   const ui = useUi()
   const findTime = useFindTime()
+  const stepNews = useStepNews()
   const waitsFor = useWaits()
   const [editing, setEditing] = useState(!!open)
   const row = useRef<HTMLLIElement>(null)
@@ -149,7 +191,11 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
   const waits = todo.dueOn || todo.doneAt ? undefined : waitsFor(todo.waits)
   // Time that has gone by unused is no plan any more, and new time can be found.
   const planned = event && !event.allDay && (todo.doneAt || event.end > Date.now()) ? event : null
-  const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'waits'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
+  const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'waits' | 'pageId'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
+  const goWith = (note?: Note) => {
+    update({ pageId: note?.id })
+    if (stepNews({ ...todo, pageId: note?.id })) refocus(row.current?.closest('ul') ?? null)
+  }
   const check = <Check small checked={!!todo.doneAt} onChange={(done) => dispatch({ type: 'todo/done', id: todo.id, done, at: Date.now() })} />
   const remove = (
     <IconButton label={t('Remove {name}', { name: todo.title })} className="on-hover" onClick={() => dispatch({ type: 'todo/remove', id: todo.id })}>
@@ -166,6 +212,7 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
           <div>
             <ClassSelect value={todo.subjectId} onChange={(subjectId) => update({ subjectId })} />
             <DateField value={todo.dueOn ?? ''} clearable onCommit={(v) => update({ dueOn: v || undefined })} aria-label={t('Due')} />
+            <NotePick value={doc.notes.find((n) => n.id === todo.pageId)} notes={doc.notes} onPick={goWith} />
             {waits && (
               <button type="button" className="btn small" onClick={() => update({ waits: undefined })}>
                 <X size={14} />
@@ -189,10 +236,10 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
         <button type="button" className="row-title" title={todo.title} onClick={() => setEditing(true)}>
           <b>{todo.title}</b>
         </button>
-        {/* A step says which plan it is part of, and that name is the way to the plan. */}
-        {page && (
-          <button type="button" className="row-page" title={t('Open {name}', { name: page.name })} onClick={() => ui.openNotes(page.note.id)}>
-            {page.name}
+        {/* It says which page or note it goes with, and that name is the way there. */}
+        {about && (
+          <button type="button" className="row-page" title={t('Open {name}', { name: about.name })} onClick={() => ui.openNotes(about.id)}>
+            {about.name}
           </button>
         )}
         {/* One that waits for an event says which, unless its own words do, or nobody knows why it stands there. */}
