@@ -18,6 +18,26 @@ import { dayText } from './tasks'
 /** What a first day looks like: three lines, and what each becomes. */
 const TRIES = ['Room 214 on Thursday, not 112', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
 
+/**
+ * A half-written thought waits where it was left. Changing screen takes the paper off the page and
+ * closing the window takes it off the machine, so what is on it lives outside both until it is kept.
+ */
+const DRAFT = 'pace.draft.'
+const readDraft = (where: string): string => {
+  try {
+    return localStorage.getItem(DRAFT + where) ?? ''
+  } catch {
+    return ''
+  }
+}
+const holdDraft = (where: string, text: string): void => {
+  try {
+    text ? localStorage.setItem(DRAFT + where, text) : localStorage.removeItem(DRAFT + where)
+  } catch {
+    // No store, no waiting draft. Nothing else about the paper changes.
+  }
+}
+
 interface Props {
   /** The pile that is open: what is written goes there unless the words say otherwise. */
   subject?: Subject
@@ -33,7 +53,13 @@ interface Props {
 
 export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
-  const [text, setText] = useState('')
+  // Beside a class the paper is that class's own; on the desk there is one.
+  const where = small ? `class.${subject?.id ?? ''}` : 'desk'
+  const [text, setTextNow] = useState(() => readDraft(where))
+  const setText = (v: string) => {
+    setTextNow(v)
+    holdDraft(where, v)
+  }
   const [refused, setRefused] = useState(false)
   const paper = useRef<PaperHandle>(null)
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
