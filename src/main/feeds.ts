@@ -1,5 +1,6 @@
 // Fetching subscribed calendars. A failed fetch never replaces the last good copy.
 
+import { keepIds } from '../core/feed-ids'
 import { parseIcs } from '../core/ical'
 import type { FeedData } from '../core/types'
 
@@ -14,15 +15,24 @@ export function normalizeUrl(input: string): string {
     throw new Error('That does not look like a link. Paste the full iCal address, starting with https://')
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only http(s) and webcal links are supported.')
+  // TimeEdit has the calendar next to the page a student copies the address of.
+  if (/(^|\.)timeedit\.net$/.test(parsed.hostname)) parsed.pathname = parsed.pathname.replace(/(\/ri[^/]*)\.html$/, '$1.ics')
   return parsed.toString()
 }
 
-export async function fetchFeed(url: string, now: number): Promise<FeedData> {
+/** Everything the links have, as one calendar. One that fails fails them all, so no term goes missing unsaid. */
+export async function fetchAll(links: string[], now: number, last?: FeedData, ask: typeof fetch = fetch): Promise<FeedData> {
+  const parts = await Promise.all(links.map((url) => fetchFeed(url, now, ask)))
+  const timezone = parts.find((p) => p.timezone)?.timezone
+  return keepIds(parts.length === 1 ? parts[0] : { events: parts.flatMap((p) => p.events), fetchedAt: now, ...(timezone ? { timezone } : {}) }, last)
+}
+
+export async function fetchFeed(url: string, now: number, ask: typeof fetch = fetch): Promise<FeedData> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 25_000)
   let text: string
   try {
-    const res = await fetch(normalizeUrl(url), {
+    const res = await ask(normalizeUrl(url), {
       signal: controller.signal,
       redirect: 'follow',
       headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': USER_AGENT }

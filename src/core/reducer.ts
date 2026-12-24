@@ -11,10 +11,12 @@ import { tickLine } from './notes'
 import { localEventTimes } from './occurrences'
 import { carryName } from './pages'
 import { resolveProposal } from './proposals'
+import type { TakeOver } from './take-over'
 import { newId } from './util'
 
 export type Action =
-  | { type: 'calendar/add'; calendar: Calendar }
+  /** `instead`: the calendars it does the work of. They are hidden and kept, and what was written on their events comes along. */
+  | { type: 'calendar/add'; calendar: Calendar; instead?: TakeOver }
   | { type: 'calendar/update'; id: string; patch: Partial<Calendar> }
   | { type: 'calendar/remove'; id: string }
   | { type: 'event/add'; event: LocalEvent }
@@ -101,7 +103,7 @@ export type Action =
 export function undoLabel(a: Action): string | null {
   switch (a.type) {
     case 'calendar/add': return 'Calendar added'
-    case 'calendar/update': return 'visible' in a.patch && Object.keys(a.patch).length === 1 ? null : 'Calendar changed'
+    case 'calendar/update': return 'shown' in a.patch ? 'Timetable changed' : 'visible' in a.patch && Object.keys(a.patch).length === 1 ? null : 'Calendar changed'
     case 'calendar/remove': return 'Calendar removed'
     case 'event/add': return 'Event added'
     case 'event/update': return 'Event changed'
@@ -174,8 +176,19 @@ const HABIT_DAYS = 1100
 
 export function reduce(doc: Doc, a: Action): Doc {
   switch (a.type) {
-    case 'calendar/add':
-      return { ...doc, calendars: [...doc.calendars, a.calendar] }
+    case 'calendar/add': {
+      if (!a.instead) return { ...doc, calendars: [...doc.calendars, a.calendar] }
+      const { calendars, overlays, keys } = a.instead
+      const withNew = (ids: string[]) => (ids.some((id) => calendars.includes(id)) ? [...ids, a.calendar.id] : ids)
+      return {
+        ...doc,
+        calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : c)), a.calendar],
+        events: doc.events.map((e) => (e.linkedLectureKeys?.some((k) => keys[k]) ? { ...e, linkedLectureKeys: e.linkedLectureKeys.map((k) => keys[k] ?? k) } : e)),
+        overlays: { ...overlays, ...doc.overlays },
+        views: doc.views.map((v) => (v.calendarIds ? { ...v, calendarIds: withNew(v.calendarIds).filter((id) => !calendars.includes(id)) } : v)),
+        subjects: doc.subjects.map((s) => ({ ...s, rule: { ...s.rule, calendarIds: withNew(s.rule.calendarIds) } }))
+      }
+    }
     case 'calendar/update':
       return { ...doc, calendars: doc.calendars.map((c) => (c.id === a.id ? { ...c, ...a.patch, id: c.id, kind: c.kind } : c)) }
     case 'calendar/remove':

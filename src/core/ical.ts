@@ -1,6 +1,7 @@
 // Minimal, forgiving iCalendar (RFC 5545) reader. It extracts what a calendar
 // view needs from VEVENTs and never throws on odd input: bad lines are skipped.
 
+import { makeIds } from './feed-ids'
 import type { FeedData, FeedEvent, IcalTime } from './types'
 import { isValidTimeZone } from './time'
 
@@ -119,6 +120,13 @@ export function parseDuration(value: string): number | null {
   return m[1] === '-' ? -ms : ms
 }
 
+/** Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture". */
+function oneLine(title: string): string {
+  const lines = title.split('\n').map((s) => s.trim()).filter(Boolean)
+  const said = (line: string, before: string) => line.toLowerCase().split(/\s+/).every((w) => before.toLowerCase().includes(w))
+  return lines.filter((line, i) => !i || !said(line, lines.slice(0, i).join(' '))).join(' ')
+}
+
 export function parseIcs(text: string): FeedData {
   // Some programs start the file with a byte order mark.
   const lines = unfold(text.replace(/^\uFEFF/, ''))
@@ -126,6 +134,8 @@ export function parseIcs(text: string): FeedData {
   let name: string | undefined
   let timezone: string | undefined
   let sawCalendar = false
+  /** TP numbers its events anew every time it is asked. */
+  let looseIds = false
 
   // First pass for calendar-level defaults, since they may appear after events.
   for (const raw of lines) {
@@ -136,7 +146,8 @@ export function parseIcs(text: string): FeedData {
     } else if (raw.startsWith('X-WR-CALNAME')) {
       const l = parseLine(raw)
       if (l) name = unescapeText(l.value).trim()
-    } else if (/^BEGIN:VCALENDAR/i.test(raw)) sawCalendar = true
+    } else if (/^PRODID:.*\/\/TP\b/i.test(raw)) looseIds = true
+    else if (/^BEGIN:VCALENDAR/i.test(raw)) sawCalendar = true
   }
   if (!sawCalendar) throw new Error('Not an iCalendar file (missing BEGIN:VCALENDAR)')
 
@@ -188,8 +199,7 @@ export function parseIcs(text: string): FeedData {
         cur.uid = l.value.trim()
         break
       case 'SUMMARY':
-        // Titles are one line; NTNU's TP puts line breaks inside them.
-        cur.summary = unescapeText(l.value).replace(/\s*\n\s*/g, ' ').trim()
+        cur.summary = oneLine(unescapeText(l.value))
         break
       case 'DESCRIPTION':
         cur.description = unescapeText(l.value).trim()
@@ -235,7 +245,7 @@ export function parseIcs(text: string): FeedData {
         break
     }
   }
-  const data: FeedData = { events, fetchedAt: 0 }
+  const data: FeedData = { events: looseIds ? makeIds(events) : events, fetchedAt: 0 }
   if (name) data.name = name
   if (timezone) data.timezone = timezone
   return data

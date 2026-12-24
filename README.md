@@ -61,8 +61,8 @@ To look around without your own data, choose "Try the demo week" on first start,
 
 ## First steps
 
-1. **Add your timetable.** Open Settings, Calendars, "Add a calendar", choose "Subscribe by link" and paste the iCal link.
-   - Your school's timetable: look for export, subscribe or iCal there, and copy the link.
+1. **Add your timetable.** Open Settings, Calendars, "Add a calendar", and "My school". Choose your school and Pace fetches the timetable of your classes, then asks which groups are yours. New classes and new terms come by themselves. So far this works for eleven Norwegian schools on TP.
+   - Any other school: choose "By link". Look for export, subscribe or iCal in its timetable and copy the link. With TimeEdit, the address of the page is enough.
    - Google Calendar: Settings, pick the calendar, copy "Secret address in iCal format".
 2. **Accept the suggested classes.** Pace finds course codes such as `MATH2100` and offers to create classes. Rename them and pick colours.
 3. **Tick off lectures** when you have gone through them. "Done" always means *you* ticked it; nothing is marked automatically unless you turn on "Count attended lectures as done automatically" for a class.
@@ -95,7 +95,7 @@ Your calendar lives in the app's data folder (Settings, Data and templates, "Sho
 
 Saving is automatic and atomic. The previous save is kept as `pace.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
-The only network traffic is fetching the calendars you subscribe to, reading your school's Canvas if you connect it, asking GitHub for a newer version (this can be switched off), and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background pictures are kept one folder up, outside `data`, and are not in backups.
+The only network traffic is fetching the calendars you subscribe to (your school's timetable is asked for by class code, with nothing about you), reading your school's Canvas if you connect it, asking GitHub for a newer version (this can be switched off), and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background pictures are kept one folder up, outside `data`, and are not in backups.
 
 ## How the code is organised
 

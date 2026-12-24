@@ -18,6 +18,12 @@ export interface Calendar {
   kind: CalendarKind
   /** Subscribed calendars only. Empty for calendars imported from a file. */
   url?: string
+  /** Filled in by this school from the codes of the classes, instead of from a link. */
+  school?: string
+  /** The calendar that does its work now. This one is kept as a backup, and hidden it counts for nothing. */
+  replacedBy?: ID
+  /** Titles the student chose to see or to leave out. The rest is up to `activitiesOf`. */
+  shown?: Record<string, boolean>
   lastFetched?: number
   lastError?: string
 }
