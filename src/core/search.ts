@@ -1,7 +1,7 @@
 // Finds things by what is written in them: notes, to-dos, hand-ins, classes,
 // events and announcements. Every word has to match, in any order.
 
-import { fold, wordHit, wordsIn } from './desk'
+import { fold, joinedHit, wordHit, wordsIn } from './desk'
 import type { CanvasAnnouncement } from './canvas'
 import type { Doc, Occurrence } from './types'
 
@@ -22,7 +22,7 @@ export type Hit = {
 const misspelled = (word: string, written: string[]) => {
   if (word.length <= 3) return 0
   let best = 0
-  for (const w of written) best = Math.max(best, wordHit(word, w))
+  written.forEach((w, i) => (best = Math.max(best, wordHit(word, w), i ? joinedHit(word, written[i - 1], w) : 0)))
   return best > 0.4 ? best : 0
 }
 

@@ -80,6 +80,9 @@ export function wordHit(asked: string, written: string): number {
   return 0
 }
 
+/** A forgotten space: "formulashet" for "formula sheet". How well two words standing together answer one. */
+export const joinedHit = (asked: string, first: string, second: string): number => (asked.length > 6 && near(asked, first + second, asked.length > 7 ? 2 : 1) ? 0.5 : 0)
+
 // ---- Which lecture a note belongs to ----
 
 export interface Lecture {
@@ -252,6 +255,11 @@ export function findNotes(query: string, notes: Note[], subjects: Subject[], now
         const h = wordHit(q, w)
         if (h > best) (best = h), (top = [w])
         else if (h && h === best) top.push(w)
+      }
+      // Only when no word answers by itself: then two of them may have been written as one.
+      if (!best) {
+        const i = written.findIndex((w, i) => i > 0 && joinedHit(q, written[i - 1], w))
+        if (i > 0) (best = joinedHit(q, written[i - 1], written[i])), (top = [written[i - 1], written[i]])
       }
       for (const w of top) hits.add(w)
       // The class a note is in, and the month it was written, answer more quietly than its words.

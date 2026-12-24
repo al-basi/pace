@@ -102,10 +102,10 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 
   // Three columns need a wide window. The taller it is, the more lies open.
   const columns = room.width >= 900 ? 3 : room.width >= 540 ? 2 : 1
-  const atOnce = useFit(scroll, openCount(room.height, columns), list.length, `${columns} ${room.height} ${chosen} ${find}`)
-  const lies = list.slice(0, atOnce)
-  // Narrowed to one pile or to what was found, the whole of it must be reachable.
-  const rest = chosen || found ? list.slice(atOnce).map((x) => x.note) : []
+  const lies = useFit(scroll, openCount(room.height, columns), list, `${columns} ${room.height} ${chosen} ${find}`)
+  // Whatever does not lie open waits further down, by month. What was found keeps its order: the best first.
+  const under = list.filter((x) => !lies.includes(x)).map((x) => x.note)
+  const rest = found ? under : under.sort((a, b) => b.createdAt - a.createdAt)
   // A large card in a short window would be cut off at the foot: there, all of them are small
   // and stand side by side, so a short desk still holds more than one note. The paper and a large
   // card together take about 400 px, so under that much again there is no room for a second row.
@@ -215,33 +215,32 @@ function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   next.scrollIntoView({ block: 'nearest' })
 }
 
+/** How many notes too long for the room left are passed over before the desk is full. */
+const PASSED = 5
+
 /**
- * How many cards fit whole. A guess from the sizes alone is near enough to start with; from
- * there it grows a card at a time until one is cut, and stops just under that. A card half
- * under the edge says less than no card at all.
+ * The cards that fit whole, since a card half under the edge says less than no card at all.
+ * A guess from the sizes alone is near enough to start with. From there a card at a time is
+ * laid down, and one that is too long for the room left gives its place to the next.
  */
-function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, most: number, when: string): number {
-  const [fits, setFits] = useState(guess)
-  const cut = useRef(Infinity)
-  const was = useRef(when)
-  if (was.current !== when) {
-    was.current = when
-    cut.current = Infinity
-  }
+function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, list: DeskNote[], when: string): DeskNote[] {
+  const key = `${when} ${list.slice(0, 40).map((x) => x.note.id + x.note.text.length).join()}`
+  const [last, setFit] = useState({ key, count: guess, long: [] as ID[] })
+  const fit = last.key === key ? last : { key, count: guess, long: [] }
+  const lies = list.filter((x) => !fit.long.includes(x.note.id)).slice(0, fit.count)
   useLayoutEffect(() => {
     const el = box.current
     if (!el || el.scrollTop) return
     const floor = el.getBoundingClientRect().bottom
-    const cards = [...el.querySelectorAll('.desk-grid .card')]
-    const over = cards.filter((c) => c.getBoundingClientRect().bottom > floor).length
-    if (over) {
-      cut.current = Math.min(cut.current, cards.length)
-      setFits(Math.max(1, cards.length - over))
-    } else if (cards.length === fits && fits < most && fits + 1 < cut.current) setFits(fits + 1)
+    const cut = new Set([...el.querySelectorAll<HTMLElement>('.desk-grid .card')].filter((c) => c.getBoundingClientRect().bottom > floor).map((c) => c.dataset.id))
+    // Cards are laid in order and never move the ones before them, so all up to the first cut one stay.
+    const i = lies.findIndex((x, at) => at > 0 && cut.has(x.note.id))
+    if (i > 0) setFit({ key, count: i, long: [...fit.long, lies[i].note.id] })
+    else if (lies.length === fit.count && fit.count < 40 && fit.long.length < PASSED) setFit({ ...fit, count: fit.count + 1 })
     // Measured only when something that changes the fit changes: not on every letter typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guess, most, when, fits])
-  return Math.min(fits, most)
+  }, [key, fit.count, fit.long.length])
+  return lies
 }
 
 /** About how far down the paper and the large card reach, so the column beside them holds more. */
@@ -279,8 +278,8 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
   const [most, setMost] = useState(200)
   const rows: { head: string; notes: Note[] }[] = []
   for (const n of notes.slice(0, most)) {
-    const d = new Date(n.createdAt)
-    const head = byMonth ? `${t(MONTHS[d.getMonth()])}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}` : t('Also')
+    const [year, month] = dayKey(n.createdAt, tz).split('-')
+    const head = byMonth ? `${t(MONTHS[Number(month) - 1])}${today.startsWith(year) ? '' : ` ${year}`}` : t('Also')
     if (rows.at(-1)?.head !== head) rows.push({ head, notes: [] })
     rows.at(-1)!.notes.push(n)
   }

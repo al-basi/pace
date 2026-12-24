@@ -673,7 +673,8 @@ input.panel-title:hover {
 
 .toasts {
   position: fixed;
-  bottom: 18px;
+  /* On the desk it stands above the piles: notes are kept all the time there, and it must not hide them. */
+  bottom: calc(anchor(--piles top, 0px) + 18px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;

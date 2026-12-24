@@ -3,7 +3,7 @@
 
 import { CalendarClock, Check as Tick, ListTodo, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useRef } from 'react'
-import type { DeskWhy } from '../../../core/desk'
+import { fold, type DeskWhy } from '../../../core/desk'
 import { noteLines, noteParts } from '../../../core/notes'
 import { dayKey } from '../../../core/time'
 import type { Note } from '../../../core/types'
@@ -58,7 +58,7 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
   const { title, body, from } = noteParts(note.text)
   const lines = noteLines(body)
   // When something was looked for, the line that has it comes first.
-  const skip = lit?.size ? lines.findIndex((l) => l.text.split(/[^\p{L}\p{N}]+/u).some((w) => lit.has(w.toLowerCase()))) : -1
+  const skip = lit?.size ? lines.findIndex((l) => l.text.split(/[^\p{L}\p{N}]+/u).some((w) => lit.has(fold(w)))) : -1
   const shown = skip > (size === 'L' ? 4 : 1) ? lines.slice(size === 'L' ? skip - 1 : skip) : lines
   const isBack = !!note.showOn && note.showOn <= today
   const open = () => !window.getSelection()?.toString() && act.open(note, card.current!.getBoundingClientRect())

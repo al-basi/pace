@@ -116,6 +116,18 @@ describe('what goes with a note', () => {
   })
 })
 
+describe('a forgotten space', () => {
+  const kept = [
+    { id: 'a', text: 'Bring the formula sheet on Friday', createdAt: 2 },
+    { id: 'b', text: 'The form of a sheet of paper', createdAt: 1 }
+  ]
+  it('finds two words that were asked for as one, and lights both', () => {
+    const found = findNotes('formulashet', kept, [], 3)
+    expect(found.map((f) => f.note.id)).toEqual(['a'])
+    expect([...found[0].hits].sort()).toEqual(['formula', 'sheet'])
+  })
+})
+
 describe('finding a note', () => {
   const kept = [
     note('Exam: what he said to look at\nLagrange multipliers, most people forget the case where the gradient is zero. #exam', { subjectId: 'm', createdAt: now - 20 * HOUR }),

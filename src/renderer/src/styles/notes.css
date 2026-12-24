@@ -471,9 +471,19 @@
   height: var(--mark);
 }
 
+/* In a list a note without a class keeps the room of a mark, so every line starts at the same place. */
+.desk-line .class-mark.loose,
+.goes .class-mark.loose {
+  --mark: 16px;
+  flex: none;
+  margin-right: 4px;
+  background: radial-gradient(circle, currentColor 2.5px, transparent 3px);
+}
+
 /* ---- The piles along the foot ---- */
 /* Chips stand in a grid, so two rows come out even instead of one wide chip under seven narrow ones. */
 .piles {
+  anchor-name: --piles;
   display: grid;
   gap: 8px;
   flex: none;
@@ -643,6 +653,7 @@
   z-index: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--gap);
   border-radius: var(--r);
   animation: view-in var(--fast) var(--ease);
@@ -1060,27 +1071,39 @@ li.editing > .check {
   }
 }
 
+/* Beside a column of words this narrow, what is about the note stands under it instead. */
+@container stage (max-width: 900px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .beside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sheet-scroll {
+    padding-bottom: 16px;
+  }
+}
+
 @container stage (max-width: 760px) {
   .desk {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+
+/* No room side by side: the notes fill the page, and the to-dos start at its foot. */
+@container stage (max-width: 600px) {
+  .desk {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(0, auto);
+    grid-template-rows: calc(100% - 52px - var(--gap)) auto;
     overflow-y: auto;
     scrollbar-width: none;
   }
 
   .desk-tasks {
-    max-height: 320px;
-  }
-
-  .desk-scroll {
-    overflow: visible;
-  }
-
-  .sheet {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .beside {
-    display: none;
+    order: 1;
   }
 }
