@@ -64,6 +64,12 @@ export function DeskCard({ note, lit, act, row }: CardProps) {
   const shown = skip > 1 ? lines.slice(skip) : lines
   const isBack = !!note.showOn && note.showOn <= today
   const open = () => !window.getSelection()?.toString() && act.open(note, card.current!.getBoundingClientRect())
+  // A row that is about to go takes the keyboard with it, so it hands it to its neighbour first.
+  const handOn = () => {
+    const all = Array.from((card.current!.closest('.desk-board') ?? document).querySelectorAll('[data-nav]')) as HTMLElement[]
+    const i = all.indexOf(card.current!)
+    ;(all[i + 1] ?? all[i - 1])?.focus()
+  }
 
   return (
     <article
@@ -79,10 +85,12 @@ export function DeskCard({ note, lit, act, row }: CardProps) {
       onClick={(e) => !(e.target as HTMLElement).closest('button') && open()}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
-        if (e.key === 'Enter') (e.preventDefault(), open())
-        else if (e.key === 'p' || e.key === 'P') act.pin(note)
-        else if (e.key === 't' || e.key === 'T') act.toTodo(note)
-        else if (e.key === 'Delete' || e.key === 'Backspace') act.remove(note)
+        // A key the row answers is the row's alone: "t" anywhere else is the way to today.
+        const mine = (did: () => void) => (e.preventDefault(), e.stopPropagation(), did())
+        if (e.key === 'Enter') mine(open)
+        else if (e.key === 'p' || e.key === 'P') mine(() => act.pin(note))
+        else if (e.key === 't' || e.key === 'T') mine(() => (handOn(), act.toTodo(note)))
+        else if (e.key === 'Delete' || e.key === 'Backspace') mine(() => (handOn(), act.remove(note)))
       }}
     >
       {title && (
