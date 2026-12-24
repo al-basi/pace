@@ -81,7 +81,7 @@ export function wordHit(asked: string, written: string): number {
 }
 
 /** A forgotten space: "formulashet" for "formula sheet". How well two words standing together answer one. */
-export const joinedHit = (asked: string, first: string, second: string): number => (asked.length > 6 && near(asked, first + second, asked.length > 7 ? 2 : 1) ? 0.5 : 0)
+export const joinedHit = (asked: string, first: string, second: string): number => (asked.length > 6 && Math.abs(first.length + second.length - asked.length) < 3 && near(asked, first + second, asked.length > 7 ? 2 : 1) ? 0.5 : 0)
 
 // ---- Which lecture a note belongs to ----
 

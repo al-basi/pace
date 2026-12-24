@@ -58,11 +58,7 @@ describe('Ctrl+K', () => {
 
   // A clock reading alone says more about what else the machine is doing, so the word that
   // is nowhere is timed against the same search for a word that is, in the same run.
-  const took = (query: string) => {
-    const t0 = performance.now()
-    for (let i = 0; i < 3; i++) search(query, { doc, occurrences: [], now: Date.now() })
-    return (performance.now() - t0) / 3
-  }
+  const took = (query: string) => best(() => search(query, { doc, occurrences: [], now: Date.now() }))
 
   it('answers a word that nothing has about as fast as one that something has', () => {
     const hit = Math.min(took('gradients'), took('gradients'))
