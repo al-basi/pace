@@ -137,8 +137,25 @@ describe('a sheet of paper', () => {
     // Writing over everything starts again, but writing over one item keeps it an item.
     expect(after(replace(readText('- one\n- two'), span(0, 0, 1, 3), ['new']))).toBe('new|')
     expect(after(replace(readText('- one\n- two'), span(0, 0, 0, 3), ['new']))).toBe('- new|\n- two')
+    // Part of the next line is not the whole of it, so the dash of the first one was never picked out.
+    expect(after(replace(readText('- one\n- two'), span(0, 0, 1, 1), ['x']))).toBe('- x|wo')
+    expect(after(replace(readText('## head\n> said'), span(0, 0, 1, 2), ['x']))).toBe('## x|id')
     // Pulling a line up into an empty item above keeps the item.
     expect(after(replace(readText('- \nfoo'), span(0, 0, 1, 0), ['']))).toBe('- |foo')
+  })
+
+  it('gives the same note back when words are cut out and put straight back', () => {
+    for (const text of ['Week\n- milk\n[x] eggs\n## Later', 'Deep\n  - one\n  - two\nplain', 'Links\n- see [it](https://x.no)\n> said\n---\n1. first']) {
+      const lines = readText(text)
+      for (const where of [span(1, 0, 2, 0), span(1, 0, 2, 2), span(1, 0, 3, 0), span(1, 1, 2, 1)]) {
+        const whole = !where.from.at && where.to.at >= lines[where.to.line].text.length
+        const taken = sliceText(lines, where)
+        const gone = replace(lines, where, [''])
+        const left = whole ? unmark(gone.lines, gone.caret, true) : gone
+        const put = replace(left.lines, { from: left.caret, to: left.caret }, taken.split('\n'))
+        expect(writeText(shape(put.lines, put.caret).lines), `${JSON.stringify(text)} at ${JSON.stringify(where)}`).toBe(text)
+      }
+    }
   })
 
   it('turns "- " and "[ ] " into what they mean while you write', () => {
@@ -271,6 +288,12 @@ describe('the shapes markdown gives a line', () => {
     expect(after(shape(readText('> '), at(0, 2)))).toBe('> |')
     expect(after(shape(readText('1. '), at(0, 3)))).toBe('1. |')
     expect(after(shape(readText('---'), at(0, 3)))).toBe('---|')
+    // A letter written on a line across gives the dashes back: that is what the text says.
+    const typed = replace(readText('---'), span(0, 0), ['a'])
+    expect(after(shape(typed.lines, typed.caret))).toBe('---a|')
+    expect(shape(typed.lines, typed.caret).lines[0]).toEqual(readLine('---a'))
+    // Bold and italic have no words to go round there, so they leave it alone.
+    expect(wrap(readText('---'), span(0, 0), '**')).toBe(null)
     // Half typed, and "#topic" written at the start of a line, stay as they are.
     expect(shape([plainLine('#')], at(0, 1)).lines[0].kind).toBe('plain')
     expect(shape([plainLine('#topic')], at(0, 6)).lines[0].kind).toBe('plain')
@@ -349,6 +372,10 @@ describe('the marks inside a line', () => {
     expect(shown('*it* and _it_ and ~~out~~ and `x = 1`')).toBe('<italic>it</> and <italic>it</> and <strike>out</> and <code>x = 1</>')
     expect(shown('**bold with *more* inside**')).toBe('<bold>bold with <italic>more</> inside</>')
     expect(shown('[the plan](https://x.no)')).toBe('<link https://x.no>the plan</>')
+    // A bracket written earlier in the line is not where the link starts.
+    expect(shown('[1] see [the notes](https://x.no)')).toBe('[1] see <link https://x.no>the notes</>')
+    expect(shown('array[0] and [docs](https://x.no)')).toBe('array[0] and <link https://x.no>docs</>')
+    expect(shown('TODO [ ] and [link](https://x.no)')).toBe('TODO [ ] and <link https://x.no>link</>')
   })
 
   it('leaves the marks alone where they are not marks', () => {
@@ -391,6 +418,10 @@ describe('marks a line can wear', () => {
     expect(setMark(readLine('  hello'), 'list')).toEqual({ line: { kind: 'list', mark: '  - ', done: false, text: 'hello' }, shift: -2 })
     expect(setMark(readLine('  - hello'), 'plain')).toEqual({ line: { kind: 'plain', mark: '', done: false, text: '  hello' }, shift: 2 })
     expect(setMark(readLine('[x] a'), 'list').line).toEqual({ kind: 'list', mark: '- ', done: false, text: 'a' })
+    // A mark the words then take over is the mark the line wears, at once and not only once it is opened again.
+    expect(setMark(readLine('1. [x] milk'), 'list').line).toEqual(readLine('- [x] milk'))
+    expect(setMark(readLine('> - milk'), 'plain').line).toEqual(readLine('- milk'))
+    expect(replace(readText('- one'), span(0, 0, 0, 0), ['[x] a', 'b']).lines[0]).toEqual(readLine('- [x] a'))
     expect(setMark(readLine('- a'), 'list').shift).toBe(0)
   })
 })

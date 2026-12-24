@@ -161,15 +161,18 @@ class Sheet {
     for (const type of ['copy', 'cut'] as const)
       on(type, (e) => {
         const where = this.selection()
-        if (!where || !e.clipboardData) return
+        // With nothing picked out there is nothing to take: what the student copied before stays.
+        if (!where || !e.clipboardData || (where.from.line === where.to.line && where.from.at === where.to.at)) return
         e.preventDefault()
         e.clipboardData.setData('text/plain', sliceText(this.lines, where))
         if (type !== 'cut') return
         this.keep('paste', where.from)
-        // A cut takes away exactly what it copied, the line's mark included.
-        const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= this.lines[where.from.line].text.length)
+        // A cut takes away exactly what it copied, the line's mark included. Only when the last line
+        // goes whole: a line left half standing keeps the mark it was written with.
+        const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
         const gone = replace(this.lines, where, [''])
-        this.apply(whole ? unmark(gone.lines, gone.caret) : gone)
+        const left = whole ? unmark(gone.lines, gone.caret, true) : gone
+        this.apply(shape(left.lines, left.caret))
       })
     live.add(this)
   }
@@ -230,8 +233,16 @@ class Sheet {
     const el = this.root.children[line]
     if (!el) return [this.root, 0]
     // The first piece of text the place falls in that a reader can see: never a mark that is folded away.
-    for (const run of this.runs(el)) if (!run.hidden && run.from <= at && at <= run.from + run.node.length) return [run.node, at - run.from]
-    return [el, 0]
+    // A place inside a folded mark stands against the words beside it, on the side the place is on,
+    // so the end of a line that ends with a link is the end of that line and not the start of it.
+    let near: [Node, number] | null = null
+    for (const run of this.runs(el)) {
+      if (run.hidden) continue
+      if (run.from <= at && at <= run.from + run.node.length) return [run.node, at - run.from]
+      if (run.from <= at) near = [run.node, run.node.length]
+      else near ??= [run.node, 0]
+    }
+    return near ?? [el, 0]
   }
 
   private point(from: Spot, to = from): void {
@@ -517,9 +528,12 @@ class Sheet {
       this.keep(strip ? 'mark' : type === 'deleteByDrag' ? 'drag' : flat ? 'delete' : 'paste', now.from)
       if (strip) return this.apply(unmark(this.lines, now.from))
       // Rubbing out whole lines takes their marks with them, exactly as cutting them would.
-      const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= this.lines[where.to.line].text.length)
+      // A last line only half rubbed out keeps the line standing, so its mark stays.
+      const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
       const gone = replace(this.lines, where, [''])
-      return this.apply(whole && !flat ? unmark(gone.lines, gone.caret) : gone)
+      // The line the caret is left on takes shape again: a line across that keeps a word is three dashes.
+      const left = whole && !flat ? unmark(gone.lines, gone.caret, true) : gone
+      return this.apply(shape(left.lines, left.caret))
     }
     const data = e.data ?? e.dataTransfer?.getData('text/plain')
     if (data == null) return
@@ -636,7 +650,9 @@ class Sheet {
   focus(at: 'start' | 'end' = 'end'): void {
     this.root.focus({ preventScroll: true })
     const line = at === 'start' ? 0 : this.lines.length - 1
-    this.point(spotAt(line, at === 'start' ? 0 : this.lines[line].text.length))
+    // Drawn, not only pointed at: the piece the caret is asked for shows its marks first, so the
+    // end of a line that ends with a link is the end of that line.
+    this.draw(spotAt(line, at === 'start' ? 0 : this.lines[line].text.length))
   }
 
   toggle(kind: 'tick' | 'list'): void {

@@ -97,16 +97,24 @@ export function setMark(line: Line, kind: 'plain' | 'list' | 'tick'): { line: Li
   const text = kind === 'plain' ? lead + words : words
   const done = kind === 'tick' && line.done
   const mark = kind === 'plain' ? '' : kind === 'list' ? `${lead}- ` : `${lead}[${done ? 'x' : ' '}] `
-  return { line: { kind, mark, done, text }, shift: text.length - line.text.length }
+  // A line is what its characters say it is: "- [x] milk" is a box, not a dash, and taking the
+  // quote off "> - milk" leaves a dash. It must stand so at once, not only when the note is opened again.
+  const read = readLine(mark + text)
+  return { line: read, shift: read.text.length - line.text.length }
 }
 
 /** The text a selection covers. A line taken whole brings its mark along. */
 export function sliceText(lines: Line[], { from, to }: Span): string {
   const some = lines.slice(from.line, to.line + 1)
+  // The first line brings its mark along only when the last line goes whole with it, which is when
+  // rubbing the same words out takes that mark too. A line left standing keeps its mark, so copying
+  // it as well would write it twice over when the words are put back.
+  const whole = !from.at && to.at >= lines[to.line].text.length
   return some
     .map((line, i) => {
       const text = i === some.length - 1 ? line.text.slice(0, to.at) : line.text
-      return i === 0 && from.at > 0 ? text.slice(from.at) : line.mark + text
+      if (i > 0) return line.mark + text
+      return from.at > 0 ? text.slice(from.at) : whole ? line.mark + text : text
     })
     .join('\n')
 }
@@ -119,9 +127,13 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
   const fresh = insert.map((s, i) => (i ? readLine(s) : { ...first, text: head + s }))
   // Several lines dropped at the very start of a line of their own keep their own marks.
   if (insert.length > 1 && !head && first.kind === 'plain') fresh[0] = readLine(insert[0])
-  // Writing over a whole line and on into the next one starts that line again.
-  else if (!head && insert[0] && to.line > from.line) fresh[0] = readLine(insert[0])
+  // Writing over whole lines starts the first one again. A line only partly written
+  // over keeps the mark it was given: that mark was never picked out, so it stays.
+  else if (!head && insert[0] && to.line > from.line && to.at >= lines[to.line].text.length) fresh[0] = readLine(insert[0])
   const last = fresh.length - 1
+  // A line the caret leaves behind is read again, so it wears the mark its characters ask for.
+  // The line the caret lands on is left to `shape`, which can move the caret with the mark.
+  if (last > 0 && first.mark) fresh[0] = readLine(writeLine(fresh[0]))
   const at = fresh[last].text.length
   fresh[last] = { ...fresh[last], text: fresh[last].text + tail }
   return { lines: [...lines.slice(0, from.line), ...fresh, ...lines.slice(to.line + 1)], caret: { line: from.line + last, at } }
@@ -130,10 +142,11 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
 /** "- ", "[ ] ", "## ", "> ", "1. " and "---" at the start of a line turn into the mark they stand for. */
 export function shape(lines: Line[], caret: Spot): Edit {
   const line = lines[caret.line]
-  // The whole written line is read again, so not one character moves: only the mark may grow.
+  // The whole written line is read again, so not one character moves: only the mark grows or gives way.
+  // A mark gives way when the words no longer let it stand: "---" with a letter after it is three dashes.
   const read = readLine(writeLine(line))
   const grew = read.mark.length - line.mark.length
-  if (read.kind === line.kind || grew <= 0 || caret.at < grew) return { lines, caret }
+  if (read.kind === line.kind || caret.at < grew) return { lines, caret }
   return { lines: put(lines, caret.line, read), caret: { line: caret.line, at: caret.at - grew } }
 }
 
@@ -225,8 +238,13 @@ export function indent(lines: Line[], { from, to }: Span, by: 1 | -1): Edit | nu
   return { lines: out, caret: from, end: to }
 }
 
-/** Backspace at the very start of a marked line takes the mark off instead of joining lines. */
-export function unmark(lines: Line[], caret: Spot): Edit {
+/**
+ * Backspace at the very start of a marked line takes the mark off instead of joining lines, and the
+ * line keeps how far it stood in. `whole` takes that away too, for a line rubbed out altogether:
+ * what a cut takes away is then exactly what it copied, so putting it back writes nothing twice.
+ */
+export function unmark(lines: Line[], caret: Spot, whole = false): Edit {
+  if (whole) return { lines: put(lines, caret.line, plainLine(lines[caret.line].text)), caret }
   const { line, shift } = setMark(lines[caret.line], 'plain')
   return { lines: put(lines, caret.line, line), caret: { line: caret.line, at: Math.max(0, caret.at + shift) } }
 }
@@ -254,7 +272,8 @@ export function toggle(lines: Line[], { from, to }: Span, kind: 'list' | 'tick',
 
 /** Ctrl+B and Ctrl+I: the mark goes round the words that are picked out, or comes off when it is already there. */
 export function wrap(lines: Line[], { from, to }: Span, mark: string): Edit | null {
-  if (from.line !== to.line) return null
+  // A line across is the whole line: it holds no words for a mark to go round.
+  if (from.line !== to.line || lines[from.line].kind === 'rule') return null
   const text = lines[from.line].text
   let a = Math.min(from.at, to.at)
   let b = Math.max(from.at, to.at)
@@ -330,8 +349,11 @@ function shapeAt(text: string, i: number): Shaped | null {
     return { kind: 'code', from: i, to: end + 1, open: i + 1, close: end, kids: [{ kind: 'words', from: i + 1, to: end }] }
   }
   if (ch === '[') {
-    const shut = text.indexOf('](', i + 2)
-    const end = shut < 0 ? -1 : text.indexOf(')', shut + 2)
+    // The first bracket that shuts is the one that counts, and the address must follow it at once.
+    // Otherwise "[1] see [the notes](address)" would draw the whole line as one link.
+    const shut = text.indexOf(']', i + 1)
+    if (shut < 0 || text[shut + 1] !== '(') return null
+    const end = text.indexOf(')', shut + 2)
     const href = end > 0 ? text.slice(shut + 2, end) : ''
     if (!href || /\s/.test(href)) return null
     return { kind: 'link', from: i, to: end + 1, open: i + 1, close: shut, kids: pieces(text.slice(0, shut), i + 1), href }
