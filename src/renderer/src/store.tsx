@@ -9,6 +9,7 @@ import { subjectStats, type SubjectStats } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
 import type { Calendar, Change, Doc, Feeds, LocalEvent, Moment, Occurrence, Proposal, SavedView, Settings, Subject } from '../../core/types'
 import type { UpdateView } from '../../core/update'
+import { shownIn } from '../../core/views'
 import { useNewEvent } from './new-event'
 
 export interface AppInfo {
@@ -141,7 +142,7 @@ interface Store {
   nextOf: NextOf
   /** The events a line may wait for. Shown before it is saved, so it can be refused. */
   guessMoments(text: string, subjectId?: string): Moment[]
-  /** What the views show: the active view's calendars and types, plus pending proposals. */
+  /** What the views show: what the active view lets through, plus pending proposals. */
   visible: ViewOcc[]
   /** The saved view in use, or null for "Everything". */
   activeView: SavedView | null
@@ -282,15 +283,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const term = termStartOf(doc)
     for (const s of doc.subjects) stats.set(s.id, subjectStats(s, all, now, term))
     const activeView = doc.views.find((v) => v.id === doc.ui.viewId) ?? null
-    const viewCalendars = activeView?.calendarIds ? new Set(activeView.calendarIds) : null
-    const viewTypes = activeView?.categories ? new Set(activeView.categories) : null
-    const visible: ViewOcc[] = all.filter((o) => {
-      if (viewCalendars ? !viewCalendars.has(o.calendarId) : !calendars.get(o.calendarId)?.visible) return false
-      if (viewTypes && !viewTypes.has(o.category)) return false
-      // Types a subject keeps out of the calendar, e.g. exercise classes you never go to.
-      if (o.subjectId && subjects.get(o.subjectId)?.hide?.includes(o.category)) return false
-      return true
-    })
+    const visible: ViewOcc[] = all.filter(shownIn(activeView, doc))
     const pending = doc.proposals.filter((p) => p.status === 'pending')
     for (const p of compare ? [] : pending) {
       for (const ch of p.changes as Change[]) {

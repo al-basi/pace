@@ -66,6 +66,8 @@ export type Action =
   | { type: 'note/toTodo'; id: string; todo: Todo }
   | { type: 'view/add'; view: SavedView }
   | { type: 'view/update'; id: string; patch: Partial<SavedView> }
+  /** The same from its dialog, as a step to undo. A calendar shown or hidden in it is one click to take back. */
+  | { type: 'view/edit'; id: string; patch: Partial<SavedView> }
   | { type: 'view/remove'; id: string }
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'rules/update'; patch: Partial<PlanningRules> }
@@ -114,6 +116,7 @@ export function undoLabel(a: Action): string | null {
     case 'event/remove': return 'Event deleted'
     case 'event/addMany': return a.events.length === 1 ? 'Event added' : 'Events added'
     case 'event/removeSeries': return 'Repeating events deleted'
+    case 'view/edit': return 'View changed'
     case 'view/remove': return 'View deleted'
     case 'done/set': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'overlay/set': return 'Event changed'
@@ -253,6 +256,7 @@ export function reduce(doc: Doc, a: Action): Doc {
         events: doc.events.map((e) => (e.subjectId === a.id ? { ...e, subjectId: undefined } : e)),
         todos: doc.todos.map((t) => (t.subjectId === a.id ? { ...t, subjectId: undefined } : t)),
         notes: doc.notes.map((n) => (n.subjectId === a.id ? { ...n, subjectId: undefined } : n)),
+        views: doc.views.map((v) => ({ ...v, hideClasses: v.hideClasses?.filter((id) => id !== a.id), hideLectures: v.hideLectures?.filter((l) => l.subjectId !== a.id) })),
         overlays
       }
     }
@@ -338,6 +342,7 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'view/add':
       return { ...doc, views: [...doc.views, a.view] }
     case 'view/update':
+    case 'view/edit':
       return { ...doc, views: doc.views.map((v) => (v.id === a.id ? { ...v, ...a.patch, id: v.id } : v)) }
     case 'view/remove':
       return { ...doc, views: doc.views.filter((v) => v.id !== a.id), ui: doc.ui.viewId === a.id ? { ...doc.ui, viewId: null } : doc.ui }

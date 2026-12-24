@@ -34,6 +34,8 @@ node .claude/skills/verify-pace/check.cjs calendar quickadd views
 
 ## Gotchas
 
+- A view (`SavedView`) keeps what it leaves out by name: `hideClasses`, and `hideLectures` by the hour of the week. New
+  classes and lectures show. `core/views.ts` is the one place that says what a view shows. Journey: `view-lectures.cjs`.
 - A school's timetable (`Calendar.school`) has no link. `timetableLinks` works out what to ask from the classes and the
   date, `activitiesOf` which groups show. The driver and the self-test ask a stand-in (`fake-timetable.ts`), never a school.
   The schools refuse a term that is over or not out yet (400 or 403), so `fetchSchool` keeps what the last copy had of it.

@@ -179,7 +179,19 @@ export interface PlanningRules {
 
 export type ViewKind = 'month' | 'week' | 'day' | 'agenda'
 
-/** A saved filter: which calendars and which types of events to show. */
+/** An hour of the week in a class: the lecture on Thursday 12:15, whatever it is about that week. */
+export interface LectureSlot {
+  subjectId: ID
+  category: Category
+  /** Only when several run in that hour, to tell the groups apart. */
+  title?: string
+  /** Sunday is 0. */
+  weekday: number
+  /** "12:15" */
+  time: string
+}
+
+/** A saved filter: which calendars, types of events, classes and lectures to show. */
 export interface SavedView {
   id: ID
   name: string
@@ -187,6 +199,9 @@ export interface SavedView {
   calendarIds: ID[] | null
   /** null = every type. */
   categories: Category[] | null
+  /** Left out by name, so that a class or a lecture that is new shows. */
+  hideClasses?: ID[]
+  hideLectures?: LectureSlot[]
 }
 export type ThemeMode = 'light' | 'dark' | 'system'
 

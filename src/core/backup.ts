@@ -3,7 +3,7 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Pace document at all.
 
-import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, Habit, IcalTime, LocalEvent, Look, Moment, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
+import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, Habit, IcalTime, LocalEvent, LectureSlot, Look, Moment, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { isAnnouncement } from './canvas'
 import { readClassIcon } from './class-icon'
@@ -283,13 +283,21 @@ function takeWidgetNotes(widgets: WidgetInstance[], notes: Note[]): { widgets: W
   }
 }
 
+const lectureSlot = (v: unknown): LectureSlot | null =>
+  isObj(v) && optStr(v.subjectId) && CATEGORIES.includes(v.category as Category) && [0, 1, 2, 3, 4, 5, 6].includes(v.weekday as number) && /^\d\d:\d\d$/.test(str(v.time))
+    ? compact({ subjectId: str(v.subjectId), category: v.category as Category, title: optStr(v.title), weekday: v.weekday as number, time: str(v.time) })
+    : null
+
 function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {
   if (!isObj(v) || !optStr(v.id)) return null
+  const [classes, lectures] = [strList(v.hideClasses), list(v.hideLectures, lectureSlot)]
   return {
     id: str(v.id),
     name: str(v.name, 'View') || 'View',
     calendarIds: Array.isArray(v.calendarIds) ? strList(v.calendarIds).filter((id) => calendarIds.has(id)) : null,
-    categories: Array.isArray(v.categories) ? v.categories.filter((c): c is Category => CATEGORIES.includes(c as Category)) : null
+    categories: Array.isArray(v.categories) ? v.categories.filter((c): c is Category => CATEGORIES.includes(c as Category)) : null,
+    ...(classes.length && { hideClasses: classes }),
+    ...(lectures.length && { hideLectures: lectures })
   }
 }
 
