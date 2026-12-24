@@ -116,6 +116,8 @@ class Sheet {
   private drawn = new WeakMap<Element, string>()
   /** True while an input method is still writing a word. Nothing is drawn under it. */
   private writing = false
+  /** The mouse button is down on the sheet. */
+  private held = false
   private scroller: HTMLElement | null | undefined
   private soon = 0
   private off: (() => void)[] = []
@@ -149,7 +151,21 @@ class Sheet {
     })
     on('mousedown', (e) => {
       if (boxOf(e.target)) e.preventDefault()
+      this.held = true
     })
+    // The click comes right after the button is let go of, and it is asked for what was pressed.
+    // Marks that unfolded before it would have moved another word, or nothing, under the pointer.
+    const letGo = () => {
+      if (!this.held) return
+      setTimeout(() => {
+        this.held = false
+        this.caretMoved()
+      })
+    }
+    for (const type of ['mouseup', 'dragend', 'blur'] as const) {
+      window.addEventListener(type, letGo)
+      this.off.push(() => window.removeEventListener(type, letGo))
+    }
     on('mousemove', (e) => {
       root.style.cursor = boxOf(e.target) || this.wordAt(e.clientX, e.clientY) ? 'pointer' : ''
     })
@@ -378,7 +394,7 @@ class Sheet {
 
   /** The caret moved on its own: the piece it left folds its marks away, the one it entered shows them. */
   private caretMoved(): void {
-    if (this.writing || document.activeElement !== this.root) return
+    if (this.writing || this.held || document.activeElement !== this.root) return
     const sel = getSelection()
     // While words are being picked out nothing folds, or the text would shift under the pointer.
     if (!sel?.isCollapsed) return
