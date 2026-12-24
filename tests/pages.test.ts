@@ -289,6 +289,16 @@ describe('the two fields a page is tied with', () => {
     const after = runTool('get_notes', {}, { doc: orphan, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[] }
     expect(after.todos[0]).not.toHaveProperty('page')
   })
+
+  it('keeps the name of a page out of a step when the notes are private', () => {
+    const doc = { ...base(), notes: [...base().notes, note('n', 'Holm said he would write it', { pageId: 'p' })] }
+    const closed = { ...doc, settings: { ...doc.settings, shareNotes: false } }
+    const out = runTool('get_notes', {}, { doc: closed, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[]; notes: object[] }
+    // The name of a page is the first line of a note. Private is private, through a step as well.
+    expect(out.notes).toEqual([])
+    expect(out.todos[0]).toMatchObject({ title: 'Renew the passport' })
+    expect(JSON.stringify(out)).not.toContain('Exchange to Lisbon')
+  })
 })
 
 describe('pages of the same name', () => {

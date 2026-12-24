@@ -1,9 +1,10 @@
 // The one line everything goes in through. It says how it understood the words before they are saved.
 
-import { CalendarDays, X } from 'lucide-react'
+import { CalendarDays, Milestone, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { hasTopic, readThought, thoughtAction, type Thought } from '../../../core/notes'
-import type { Subject } from '../../../core/types'
+import { guessPage, type Page } from '../../../core/pages'
+import type { ID, Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { t } from '../i18n'
 import { useStore } from '../store'
@@ -26,16 +27,18 @@ interface Options {
 }
 
 /** `draft` names where unsaved words are kept until next time. */
-export function CaptureLine({ subject, topic, autoFocus, subjects, today, draft, onSave }: Options & { subjects: Subject[]; today: string; draft?: string; onSave(thought: Thought): void }) {
+export function CaptureLine({ subject, topic, autoFocus, subjects, pages, made, today, draft, onSave }: Options & { subjects: Subject[]; pages: Page[]; made: Map<ID, string>; today: string; draft?: string; onSave(thought: Thought): void }) {
   const [text, setText] = useState(() => (draft && localStorage.getItem(draft)) || '')
   const [kind, setKind] = useState<Thought['kind']>(() => (localStorage.getItem(KIND) === 'todo' ? 'todo' : 'note'))
   const [refused, setRefused] = useState(false)
+  const [noPage, setNoPage] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   // To go on where the draft stopped.
   useEffect(() => field.current!.setSelectionRange(text.length, text.length), [])
   const read = readThought(text, kind, subjects, today)
   const guessed = !refused && read?.subjectId ? subjects.find((s) => s.id === read.subjectId) : undefined
   const target = guessed ?? subject
+  const page = !noPage && read ? guessPage(read.text, pages) : undefined
 
   const write = (next: string) => {
     setText(next)
@@ -43,9 +46,10 @@ export function CaptureLine({ subject, topic, autoFocus, subjects, today, draft,
   }
   const submit = () => {
     if (!read) return
-    onSave({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, subjectId: target?.id })
+    onSave({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, subjectId: target?.id, pageId: page?.note.id })
     write('')
     setRefused(false)
+    setNoPage(false)
   }
   return (
     <div className="capture">
@@ -58,7 +62,7 @@ export function CaptureLine({ subject, topic, autoFocus, subjects, today, draft,
         aria-label={kind === 'note' ? t('New note') : t('New to-do')}
         onChange={(e) => {
           write(e.target.value)
-          if (!e.target.value.trim()) setRefused(false)
+          if (!e.target.value.trim()) (setRefused(false), setNoPage(false))
         }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -85,6 +89,15 @@ export function CaptureLine({ subject, topic, autoFocus, subjects, today, draft,
                 <X size={13} />
               </IconButton>
             )}
+          </span>
+        )}
+        {page && (
+          <span className="capture-page">
+            <Milestone size={14} />
+            <b>{[page.name, made.get(page.note.id)].filter(Boolean).join(', ')}</b>
+            <IconButton label={t('Not about {name}', { name: page.name })} onClick={() => (setNoPage(true), field.current?.focus())}>
+              <X size={13} />
+            </IconButton>
           </span>
         )}
       </div>

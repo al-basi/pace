@@ -93,18 +93,19 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   /** Counts the presses on "New page", each of which readies the paper for one. */
   const [newPage, setNewPage] = useState(0)
   const made = useMemo(() => madeOf(pages, tz, doc.settings.hour12), [pages, tz, doc.settings.hour12])
-  const isPage = useMemo(() => new Set(pages.map((p) => p.note.id)), [pages])
 
   const about = (text: string) => !topic || hasTopic(text, topic)
   const inPile = (n: Note) => !chosen || !!topic || pileOf(n, doc.subjects) === chosen
   const here = (n: Note) => inPile(n) && about(n.text)
-  // A page has a block of its own, so it does not lie among the cards as well. What was looked
-  // for is the one exception: there, everything that answers is an answer.
-  const mine = doc.notes.filter((n) => here(n) && !isPage.has(n.id))
   const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz, nextOf), [doc.events, today, tz, nextOf])
   // A plan of a class that is over lies in the pile of earlier classes, like its other notes.
   const running = (n: Note) => !!chosen || !doc.subjects.some((s) => s.id === n.subjectId && s.archived)
   const rows = useMemo(() => deskPages(pages.filter((p) => here(p.note) && running(p.note)), doc.todos, doc.notes, dayOf), [pages, doc.todos, doc.notes, doc.subjects, dayOf, chosen, topic])
+  // A page with a row of its own does not lie among the lines as well. One without a row there
+  // is a line like any other, or it would be nowhere. What was looked for is the one exception:
+  // there, everything that answers is an answer.
+  const inColumn = useMemo(() => new Set(rows.map((r) => r.page.note.id)), [rows])
+  const mine = doc.notes.filter((n) => here(n) && !inColumn.has(n.id))
 
   const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
   const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])

@@ -310,15 +310,16 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
         const s = doc.subjects.find((x) => x.id === id)
         return s ? { subject: s.code || s.name } : {}
       }
-      // A page is a note whose first line is a heading. A tie to one that is gone, or that is
-      // no longer a page, is simply not said.
-      const pages = pagesOf(doc.notes)
+      // A page is a note whose first line is a heading, so its name is a note's own words: with
+      // notes private it is not said, under a step no more than anywhere else. A tie to one that
+      // is gone, or that is no longer a page, is simply not said either.
+      const shared = doc.settings.shareNotes
+      const pages = shared ? pagesOf(doc.notes) : []
       const page = (id?: string) => {
         const p = pageById(id, pages)
         return p ? { page: p.name } : {}
       }
       const todos = doc.todos.filter((x) => !x.doneAt && wanted(x, x.title))
-      const shared = doc.settings.shareNotes
       const notes = shared ? doc.notes.filter((x) => wanted(x, x.text)).sort((a, b) => b.createdAt - a.createdAt) : []
       return {
         todos: todos.slice(0, 200).map((x) => {

@@ -2,7 +2,7 @@
 // lie in a pile of their own, and leave "Everything else" as it was.
 //   npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/desk-earlier.cjs --demo
 module.exports = async (d) => {
-  const { js, check, wait, press, shot } = d
+  const { js, check, wait, press, doc, shot } = d
   await press('.rail button', 'Notes')
   await wait(900)
   const piles = () => js(`Object.fromEntries([...document.querySelectorAll('.pile')].map((p) => [p.title, +(p.querySelector('i')?.textContent ?? 0)]))`)
@@ -36,5 +36,9 @@ module.exports = async (d) => {
   await wait(700)
   const front = await plans()
   check('and not among the ones that are running', front.join() === 'Exchange next autumn', front)
+  // Out of the column it has to be somewhere, or a whole plan is gone from the open desk.
+  const plan = (await doc()).notes.find((n) => n.text.startsWith('# Flat with Jonas'))
+  const seen = await js(`[...new Set([...document.querySelectorAll('.desk-board [data-id]')].map((e) => e.dataset.id))]`)
+  check('but it still stands under its day, like the other notes of that class', seen.includes(plan.id), `${seen.length} on the desk, not this one`)
   await shot('earlier-plan')
 }

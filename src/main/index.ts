@@ -534,7 +534,7 @@ function registerIpc(): void {
       store.snapshot(`before-restore-${Date.now()}`, makeBackup(doc, feeds, Date.now()))
       // A daily snapshot holds only the document; the calendars it names may still be here.
       const kept = Object.fromEntries(restored.doc.calendars.flatMap((c) => (feeds[c.id] ? [[c.id, feeds[c.id]]] : [])))
-      replaceAll(keepGuards(restored.doc, doc.settings), { ...kept, ...restored.feeds })
+      replaceAll(keepGuards(restored.doc, doc), { ...kept, ...restored.feeds })
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }

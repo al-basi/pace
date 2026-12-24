@@ -2,9 +2,25 @@
 // message after a change, the buttons on a card with the side bar open.
 //   npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/desk-reach.cjs --demo [--size=1100x700]
 module.exports = async (d) => {
-  const { js, key, check, wait, press, doc, act, shot } = d
+  const { js, key, check, wait, press, doc, act, mouse, shot } = d
   await press('.rail button', 'Notes')
   await wait(700)
+
+  // ---- The tools that come up under the hand stand clear of what the row asks you to press ----
+  await act({ type: 'note/add', note: { id: 'cover', text: 'Bring the goggles to the lab', createdAt: Date.now() - 3600000, showOn: await js(`new Date().toISOString().slice(0, 10)`) } })
+  await wait(600)
+  const seen = await js(`(() => { const b = [...document.querySelectorAll('.card.row[data-id="cover"] footer button')].find((x) => x.textContent.includes('Seen')); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), y: Math.round(r.top + r.height / 2) } })()`)
+  check('a note that comes back today offers Seen', !!seen, JSON.stringify(seen))
+  if (seen) {
+    await mouse('mouseMoved', seen.left - 80, seen.y)
+    await wait(400)
+    const tools = await js(`Math.round(document.querySelector('.card.row[data-id="cover"] .card-tools').getBoundingClientRect().left)`)
+    check('the tools under the hand leave Seen whole', tools >= seen.right, `Seen ends at ${seen.right}, the tools start at ${tools}`)
+    await shot('0-seen-and-tools')
+    await mouse('mouseMoved', 4, 4)
+  }
+  await act({ type: 'note/remove', id: 'cover' })
+  await wait(400)
 
   const kept = (await doc()).notes
   const ids = await js(`[...new Set([...document.querySelectorAll('.desk-board [data-id]')].map((e) => e.dataset.id))]`)

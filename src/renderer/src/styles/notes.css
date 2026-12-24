@@ -630,7 +630,8 @@
 /* In the list a note is a line of its day: its words, then what it belongs to and when it was. */
 .card.row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The words come first: long names at the end of the line give way before they do. */
+  grid-template-columns: minmax(0, 1fr) fit-content(58%);
   gap: 2px 16px;
   padding: 10px 14px;
   border-radius: 0;
@@ -694,12 +695,18 @@
   grid-column: 2;
   grid-row: 1;
   align-self: start;
+  min-width: 0;
   margin: 0;
   min-height: 22px;
 }
 
+.card.row > footer > :not(.card-chip) {
+  flex: none;
+}
+
+/* As wide as the tools that take its place under the hand, so they cover nothing that can be pressed. */
 .card.row time {
-  min-width: 34px;
+  width: 80px;
   text-align: right;
   white-space: nowrap;
 }
@@ -708,6 +715,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
   max-width: 150px;
   height: 22px;
   padding: 0 8px;
