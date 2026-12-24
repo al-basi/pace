@@ -328,7 +328,10 @@ function chipsPerRow(count: number, width: number): number {
   return Math.ceil(count / Math.min(2, Math.max(1, Math.ceil(count / fit))))
 }
 
-/** The full name where it fits, else the class code. Neither: the mark and the hover still name it. */
+/** What the mark, the count and the padding of a chip take, leaving the rest of its width for a name. */
+const CHIP_TAKEN = 76
+
+/** The full name where it fits, else the class code. Neither: it is for the caller to find more room. */
 function chipLabel(full: string, code: string | undefined, room: number): string {
   const wide = (s: string) => s.length * 6.6 + 4
   if (room >= wide(full)) return full
@@ -343,21 +346,25 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
   // Past six, a pile card would be too narrow to say anything, so they all become chips.
   const big = tall && all.length <= 6
   const perRow = chipsPerRow(all.length, width)
-  // What a chip has left for a name once the mark, the count and the padding have had their share.
-  const room = (width - (perRow - 1) * CHIP_GAP) / perRow - 76
+  const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
+  // The name goes beside the mark where every one of them fits. Once one does not, they all drop
+  // to a line of their own, which is the whole width of the chip: a nameless chip is a riddle.
+  const beside = all.map((p) => chipLabel(name(p.name), p.subject?.code, chip - CHIP_TAKEN))
+  const under = !big && beside.some((x) => !x)
   // With no classes there is only "Everything else", and one pile says nothing.
   if (!doc.subjects.some((s) => !s.archived)) return null
   return (
     <div className={cx('piles', big && 'tall')} style={big ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
-      {all.map((p) => {
+      {all.map((p, i) => {
         const exam = p.subject?.examAt ? dayKey(p.subject.examAt, tz) : undefined
         const count = found ? p.found! : p.notes.length
-        const label = chipLabel(name(p.name), p.subject?.code, room)
+        // On its own line the shortest of the two that fits, and failing both the name, cut short by the box.
+        const label = under ? chipLabel(name(p.name), p.subject?.code, chip - 24) || p.subject?.code || name(p.name) : beside[i]
         return (
           <button
             key={p.id}
             type="button"
-            className={cx('pile', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', big && 'tall', big && !p.notes.length && 'empty')}
+            className={cx('pile', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', big && 'tall', big && !p.notes.length && 'empty', under && 'under')}
             style={colorVar(p.subject?.color ?? 'var(--surface)')}
             data-nav
             aria-pressed={chosen === p.id}
@@ -373,10 +380,11 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
             }}
           >
             <span className="pile-head">
-              {p.subject ? <ClassMark s={p.subject} size={big ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
-              {!big && label && <b>{label}</b>}
+              {p.subject ? <ClassMark s={p.subject} size={big ? 24 : under ? 16 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : under ? 16 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
+              {!big && !under && label && <b>{label}</b>}
               <i>{count}</i>
             </span>
+            {under && <b>{label}</b>}
             {big && (
               <>
                 <b>{name(p.name)}</b>
