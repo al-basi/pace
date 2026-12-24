@@ -4,7 +4,7 @@
 import { makeIds } from './feed-ids'
 import { classifyText } from './subjects'
 import type { FeedData, FeedEvent, IcalTime } from './types'
-import { isValidTimeZone } from './time'
+import { isValidTimeZone, offsetAt } from './time'
 
 interface Line {
   name: string
@@ -33,19 +33,86 @@ const WINDOWS_ZONES: Record<string, string> = {
   'China Standard Time': 'Asia/Shanghai',
   'Tokyo Standard Time': 'Asia/Tokyo',
   'AUS Eastern Standard Time': 'Australia/Sydney',
+  'SE Asia Standard Time': 'Asia/Bangkok',
+  'Singapore Standard Time': 'Asia/Singapore',
+  'Korea Standard Time': 'Asia/Seoul',
+  'Arabian Standard Time': 'Asia/Dubai',
+  'Arab Standard Time': 'Asia/Riyadh',
+  'Israel Standard Time': 'Asia/Jerusalem',
+  'Egypt Standard Time': 'Africa/Cairo',
+  'South Africa Standard Time': 'Africa/Johannesburg',
+  'E. South America Standard Time': 'America/Sao_Paulo',
+  'Atlantic Standard Time': 'America/Halifax',
+  'Alaskan Standard Time': 'America/Anchorage',
+  'Hawaiian Standard Time': 'Pacific/Honolulu',
+  'US Mountain Standard Time': 'America/Phoenix',
+  'New Zealand Standard Time': 'Pacific/Auckland',
+  'E. Australia Standard Time': 'Australia/Brisbane',
+  'Cen. Australia Standard Time': 'Australia/Adelaide',
+  'W. Australia Standard Time': 'Australia/Perth',
+  'SA Pacific Standard Time': 'America/Bogota',
+  'Argentina Standard Time': 'America/Argentina/Buenos_Aires',
+  'Pakistan Standard Time': 'Asia/Karachi',
+  'Central America Standard Time': 'America/Guatemala',
+  'Central Standard Time (Mexico)': 'America/Mexico_City',
+  'Iran Standard Time': 'Asia/Tehran',
+  'Morocco Standard Time': 'Africa/Casablanca',
+  'Nepal Standard Time': 'Asia/Kathmandu',
+  'W. Central Africa Standard Time': 'Africa/Lagos',
+  'E. Africa Standard Time': 'Africa/Nairobi',
+  'Taipei Standard Time': 'Asia/Taipei',
+  'Newfoundland Standard Time': 'America/St_Johns',
+  'Canada Central Standard Time': 'America/Regina',
   UTC: 'UTC'
 }
 
 export function normalizeZone(tzid: string | undefined): string | null {
   if (!tzid) return null
-  let z = tzid.trim().replace(/^"|"$/g, '')
-  // Some producers prefix IANA names, e.g. /freeassociation.sourceforge.net/Europe/Oslo
-  const m = /([A-Za-z_]+\/[A-Za-z_+-]+(?:\/[A-Za-z_]+)?)$/.exec(z)
-  if (WINDOWS_ZONES[z]) return WINDOWS_ZONES[z]
-  if (z === 'Z' || /^(UTC|GMT|Etc\/UTC)$/i.test(z)) return 'UTC'
-  if (isValidTimeZone(z)) return z
-  if (m && isValidTimeZone(m[1])) return m[1]
-  return null
+  // Every line with a time asks, and asking the system is slow.
+  const known = zones.get(tzid)
+  if (known !== undefined) return known
+  const z = tzid.trim().replace(/^"|"$/g, '')
+  const parts = z.split('/')
+  const found =
+    WINDOWS_ZONES[z] ??
+    (z === 'Z' || /^(UTC|GMT|Etc\/UTC)$/i.test(z) ? 'UTC' : isValidTimeZone(z) ? z : null) ??
+    // Some producers prefix IANA names, e.g. /freeassociation.sourceforge.net/Europe/Oslo
+    [3, 2].map((n) => parts.slice(-n).join('/')).find((x) => x.includes('/') && isValidTimeZone(x)) ??
+    null
+  if (zones.size < 500) zones.set(tzid, found)
+  return found
+}
+const zones = new Map<string, string | null>()
+
+/** "-0530" in minutes. */
+const minutesOff = (s: string) => (s[0] === '-' ? -1 : 1) * (Number(s.slice(1, 3)) * 60 + Number(s.slice(3, 5)))
+
+/**
+ * The zones a file describes itself, under names of its own such as "Customized Time Zone". Each
+ * becomes the known zone that has the same time in winter and in summer.
+ */
+function ownZones(lines: string[]): Map<string, string> {
+  const out = new Map<string, string>()
+  let id = '', part = ''
+  let rules: Record<string, { to: number; month: number }> = {}
+  for (const raw of lines) {
+    if (/^BEGIN:VTIMEZONE/i.test(raw)) [id, part, rules] = ['', '', {}]
+    else if (/^BEGIN:(STANDARD|DAYLIGHT)/i.test(raw)) part = raw.slice(6).trim().toUpperCase()
+    else if (/^BEGIN:VEVENT/i.test(raw)) part = ''
+    else if (/^TZID[:;]/i.test(raw)) id = parseLine(raw)?.value.trim() ?? ''
+    else if (part && /^TZOFFSETTO:[+-]\d{4}/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).to = minutesOff(raw.slice(11))
+    else if (part && /^RRULE:.*BYMONTH=(\d+)/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).month = Number(/BYMONTH=(\d+)/i.exec(raw)![1])
+    else if (/^END:VTIMEZONE/i.test(raw) && id && !normalizeZone(id) && (rules.STANDARD ?? rules.DAYLIGHT)) {
+      const plain = (rules.STANDARD ?? rules.DAYLIGHT).to
+      const summer = rules.DAYLIGHT?.month ? rules.DAYLIGHT.to : plain
+      const [january, july] = (rules.DAYLIGHT?.month ?? 0) > 6 ? [summer, plain] : [plain, summer]
+      const year = new Date().getUTCFullYear()
+      const fits = (tz: string) => offsetAt(Date.UTC(year, 0, 15), tz) === january * 60_000 && offsetAt(Date.UTC(year, 6, 15), tz) === july * 60_000
+      const zone = [...Object.values(WINDOWS_ZONES), ...Intl.supportedValuesOf('timeZone')].find(fits)
+      if (zone) out.set(id, zone)
+    }
+  }
+  return out
 }
 
 function unfold(text: string): string[] {
@@ -95,7 +162,7 @@ export function unescapeText(s: string): string {
   return s.replace(/\\([nN,;\\])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c))
 }
 
-export function parseIcalTime(value: string, params: Record<string, string>, defaultTz: string | null): IcalTime | null {
+export function parseIcalTime(value: string, params: Record<string, string>, defaultTz: string | null, own?: Map<string, string>): IcalTime | null {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim())
   if (!m) return null
   const isDate = !m[4]
@@ -109,8 +176,8 @@ export function parseIcalTime(value: string, params: Record<string, string>, def
     isDate,
     tz: null
   }
-  if (t.m < 1 || t.m > 12 || t.d < 1 || t.d > 31) return null
-  if (!isDate) t.tz = m[7] ? 'UTC' : (normalizeZone(params.TZID) ?? defaultTz)
+  if (t.m < 1 || t.m > 12 || t.d < 1 || t.d > new Date(Date.UTC(t.y, t.m, 0)).getUTCDate()) return null
+  if (!isDate) t.tz = m[7] ? 'UTC' : (normalizeZone(params.TZID) ?? own?.get(params.TZID?.trim()) ?? defaultTz)
   return t
 }
 
@@ -157,7 +224,9 @@ export function parseIcs(text: string): FeedData {
   }
   if (!sawCalendar) throw new Error('Not an iCalendar file (missing BEGIN:VCALENDAR)')
 
+  const own = lines.some((l) => /^BEGIN:VTIMEZONE/i.test(l)) ? ownZones(lines) : undefined
   const stack: string[] = []
+  const uids = new Set<string>()
   let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[]; topic?: string }) | null = null
 
   for (const raw of lines) {
@@ -190,6 +259,10 @@ export function parseIcs(text: string): FeedData {
           if (cur.recurrenceId) ev.recurrenceId = cur.recurrenceId
           if (cur.cancelled) ev.cancelled = true
           if (cur.url) ev.url = cur.url
+          // Two events with one id would share their tick and their note.
+          if (!ev.recurrenceId && uids.has(ev.uid)) ev.uid += `@${ev.start.y}-${ev.start.m}-${ev.start.d}T${ev.start.h}:${ev.start.mi}`
+          while (!ev.recurrenceId && uids.has(ev.uid)) ev.uid += '+'
+          if (!ev.recurrenceId) uids.add(ev.uid)
           events.push(ev)
         }
         cur = null
@@ -218,12 +291,12 @@ export function parseIcs(text: string): FeedData {
         cur.location = unescapeText(l.value).trim()
         break
       case 'DTSTART': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.start = t
         break
       }
       case 'DTEND': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.end = t
         break
       }
@@ -238,12 +311,12 @@ export function parseIcs(text: string): FeedData {
       case 'EXDATE':
       case 'RDATE':
         for (const v of l.value.split(',')) {
-          const t = parseIcalTime(v, l.params, defaultTz)
+          const t = parseIcalTime(v, l.params, defaultTz, own)
           if (t) (l.name === 'EXDATE' ? cur.exdates : cur.rdates).push(t)
         }
         break
       case 'RECURRENCE-ID': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.recurrenceId = t
         break
       }
@@ -271,8 +344,10 @@ function fold(line: string): string {
   const out: string[] = []
   let rest = line
   while (rest.length > 74) {
-    out.push(rest.slice(0, 74))
-    rest = ' ' + rest.slice(74)
+    // Not in the middle of an emoji, which is two characters long here.
+    const at = /[\uD800-\uDBFF]/.test(rest[73]) ? 73 : 74
+    out.push(rest.slice(0, at))
+    rest = ' ' + rest.slice(at)
   }
   out.push(rest)
   return out.join('\r\n')

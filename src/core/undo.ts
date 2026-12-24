@@ -47,10 +47,19 @@ type Rec = Record<string, unknown>
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isItems = (v: unknown): v is Item[] => Array.isArray(v) && v.every((x) => isRecord(x) && typeof x.id === 'string')
 
+const isNames = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+
+/** A list of ids, such as the calendars in a view: what was added goes, what was taken out comes back, the rest stays. */
+function mergeNames(current: string[], from: string[], to: string[]): string[] {
+  if (current.join('\n') === from.join('\n')) return to
+  return [...current.filter((x) => to.includes(x) || !from.includes(x)), ...to.filter((x) => !from.includes(x) && !current.includes(x))]
+}
+
 /** `current`, with what differs between `from` and `to` set as in `to`: item by item and field by field, however deep. */
 function merge(current: unknown, from: unknown, to: unknown): unknown {
   if (from === to) return current
   if (isItems(current) && isItems(from) && isItems(to)) return mergeItems(current, from, to)
+  if (isNames(current) && isNames(from) && isNames(to)) return mergeNames(current, from, to)
   if (isRecord(current) && isRecord(from) && isRecord(to)) return mergeRecord(current, from, to)
   return to
 }

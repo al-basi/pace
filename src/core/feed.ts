@@ -74,8 +74,8 @@ export function expandFeed(feed: FeedData, from: number, to: number, tz: string)
   for (const ev of feed.events) {
     if (ev.recurrenceId) {
       overrides.set(`${ev.uid}::${ridOf(ev.recurrenceId, zone(ev.recurrenceId))}`, ev)
-      // Some producers write the override id as a bare date for a timed series.
-      overrides.set(`${ev.uid}::D${compactDate(ev.recurrenceId)}`, ev)
+      // Some producers write the override id as a bare date for a timed series. The date of a time in UTC can be the day beside it.
+      if (ev.recurrenceId.tz !== 'UTC') overrides.set(`${ev.uid}::D${compactDate(ev.recurrenceId)}`, ev)
     } else masters.add(ev.uid)
   }
   const usedOverrides = new Set<FeedEvent>()

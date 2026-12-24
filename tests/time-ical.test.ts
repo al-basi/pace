@@ -237,3 +237,35 @@ describe('feed expansion', () => {
     expect(expandFeed(feed, utc('2026-11-01T00:00:00Z'), utc('2026-12-01T00:00:00Z'), OSLO)).toHaveLength(2)
   })
 })
+
+describe('calendars from other programs', () => {
+  const file = (...lines: string[]) => parseIcs(['BEGIN:VCALENDAR', ...lines, 'END:VCALENDAR'].join('\n'))
+  const event = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT']
+  const starts = (feed: ReturnType<typeof file>, tz = OSLO) => expandFeed(feed, utc('2026-01-01T00:00:00Z'), utc('2026-12-31T00:00:00Z'), tz).map((o) => toLocalIso(o.start, tz).slice(0, 16))
+  const zone = (id: string, winter: string, summer: string) => ['BEGIN:VTIMEZONE', `TZID:${id}`, 'BEGIN:STANDARD', 'DTSTART:16010101T020000', `TZOFFSETFROM:${summer}`, `TZOFFSETTO:${winter}`, 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:16010101T020000', `TZOFFSETFROM:${winter}`, `TZOFFSETTO:${summer}`, 'RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3', 'END:DAYLIGHT', 'END:VTIMEZONE']
+
+  it('are read in the zone they describe, whatever they call it', () => {
+    const at = (id: string, day: string) => event(`UID:${day}`, `DTSTART;TZID="${id}":${day}T100000`)
+    expect(starts(file(...zone('Customized Time Zone', '-0500', '-0400'), ...at('Customized Time Zone', '20260112'), ...at('Customized Time Zone', '20260713')))).toEqual(['2026-01-12T16:00', '2026-07-13T16:00'])
+    expect(starts(file(...at('/freeassociation.sourceforge.net/America/New_York', '20260112'), ...at('Singapore Standard Time', '20260113')))).toEqual(['2026-01-12T16:00', '2026-01-13T03:00'])
+  })
+  it('change only the one time of a series, also when its date in UTC is the next day', () => {
+    const series = event('UID:s', 'DTSTART;TZID=America/New_York:20260112T200000', 'RRULE:FREQ=DAILY;COUNT=4')
+    const gone = event('UID:s', 'RECURRENCE-ID:20260114T010000Z', 'DTSTART:20260114T010000Z', 'STATUS:CANCELLED')
+    expect(starts(file(...series, ...gone), 'America/New_York')).toEqual(['2026-01-12T20:00', '2026-01-14T20:00', '2026-01-15T20:00'])
+  })
+  it('tell two events with one id apart, and skip a date there is not', () => {
+    const feed = file(...event('UID:same', 'DTSTART:20260112T100000Z'), ...event('UID:same', 'DTSTART:20260113T100000Z'), ...event('UID:no', 'DTSTART:20260231T100000Z'))
+    expect(feed.events.map((e) => e.start.d)).toEqual([12, 13])
+    expect(new Set(feed.events.map((e) => e.uid)).size).toBe(2)
+  })
+  it('repeat on a day of every month when a yearly rule names no month', () => {
+    expect(starts(file(...event('UID:m', 'DTSTART:20260101T100000Z', 'RRULE:FREQ=YEARLY;BYMONTHDAY=1;COUNT=3')))).toEqual(['2026-01-01T11:00', '2026-02-01T11:00', '2026-03-01T11:00'])
+  })
+  it('get an emoji back whole', () => {
+    for (let n = 55; n < 75; n++) {
+      const title = `${'a'.repeat(n)}\u{1F600} done`
+      expect(parseIcs(writeIcs('x', [{ uid: '1', title, start: 0, end: 3_600_000, allDay: false }] as never, 0)).events[0].summary).toBe(title)
+    }
+  })
+})

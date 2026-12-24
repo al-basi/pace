@@ -41,6 +41,12 @@ describe('undo', () => {
     expect(undone(doc, { type: 'calendar/remove', id: 'a' }).back.views).toEqual(doc.views)
   })
 
+  it('brings a deleted calendar back into a view, and keeps what was switched in it since', () => {
+    const doc = { ...start(), views: [{ id: 'v', name: 'V', calendarIds: ['a', 'b'], categories: null }] } as Doc
+    const { back } = undone(doc, { type: 'calendar/remove', id: 'b' }, { type: 'view/update', id: 'v', patch: { calendarIds: [] } })
+    expect(back.views[0].calendarIds).toEqual(['b'])
+  })
+
   it('changes back only the field that was changed', () => {
     const doc = run(start(), { type: 'event/add', event: event('e', 'Old') })
     const { back } = undone(doc, { type: 'event/update', id: 'e', patch: { title: 'New' } }, { type: 'event/update', id: 'e', patch: { notes: 'Later' } })
