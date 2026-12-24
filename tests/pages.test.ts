@@ -167,6 +167,10 @@ describe('the order of the pages on the desk', () => {
 
   it('says nothing when there are no pages at all', () => {
     expect(deskPages([], todos, notes)).toEqual([])
+    // Every step done, and nothing with work left stands behind it.
+    const over = [{ id: 'over', text: '# Over', createdAt: 99 }, { id: 'open', text: '# Open', createdAt: 1 }]
+    const ticked = [{ id: 's', title: 'x', createdAt: 1, doneAt: 2, pageId: 'over' }]
+    expect(deskPages(pagesOf(over), ticked, over).map((r) => r.page.note.id)).toEqual(['open', 'over'])
   })
 
   it('does not take another plan for something written about this one', () => {

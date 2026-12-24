@@ -130,11 +130,14 @@ export function waitingSteps(todos: Todo[], pages: Page[], dayOf: DayOf = dueDay
 
 /** A note is about a page when it says the page's name in full. Shorter than this, a name is a word. */
 const SHORTEST_NAME = 4
+/** Where words stand close together, two signs are a whole name and nothing marks where one ends. */
+const CLOSE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}]/u
 
 const wordy = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c)
 
 /** The name written out as whole words, somewhere in the folded text. */
 function names(folded: string, name: string): boolean {
+  if (CLOSE.test(name)) return name.length > 1 && folded.includes(name)
   if (name.length < SHORTEST_NAME) return false
   for (let i = folded.indexOf(name); i >= 0; i = folded.indexOf(name, i + 1)) {
     if (!wordy(folded[i - 1]) && !wordy(folded[i + name.length])) return true
@@ -203,26 +206,28 @@ export function guessPage(text: string, pages: Page[]): Page | undefined {
 
 export interface DeskPage extends Progress {
   page: Page
+  /** The day of the next step, whether it is due then or set aside in the calendar. */
+  day?: string
 }
 
 /**
  * The pages worth a row on the desk: the ones with a day first and nearest first, then the
- * pinned ones, then the ones written about lately. The desk keeps the first few and folds
- * the rest away.
+ * pinned ones, then the ones written about lately. One with every step done is over, and stands
+ * behind them all. The desk keeps the first few and folds the rest away.
  */
 export function deskPages(pages: Page[], todos: Todo[], notes: Note[], dayOf: DayOf = dueDay): DeskPage[] {
   if (!pages.length) return []
-  const rows = pages.map((page) => ({ page, ...progressOf(stepsOf(page.note.id, todos, dayOf)) }))
-  const day = (r: DeskPage) => (r.next ? dayOf(r.next) : undefined)
+  const rows = pages.map((page): DeskPage => {
+    const p = progressOf(stepsOf(page.note.id, todos, dayOf))
+    const day = p.next && dayOf(p.next)
+    return { page, ...p, ...(day ? { day } : {}) }
+  })
   // Only a page with nothing dated and no pin is placed by when it was last written about,
   // so the notes are read at all only when one of them is.
-  const loose = rows.filter((r) => !day(r) && !r.page.note.pinned)
+  const loose = rows.filter((r) => !r.day && !r.page.note.pinned)
   const about = loose.length ? aboutPages(loose.map((r) => r.page), notes) : new Map<ID, Note[]>()
   const lately = (r: { page: Page }) => Math.max(r.page.note.createdAt, about.get(r.page.note.id)?.[0]?.createdAt ?? 0)
-  const rank = (r: DeskPage) => (day(r) ? 0 : r.page.note.pinned ? 1 : 2)
-  const sooner = (a: DeskPage, b: DeskPage) => {
-    const [x, y] = [day(a), day(b)]
-    return !x || !y || x === y ? 0 : x < y ? -1 : 1
-  }
+  const rank = (r: DeskPage) => (r.day ? 0 : r.page.note.pinned ? 1 : r.total && !r.next ? 3 : 2)
+  const sooner = ({ day: x }: DeskPage, { day: y }: DeskPage) => (!x || !y || x === y ? 0 : x < y ? -1 : 1)
   return rows.sort((a, b) => rank(a) - rank(b) || sooner(a, b) || lately(b) - lately(a))
 }

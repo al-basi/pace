@@ -2,10 +2,10 @@
 // It says how it understood the line before it is kept, and a guess can be refused.
 
 import { CornerDownLeft, ListTodo, Maximize2, Milestone, X } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { guessClass, noteWords, type Lecture } from '../../../core/desk'
 import { hasTopic, readThought, thoughtAction } from '../../../core/notes'
-import { guessPage, type Page } from '../../../core/pages'
+import { guessPage, pageName, setPage, type Page } from '../../../core/pages'
 import { fmtTime } from '../../../core/time'
 import type { ID, Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -47,6 +47,8 @@ interface Props {
   lecture?: Lecture
   /** The pages a line may be about. Left out, nothing is guessed. */
   pages?: Page[]
+  /** Goes up by one each time a new page is asked for from elsewhere. */
+  newPage?: number
   autoFocus?: boolean
   /** Beside a class, where the paper is one panel among several and must not shout. */
   small?: boolean
@@ -54,7 +56,7 @@ interface Props {
   onOpen(id: ID): void
 }
 
-export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small, onKept, onOpen }: Props) {
+export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
   // Beside a class the paper is that class's own; on the desk there is one.
   const where = small ? `class.${subject?.id ?? ''}` : 'desk'
@@ -76,6 +78,16 @@ export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small,
   // The page is guessed from the words as the class is, and shown before anything is kept.
   const page = !noPage && read ? guessPage(read.text, pages) : undefined
   const has = !!text.trim()
+  // A heading on the first line is all that makes a page, so the button only writes it.
+  const isPage = pageName(text) !== undefined || /^\s*#{1,6}\s*$/.test(text)
+  const makePage = (on: boolean) => {
+    setText(has ? setPage(text, on) : on ? '# ' : '')
+    paper.current?.focus()
+  }
+  useEffect(() => {
+    if (newPage && !isPage) makePage(true)
+    else if (newPage) paper.current?.focus()
+  }, [newPage])
 
   const keep = (large = false) => {
     if (!read && !large) return paper.current?.focus()
@@ -118,6 +130,12 @@ export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small,
       />
       <footer>
         <div className="new-read" aria-live="polite">
+          {isPage && (
+            <span>
+              <Milestone size={15} />
+              {t('Page')}
+            </span>
+          )}
           {read?.kind === 'todo' && has && (
             <span>
               <ListTodo size={15} />
@@ -158,6 +176,9 @@ export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small,
           )}
         </div>
         <div className="new-tools">
+          <IconButton label={isPage ? t('Make it an ordinary note') : t('Make it a page')} active={isPage} onClick={() => makePage(!isPage)}>
+            <Milestone size={16} />
+          </IconButton>
           <IconButton label={t('Write on a large sheet (Ctrl+Enter)')} onClick={() => keep(true)}>
             <Maximize2 size={16} />
           </IconButton>

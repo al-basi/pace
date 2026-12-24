@@ -101,7 +101,7 @@ describe('to-dos', () => {
     expect(reduce(doc, { type: 'todo/update', id: 'b', patch: { title: ' Call home ' } }).todos[1].title).toBe('Call home')
     expect(reduce(doc, { type: 'todo/update', id: 'b', patch: { title: ' ' } })).toBe(doc)
     expect(reduce(doc, { type: 'todo/remove', id: 'a' }).todos.map((x) => x.id)).toEqual(['b'])
-    for (const type of ['todo/add', 'todo/update', 'todo/done', 'todo/remove', 'todo/plan'] as const) expect(undoLabel({ type } as never)).toBeTruthy()
+    for (const type of ['todo/add', 'todo/update', 'todo/done', 'todo/remove', 'todo/plan'] as const) expect(undoLabel({ type, todo: doc.todos[0] } as never)).toBeTruthy()
   })
 
   it('a planned to-do and its event are ticked as one, from either side', () => {

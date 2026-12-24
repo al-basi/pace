@@ -233,9 +233,19 @@
   animation: view-in var(--med) var(--ease);
 }
 
-.pages h2 {
-  min-height: 20px;
+.pages header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
   margin-bottom: 4px;
+}
+
+.pages header .icon-btn {
+  margin-right: -6px;
+}
+
+.pages h2 {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);

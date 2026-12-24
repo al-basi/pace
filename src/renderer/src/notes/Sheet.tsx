@@ -96,7 +96,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     box.current.animate([{ clipPath: cut }, { clipPath: `inset(0 round ${round})` }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id])
-  useEffect(() => paper.current?.focus('end'), [note.id])
+  // A plan is opened to see where it stands, so it opens at its name and not at its last line.
+  useEffect(() => paper.current?.focus('end', pageName(note.text) !== undefined), [note.id])
 
   const at = order.indexOf(note.id)
   const step = (d: -1 | 1) => order[at + d] && onOpen(order[at + d])
@@ -345,10 +346,12 @@ function Written({ page, notes, onOpen }: { page: Page; notes: Note[]; onOpen(id
   }
   return (
     <section className="sheet-about" aria-label={t('Written about it')}>
-      <h2>
-        {t('Written about it')}
-        {notes.length > 0 && <i>{notes.length}</i>}
-      </h2>
+      {notes.length > 0 && (
+        <h2>
+          {t('Written about it')}
+          <i>{notes.length}</i>
+        </h2>
+      )}
       <div className="desk-lines">
         {notes.map((n) => {
           const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)

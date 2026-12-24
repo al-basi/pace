@@ -48,7 +48,7 @@ import { api } from '../store'
 import { cx } from '../ui'
 
 export interface PaperHandle {
-  focus(at?: 'start' | 'end'): void
+  focus(at?: 'start' | 'end', still?: boolean): void
   toggle(kind: 'tick' | 'list'): void
 }
 
@@ -663,12 +663,14 @@ class Sheet {
     this.draw()
   }
 
-  focus(at: 'start' | 'end' = 'end'): void {
+  /** `still` leaves the sheet where it is scrolled to, until something is written. */
+  focus(at: 'start' | 'end' = 'end', still = false): void {
     this.root.focus({ preventScroll: true })
     const line = at === 'start' ? 0 : this.lines.length - 1
     // Drawn, not only pointed at: the piece the caret is asked for shows its marks first, so the
     // end of a line that ends with a link is the end of that line.
     this.draw(spotAt(line, at === 'start' ? 0 : this.lines[line].text.length))
+    if (still) cancelAnimationFrame(this.soon)
   }
 
   toggle(kind: 'tick' | 'list'): void {
@@ -714,7 +716,7 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
   useEffect(() => sheet.current?.accept(text), [text])
   useEffect(() => sheet.current?.setLit(lit), [lit])
   useEffect(() => sheet.current?.redraw(), [titled])
-  useImperativeHandle(ref, () => ({ focus: (at) => sheet.current?.focus(at), toggle: (kind) => sheet.current?.toggle(kind) }), [])
+  useImperativeHandle(ref, () => ({ focus: (at, still) => sheet.current?.focus(at, still), toggle: (kind) => sheet.current?.toggle(kind) }), [])
 
   return (
     <div

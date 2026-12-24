@@ -14,7 +14,7 @@ import type { Back } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
-import { colorVar, cx } from '../ui'
+import { IconButton, colorVar, cx } from '../ui'
 import { DeskCard, type CardActions } from './DeskCard'
 import { NewNote } from './NewNote'
 import { Sheet } from './Sheet'
@@ -88,6 +88,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const over = useMemo(() => new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id)), [doc.subjects])
   const onNow = useMemo(() => lectureNow(all, now), [all, now])
   const pages = useMemo(() => pagesOf(doc.notes), [doc.notes])
+  /** Counts the presses on "New page", each of which readies the paper for one. */
+  const [newPage, setNewPage] = useState(0)
   const isPage = useMemo(() => new Set(pages.map((p) => p.note.id)), [pages])
 
   const about = (text: string) => !topic || hasTopic(text, topic)
@@ -164,8 +166,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
         <div className={cx('desk-scroll', rest.length > 0 && 'more')} ref={scroll} {...(openNote ? { inert: '' } : {})}>
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
-              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
-              {columns < 3 && <Pages rows={shownPages} wide={false} onOpen={(id) => setOpen({ id })} />}
+              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} newPage={newPage} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
+              {columns < 3 && <Pages rows={shownPages} wide={false} onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />}
               {grand && lies[0] && card(lies[0], 'L')}
               {columns > 1 ? (
                 <div className="desk-subs">
@@ -183,7 +185,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
             </div>
             {columns === 3 && (
               <div className="desk-col desk-side">
-                <Pages rows={shownPages} wide onOpen={(id) => setOpen({ id })} />
+                <Pages rows={shownPages} wide onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />
                 {spread[0]?.map((x) => card(x, 'M'))}
               </div>
             )}
@@ -356,7 +358,7 @@ function pagesTall(rows: DeskPage[]): number {
  * and the one step that comes next. With no pages there is no block. Where there is no right
  * column the same thing is a row of chips over the cards.
  */
-function Pages({ rows, wide, onOpen }: { rows: DeskPage[]; wide: boolean; onOpen(id: ID): void }) {
+function Pages({ rows, wide, onOpen, onNew }: { rows: DeskPage[]; wide: boolean; onOpen(id: ID): void; onNew(): void }) {
   const { today } = useStore()
   const [all, setAll] = useState(false)
   if (!rows.length) return null
@@ -382,7 +384,12 @@ function Pages({ rows, wide, onOpen }: { rows: DeskPage[]; wide: boolean; onOpen
     )
   return (
     <section className="pages glass" aria-label={t('Pages')}>
-      <h2>{t('Pages')}</h2>
+      <header>
+        <h2>{t('Pages')}</h2>
+        <IconButton label={t('New page')} onClick={onNew}>
+          <Plus size={16} />
+        </IconButton>
+      </header>
       {shown.map((r) => (
         <button key={r.page.note.id} type="button" className="page-row" data-nav data-id={r.page.note.id} onClick={() => onOpen(r.page.note.id)}>
           <span className="page-head">
@@ -392,7 +399,7 @@ function Pages({ rows, wide, onOpen }: { rows: DeskPage[]; wide: boolean; onOpen
           {r.next && (
             <span className="page-next">
               <em>{r.next.title}</em>
-              {r.next.dueOn && <span>{dayText(r.next.dueOn, today)}</span>}
+              {r.day && <span>{dayText(r.day, today)}</span>}
             </span>
           )}
         </button>

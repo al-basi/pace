@@ -122,7 +122,7 @@ export function undoLabel(a: Action): string | null {
     case 'chat/remove': return 'Conversation deleted'
     case 'widget/remove': return 'Widget removed'
     case 'widget/reset': return 'Layout reset'
-    case 'todo/add': return 'To-do added'
+    case 'todo/add': return a.todo.pageId ? 'Step added' : 'To-do added'
     case 'todo/update': return 'To-do changed'
     case 'todo/moveMany': return a.ids.length === 1 ? 'To-do moved' : 'To-dos moved'
     case 'todo/done': return a.done ? 'Marked as done' : 'Marked as not done'
