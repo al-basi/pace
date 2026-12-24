@@ -11,7 +11,7 @@ import { currentConversation } from '../core/conversations'
 import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
-import { travel } from '../core/undo'
+import { carriesOn, travel } from '../core/undo'
 import { suggestSubjects } from '../core/subjects'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
@@ -90,6 +90,8 @@ interface UndoEntry {
   label: string
   before: Doc
   after: Doc
+  /** What made it, so that a change carrying on from it folds into it. */
+  action: Action
 }
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
@@ -114,7 +116,10 @@ function dispatch(action: Action, internal = false): void {
   doc = next.subjects !== before.subjects || next.canvas !== before.canvas ? applyCanvas(next, canvasSnapshot) : next
   const label = internal ? null : undoLabel(action)
   if (label) {
-    undoStack.push({ label, before, after: next })
+    const last = undoStack[undoStack.length - 1]
+    // A sitting at an open note is saved as it is written. All of it is one step back.
+    if (last && carriesOn(last.action, action)) (last.after = next), (last.action = action)
+    else undoStack.push({ label, before, after: next, action })
     if (undoStack.length > 100) undoStack.shift()
     redoStack.length = 0
   }
@@ -122,8 +127,10 @@ function dispatch(action: Action, internal = false): void {
   // Announcements were not asked for while the course was hidden.
   if (action.type === 'canvas/show' && action.on) void canvas.refresh()
   store.save(doc)
-  // These ticks stay where they were made, so there is nothing to tell. They can still be undone.
-  broadcast({ changed: action.type === 'note/tick' || action.type === 'habit/day' ? null : label })
+  // A tick stays where it was made and the words on an open sheet are read as they are
+  // written, so neither has anything to tell. Both can still be undone.
+  const quiet = action.type === 'note/tick' || action.type === 'habit/day' || (action.type === 'note/update' && !!action.sitting)
+  broadcast({ changed: quiet ? null : label })
 }
 
 /** Settings that live outside the window. */

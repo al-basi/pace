@@ -1,7 +1,23 @@
 // Undo reverses what one action changed and leaves everything that happened since
 // alone: a suggestion that arrived later, a calendar hidden meanwhile, a new message.
 
+import type { Action } from './reducer'
 import type { Doc } from './types'
+
+/**
+ * Whether a change carries on the one before it instead of being a step of its own.
+ * Writing on an open note is saved again and again as it is written, and the whole
+ * sitting has to come back on one press of undo.
+ */
+export const carriesOn = (last: Action | undefined, next: Action): boolean =>
+  !!last &&
+  last.type === 'note/update' &&
+  next.type === 'note/update' &&
+  last.id === next.id &&
+  !!next.sitting &&
+  last.sitting === next.sitting &&
+  Object.keys(last.patch).join() === 'text' &&
+  Object.keys(next.patch).join() === 'text'
 
 type Item = { id: string }
 type Rec = Record<string, unknown>

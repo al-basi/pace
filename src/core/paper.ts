@@ -226,11 +226,15 @@ export function step(history: History, now: Step, ahead = false): { history: His
 
 // ---- Words worth lighting up ----
 
+const LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', ß: 'ss' }
+
+/** Lower case and without accents, so "oving" lights up "Øving". The one rule, used by the desk too. */
 export const fold = (s: string): string =>
   s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\p{M}/gu, '')
+    .replace(/[øæß]/g, (c) => LETTERS[c])
 
 export const WORD = /[\p{L}\p{N}]+/gu
 export const TOPIC = /(^|[\s(])#(?=[\p{L}\p{N}_-]*\p{L})([\p{L}\p{N}_-]+)/gu

@@ -2,7 +2,7 @@
 // it was written in, the days it can come back, and the notes that go with it.
 
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Pin, PinOff, Presentation, Trash2 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, type BackOn } from '../../../core/notes'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
@@ -11,7 +11,7 @@ import { newId } from '../../../core/util'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
-import { IconButton, Menu, colorVar, cx } from '../ui'
+import { IconButton, Menu, colorVar, cx, useEscape } from '../ui'
 import { Paper, type PaperHandle } from './Paper'
 import { dayText } from './tasks'
 
@@ -40,24 +40,45 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   const paper = useRef<PaperHandle>(null)
   const [draft, setDraft] = useState(note.text)
 
-  // A whole sitting is one step of undo, and nothing typed is lost when the sheet is left.
+  // A whole sitting is one step of undo, and nothing typed is lost: not when the sheet is
+  // left, not when the window closes, and not in a crash, so it is written down as it is
+  // written. `sitting` ties all of it into that one step.
+  const sitting = useRef(newId())
   const latest = useRef({ draft, note })
   latest.current = { draft, note }
+  // The text of the note as this sheet last saw it saved. Anything else came from outside.
+  const saved = useRef(note.text)
+  const gone = useRef(false)
+  const save = useRef(() => {})
+  save.current = () => {
+    const { draft: text, note: n } = latest.current
+    if (gone.current || text === saved.current) return
+    saved.current = text
+    // Rubbed out to nothing, the note goes. That is one undoable step of its own.
+    if (!text.trim()) return dispatch({ type: 'note/remove', id: n.id })
+    dispatch({ type: 'note/update', id: n.id, patch: { text }, sitting: sitting.current })
+  }
   useEffect(() => {
-    const save = () => {
-      const { draft: text, note: n } = latest.current
-      if (text === n.text) return
-      latest.current.note = { ...n, text }
-      dispatch(text.trim() ? { type: 'note/update', id: n.id, patch: { text } } : { type: 'note/remove', id: n.id })
-    }
-    window.addEventListener('beforeunload', save)
+    const now = () => save.current()
+    window.addEventListener('beforeunload', now)
     return () => {
-      window.removeEventListener('beforeunload', save)
-      save()
+      window.removeEventListener('beforeunload', now)
+      now()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [note.id])
-  useEffect(() => setDraft(note.text), [note.id, note.text])
+  }, [])
+  // A pause in the writing is when it is worth saving: a key press never waits for it.
+  useEffect(() => {
+    if (draft === saved.current) return
+    const timer = window.setTimeout(() => save.current(), 1200)
+    return () => window.clearTimeout(timer)
+  }, [draft])
+  // The note changed somewhere else: the assistant, an undo, another window. Words waiting
+  // to be saved here are not thrown away for it.
+  useEffect(() => {
+    if (note.text === saved.current) return
+    if (latest.current.draft === saved.current) setDraft(note.text)
+    saved.current = note.text
+  }, [note.text])
 
   // The sheet grows out of the card it was opened from.
   useLayoutEffect(() => {
@@ -72,22 +93,29 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
 
   const at = order.indexOf(note.id)
   const step = (d: -1 | 1) => order[at + d] && onOpen(order[at + d])
+  // Esc closes the sheet, but only when the sheet is the top thing open: a menu, Ctrl+K or
+  // a dialog over it has the first say, which is what the stack in `useEscape` is for.
+  useEscape(onClose)
+  const latestStep = useRef(step)
+  latestStep.current = step
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) (e.preventDefault(), step(e.key === 'ArrowDown' ? 1 : -1))
-      else if (e.key === 'Escape') (e.preventDefault(), onClose())
-      else return
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+      e.preventDefault()
       e.stopPropagation()
+      latestStep.current(e.key === 'ArrowDown' ? 1 : -1)
     }
     window.addEventListener('keydown', on, true)
     return () => window.removeEventListener('keydown', on, true)
-  })
+  }, [])
 
   const subject = doc.subjects.find((s) => s.id === note.subjectId && !s.archived)
   const exam = subject?.examAt ? dayKey(subject.examAt, tz) : undefined
   const left = exam ? diffDays(today, exam) : -1
-  const lecture = lectureOf(note, all)
-  const related = relatedNotes(note, doc.notes, words, lectures)
+  // Neither of these changes while a letter is typed, and both read every note: worked out
+  // again on each key press they would be most of what a key press costs.
+  const lecture = useMemo(() => lectureOf(note, all), [note, all])
+  const related = useMemo(() => relatedNotes(note, doc.notes, words, lectures), [note, doc.notes, words, lectures])
   const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
   const isBack = !!note.showOn && note.showOn <= today
 
@@ -123,6 +151,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             <IconButton
               label={t('Make it a to-do')}
               onClick={() => {
+                // The to-do carries the words, so the sitting has nothing left to write back.
+                gone.current = true
                 onClose()
                 dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } })
               }}
@@ -132,6 +162,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             <IconButton
               label={t('Delete')}
               onClick={() => {
+                // Written back after this, the words would land on a note that is no longer there.
+                gone.current = true
                 onClose()
                 dispatch({ type: 'note/remove', id: note.id })
               }}

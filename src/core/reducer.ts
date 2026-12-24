@@ -49,7 +49,8 @@ export type Action =
   /** Sets time aside: adds the event and ties the two together. */
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
-  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>> }
+  // `sitting` names one stretch at an open note. Everything written in it is one step back.
+  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn'>>; sitting?: string }
   | { type: 'habit/add'; habit: Habit }
   | { type: 'habit/update'; id: string; name: string }
   | { type: 'habit/day'; id: string; day: string; done: boolean }
