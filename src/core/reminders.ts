@@ -1,5 +1,6 @@
 // Which reminders fall due between two moments. The clock and the notifications live in main.
 
+import { attended, nextOf, waitingFor } from './moments'
 import type { buildOccurrences } from './occurrences'
 import { DAY, HOUR, MIN, dayKey, diffDays, fmtDayLong, fmtTime } from './time'
 import type { Doc } from './types'
@@ -43,9 +44,11 @@ export function remindersDue(doc: Doc, occurrences: Occurrences, after: number, 
   }
   const shown = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
   const hidden = new Map(doc.subjects.map((s) => [s.id, s.hide ?? []]))
+  // What waits for an event is said with it: that is the moment it was kept for.
+  const mine = attended(occurrences, doc.calendars, doc.subjects)
   for (const o of occurrences) {
     if (o.allDay || o.done || !shown.has(o.calendarId) || (o.subjectId && hidden.get(o.subjectId)?.includes(o.category))) continue
-    add(reminders.events, o.start, o.title, [`${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''])
+    add(reminders.events, o.start, o.title, [...waitingFor(o, doc.todos, (m) => nextOf(m, mine, now)).map((x) => x.title), `${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''])
   }
   for (const s of doc.subjects) {
     if (s.archived) continue

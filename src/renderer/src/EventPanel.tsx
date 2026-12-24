@@ -4,6 +4,7 @@ import { ArrowUpRight, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DAY, MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
+import { waitingFor } from '../../core/moments'
 import { newId } from '../../core/util'
 import { rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
@@ -63,6 +64,26 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
     <div ref={ref} className="panel" role="dialog" aria-label={t('Event details')} style={{ ...colorVar(occ.color), left: pos?.left ?? -9999, top: pos?.top ?? 0 }}>
       {occ.ghost ? <GhostBody occ={occ} onClose={onClose} /> : occ.source === 'local' ? <LocalBody occ={occ} onClose={onClose} /> : <FeedBody occ={occ} onClose={onClose} />}
     </div>
+  )
+}
+
+/** What was kept for this event, to be ticked off there and then. */
+function Waiting({ occ }: { occ: ViewOcc }) {
+  const { doc, nextOf, dispatch } = useStore()
+  // Ticked ones stay until the panel is closed, so a slip can be put right.
+  const [ticked, setTicked] = useState<string[]>([])
+  const open = new Set(waitingFor(occ, doc.todos, nextOf).map((x) => x.id))
+  const list = doc.todos.filter((x) => open.has(x.id) || ticked.includes(x.id))
+  if (!list.length) return null
+  return (
+    <ul className="panel-waiting" aria-label={t('Kept for this')}>
+      {list.map((x) => (
+        <li key={x.id} className={cx(!!x.doneAt && 'done')}>
+          <Check small checked={!!x.doneAt} label={x.title} onChange={(done) => (setTicked((l) => [...l, x.id]), dispatch({ type: 'todo/done', id: x.id, done, at: Date.now() }))} />
+          <span>{x.title}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -203,6 +224,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         </IconButton>
       </header>
       <div className="panel-body">
+        <Waiting occ={occ} />
         <div className="panel-when">
           <DateField value={day} onCommit={setDay} aria-label={t('Date')} />
           {!ev.allDay && (
@@ -343,6 +365,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       </header>
       <div className="panel-body">
         <p className="panel-whentext">{whenText(occ, tz, doc.settings.hour12)}</p>
+        <Waiting occ={occ} />
         {occ.location && (
           <p className="panel-meta">
             <MapPin size={13} /> {occ.location}

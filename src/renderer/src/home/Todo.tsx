@@ -16,12 +16,12 @@ export function TodoMeta() {
 
 /** Today's finished ones stay in sight, so the day shows what it came to. */
 export function TodoList() {
-  const { doc, tz, today } = useStore()
+  const { doc, tz, today, nextOf } = useStore()
   const save = useSaveThought()
   const [text, setText] = useState('')
   const list = useRef<HTMLUListElement>(null)
   // Hand-ins have a widget of their own.
-  const tasks = taskGroups({ ...doc, subjects: doc.subjects.map((s) => ({ ...s, deadlines: [] })) }, today, tz).flatMap((g) => g.tasks)
+  const tasks = taskGroups({ ...doc, subjects: doc.subjects.map((s) => ({ ...s, deadlines: [] })) }, today, tz, undefined, nextOf).flatMap((g) => g.tasks)
   const known = useRef(new Set(tasks.map((x) => x.id)))
   useEffect(() => {
     const added = tasks.findIndex((x) => !known.current.has(x.id))

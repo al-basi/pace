@@ -90,6 +90,9 @@ export interface CanvasChoices {
 }
 
 /** Something to do, with no time of its own until it is planned. */
+/** An event as a student names it, whichever day it falls on: a kind of class, or a title in a calendar. */
+export type Moment = { subjectId: ID; category: Category } | { calendarId: ID; title: string }
+
 export interface Todo {
   id: ID
   title: string
@@ -103,6 +106,8 @@ export interface Todo {
   dueOn?: string
   /** The note it is a step of. That note is a page while its first line is a heading. */
   pageId?: ID
+  /** The event it waits for. Which day that is gets worked out each time, so a moved event moves it along. */
+  waits?: Moment
 }
 
 /** Something to remember. */

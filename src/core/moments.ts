@@ -6,10 +6,7 @@
 
 import { fold, stem, wordsIn } from './desk'
 import { shortTitle } from './subjects'
-import type { Category, ID, Occurrence, Subject } from './types'
-
-/** What is waited for. The day is worked out each time, so a moved event moves the thing with it. */
-export type Moment = { subjectId: ID; category: Category } | { calendarId: ID; title: string }
+import type { ID, Moment, Occurrence, Subject, Todo } from './types'
 
 const sameTitle = (a: string, b: string) => fold(a).trim() === fold(b).trim()
 
@@ -21,6 +18,29 @@ export function nextOf(m: Moment, occurrences: Occurrence[], now: number): Occur
   let best: Occurrence | undefined
   for (const o of occurrences) if (o.end > now && isMoment(m, o) && (!best || o.start < best.start)) best = o
   return best
+}
+
+/** Finds the next one of a moment, in the calendar of whoever asks. */
+export type NextOf = (m: Moment) => Occurrence | undefined
+
+/** The to-dos to have at hand in an event: those that wait for it, when it is the next of its kind. */
+export const waitingFor = (o: Occurrence, todos: Todo[], next: NextOf): Todo[] => todos.filter((x) => x.waits && !x.doneAt && !x.dueOn && isMoment(x.waits, o) && next(x.waits)?.key === o.key)
+
+/** The events a student goes to: none of a hidden calendar, and none of a kind their class leaves out. */
+export function attended(occurrences: Occurrence[], calendars: { id: ID; visible: boolean }[], subjects: Subject[]): Occurrence[] {
+  const shown = new Set(calendars.filter((c) => c.visible).map((c) => c.id))
+  const by = new Map(subjects.map((s) => [s.id, s]))
+  return occurrences.filter((o) => {
+    const s = o.subjectId ? by.get(o.subjectId) : undefined
+    return shown.has(o.calendarId) && !s?.archived && !s?.hide?.includes(o.category)
+  })
+}
+
+/** What the moment is called where there is little room: "Exercise class", "Work at the café". */
+export function momentName(m: Moment, next: Occurrence | undefined, subjects: Subject[]): string {
+  if ('title' in m) return m.title
+  const s = subjects.find((x) => x.id === m.subjectId)
+  return next ? shortTitle(next.title, s) : ''
 }
 
 /** The same word, or with an ending on it: "lab" and "labben", "class" and "classes". */
@@ -57,28 +77,28 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
   return [...out.values()]
 }
 
-const keyOf = (m: Moment) => ('subjectId' in m ? `${m.subjectId} ${m.category}` : `${m.calendarId} ${fold(m.title)}`)
+export const keyOf = (m: Moment) => ('subjectId' in m ? `${m.subjectId} ${m.category}` : `${m.calendarId} ${fold(m.title)}`)
 
 /**
- * The moment a line waits for, or nothing. A wrong one costs more than none: the thing would lie
- * under an event it has nothing to do with. So the line has to say the event's whole name, or a
- * person's name that only one event has, and with two classes to choose from it chooses neither.
+ * The moments a line may wait for. One is a guess to show, several are a question: two classes
+ * have a lab, and only the student knows which. A wrong one costs more than none, since the thing
+ * would lie under an event it has nothing to do with. So the line has to say the event's whole
+ * name, or a person's name that is in it.
  */
-export function guessMoment(text: string, occurrences: Occurrence[], subjects: Subject[], now: number, subjectId?: ID): Moment | undefined {
+export function guessMoments(text: string, occurrences: Occurrence[], subjects: Subject[], now: number, subjectId?: ID): Moment[] {
   const said = wordsIn(text.replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' '))
-  if (said.length < 2) return undefined
+  if (said.length < 2) return []
   const all = kinds(occurrences, subjects, now)
-  const one = (list: Kind[]): Moment | undefined => {
+  const each = (list: Kind[]): Moment[] => {
     const mine = subjectId ? list.filter((k) => k.subjectId === subjectId) : []
-    const found = new Map((mine.length ? mine : list).map((k) => [keyOf(k.moment), k.moment]))
-    return found.size === 1 ? [...found.values()][0] : undefined
+    return [...new Map((mine.length ? mine : list).map((k) => [keyOf(k.moment), k.moment])).values()]
   }
   const whole = all.filter((k) =>
     // One word alone is as often about the thing as about the event: "lab report 4" is not for
     // the lab. At the end of the line it is where you will be: "bring the goggles to the lab".
     k.words.length === 1 ? same(k.words[0], said[said.length - 1]) : k.words.every((w) => said.some((x) => same(w, x)))
   )
-  if (whole.length) return one(whole)
+  if (whole.length) return each(whole)
   const named = namesIn(text)
-  return one(all.filter((k) => [...k.names].some((n) => named.has(n))))
+  return each(all.filter((k) => [...k.names].some((n) => named.has(n))))
 }

@@ -323,7 +323,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       return {
         todos: todos.slice(0, 200).map((x) => {
           const event = doc.events.find((e) => e.id === x.eventId)
-          return { todo_id: x.id, title: x.title, ...code(x.subjectId), ...page(x.pageId), ...(x.dueOn ? { due: x.dueOn } : {}), ...(event && !event.allDay ? { planned: local(event.start, tz) } : {}) }
+          return { todo_id: x.id, title: x.title, ...code(x.subjectId), ...page(x.pageId), ...(x.dueOn ? { due: x.dueOn } : x.waits ? { waits_for_next: 'title' in x.waits ? x.waits.title : `${x.waits.category}` } : {}), ...(event && !event.allDay ? { planned: local(event.start, tz) } : {}) }
         }),
         notes: notes.slice(0, 100).map((x) => ({ text: x.text.slice(0, 1500), written: dayKey(x.createdAt, tz), ...code(x.subjectId), ...page(x.pageId), ...(x.pinned ? { pinned: true } : {}), ...(x.showOn ? { comes_back: x.showOn } : {}) })),
         ...(shared ? {} : { notes_private: 'The student keeps their notes private. If the answer may be in them, say so. The switch is in Settings, Assistant.' }),

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { guessMoment, nextOf } from '../src/core/moments'
-import { DAY, HOUR } from '../src/core/time'
-import type { Category, Occurrence, Subject } from '../src/core/types'
+import { attended, guessMoments, nextOf, waitingFor } from '../src/core/moments'
+import { makeBackup, readBackup } from '../src/core/backup'
+import { defaultDoc } from '../src/core/defaults'
+import { dayOfTodo } from '../src/core/pages'
+import { remindersDue } from '../src/core/reminders'
+import { DAY, HOUR, MIN, dayKey } from '../src/core/time'
+import type { Category, Doc, Occurrence, Subject } from '../src/core/types'
 
 const NOW = Date.parse('2027-02-01T09:00:00Z')
 const cls = (id: string, code: string, name: string) => ({ id, code, name, color: '#888', deadlines: [], rule: {} }) as unknown as Subject
@@ -19,7 +23,8 @@ const events = [
   at('Football practice', 2),
   at("Emma's birthday", 6, 'other', undefined, { allDay: true })
 ]
-const guess = (text: string, subject?: string) => guessMoment(text, events, subjects, NOW, subject)
+const all = (text: string, subject?: string) => guessMoments(text, events, subjects, NOW, subject)
+const guess = (text: string, subject?: string) => all(text, subject)[0]
 
 describe('the moment a line waits for', () => {
   it.each([
@@ -35,13 +40,13 @@ describe('the moment a line waits for', () => {
     expect(guess(text)).toBeUndefined()
   )
 
-  it('chooses neither of two classes, until the line says which', () => {
-    expect(guess('Ask what is on the exam at the lecture')).toBeUndefined()
-    expect(guess('Ask what is on the exam at the lecture', 'p')).toEqual({ subjectId: 'p', category: 'lecture' })
+  it('names both of two classes, until the line says which', () => {
+    expect(all('Ask what is on the exam at the lecture')).toEqual([{ subjectId: 'm', category: 'lecture' }, { subjectId: 'p', category: 'lecture' }])
+    expect(all('Ask what is on the exam at the lecture', 'p')).toEqual([{ subjectId: 'p', category: 'lecture' }])
   })
   it('knows a language it was never told about', () => {
     const own = [at('Trening med laget', 1), at('Veiledning', 2)]
-    expect(guessMoment('Ta med skjemaet til veiledningen', own, [], NOW)).toEqual({ calendarId: 'life', title: 'Veiledning' })
+    expect(guessMoments('Ta med skjemaet til veiledningen', own, [], NOW)).toEqual([{ calendarId: 'life', title: 'Veiledning' }])
   })
 })
 
@@ -56,5 +61,41 @@ describe('when that is', () => {
   it('moves with an event that is moved', () => {
     const moved = events.map((o) => (o.title.includes('Nguyen') ? { ...o, start: o.start + DAY, end: o.end + DAY } : o))
     expect(nextOf({ calendarId: 'life', title: 'Supervision with Nguyen' }, moved, NOW)?.start).toBe(NOW + 6 * DAY)
+  })
+})
+
+describe('a to-do that waits', () => {
+  const waits = { subjectId: 'm', category: 'exercise' } as const
+  const todo = (more = {}) => ({ id: 't', title: 'Ask about 3b', createdAt: 1, waits, ...more })
+  const next = (now: number) => (m: Parameters<typeof nextOf>[0]) => nextOf(m, events, now)
+  const day = (now: number, x = todo()) => dayOfTodo([], dayKey(now, 'UTC'), 'UTC', next(now))(x)
+
+  it('stands on the day of the next one, moves on when that is over, and is never late', () => {
+    expect(day(NOW)).toBe('2027-02-03')
+    expect(day(NOW + 3 * DAY)).toBe('2027-02-10')
+    expect(day(NOW + 20 * DAY)).toBeUndefined()
+  })
+  it('gives way to a day the student sets', () => expect(day(NOW, todo({ dueOn: '2027-02-05' }))).toBe('2027-02-05'))
+  it('lies under that one event only, until it is ticked', () => {
+    const [first, second] = events.filter((o) => o.category === 'exercise')
+    expect(waitingFor(first, [todo()], next(NOW)).map((x) => x.id)).toEqual(['t'])
+    expect(waitingFor(second, [todo()], next(NOW))).toEqual([])
+    expect(waitingFor(first, [todo({ doneAt: 5 })], next(NOW))).toEqual([])
+  })
+  it('never waits for what the student keeps out of the calendar', () => {
+    const cals = [{ id: 'school', visible: true }, { id: 'life', visible: false }]
+    const left = attended(events, cals, [{ ...subjects[0], hide: ['exercise'] }, { ...subjects[1], archived: true }])
+    expect(left.map((o) => o.title)).toEqual(['MATH2100 Calculus 3 - Lecture'])
+  })
+  it('is said in the reminder of the event', () => {
+    const doc = { ...defaultDoc('2027-02-01'), subjects, todos: [todo()], calendars: [{ id: 'school', name: 'S', color: '#888', visible: true }] } as unknown as Doc
+    doc.settings = { ...doc.settings, timezone: 'UTC', reminders: { events: 10, exams: null, handIns: null } }
+    const at = NOW + 2 * DAY - 10 * MIN
+    expect(remindersDue(doc, events, at - MIN, at).map((r) => r.body)).toEqual(['Ask about 3b, 09:00 to 11:00, in 10 minutes'])
+  })
+  it('comes back whole from a backup, and a broken one is only a to-do', () => {
+    const back = (x: object) => readBackup(JSON.stringify(makeBackup({ ...defaultDoc('2027-02-01'), todos: [todo(x) as Doc['todos'][0]] }, {}, NOW)), '2027-02-01')
+    expect(back({}).doc.todos[0].waits).toEqual(waits)
+    expect(back({ waits: { subjectId: 'm', category: 'party' } }).doc.todos[0].waits).toBeUndefined()
   })
 })

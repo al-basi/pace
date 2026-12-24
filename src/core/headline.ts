@@ -1,5 +1,6 @@
 // The one sentence at the top of each screen: a fact in bold, then what follows from it.
 
+import type { NextOf } from './moments'
 import { taskGroups } from './notes'
 import type { Doc, Occurrence, Subject } from './types'
 import { WEEKDAYS, dayKey, dayStart, diffDays, fmtDayShort, fmtTime, weekdayOf } from './time'
@@ -83,10 +84,10 @@ export function findHeadline(found: number): { fact: string; next: string } {
 }
 
 /** Overdue first, then today, then whatever comes next. */
-export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string): { fact: string; next: string } {
+export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string, nextOf?: NextOf): { fact: string; next: string } {
   const today = dayKey(now, tz)
   if (!doc.notes.length && !doc.todos.length) return { fact: 'A clear desk.', next: 'Put the first thing on it.' }
-  const groups = taskGroups(doc, today, tz).filter((g) => g.id !== 'done')
+  const groups = taskGroups(doc, today, tz, undefined, nextOf).filter((g) => g.id !== 'done')
   const tasks = (id: string) => groups.find((g) => g.id === id)?.tasks ?? []
   const soon = [...tasks('late'), ...tasks('today')]
   const fact = soon.length ? `${countWord(soon.length)} for today.` : 'Nothing for today.'

@@ -177,12 +177,12 @@ function WeekStrip({ meets }: { meets: Occurrence[] }) {
 
 /** What there is to do for the class, then the latest of what was written down about it. */
 function ToDo({ s }: { s: Subject }) {
-  const { doc, tz, today } = useStore()
+  const { doc, tz, today, nextOf } = useStore()
   const ui = useUi()
   const [adding, setAdding] = useState(false)
   const [everything, setEverything] = useState(false)
   const add = useRef<HTMLButtonElement>(null)
-  const tasks = taskGroups(doc, today, tz, s.id).flatMap((g) => (g.id === 'done' ? [] : g.tasks))
+  const tasks = taskGroups(doc, today, tz, s.id, nextOf).flatMap((g) => (g.id === 'done' ? [] : g.tasks))
   // One more takes no more room than the button that hides it.
   const long = tasks.length > FIRST + 1
   const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)

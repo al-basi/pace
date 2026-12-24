@@ -3,7 +3,7 @@
 // are dropped, and missing parts fall back to defaults. This never throws for
 // an object; it only rejects input that is not a Pace document at all.
 
-import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, Habit, IcalTime, LocalEvent, Look, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
+import type { Calendar, CanvasChoices, CanvasSource, Category, Change, ChatMessage, Conversation, Deadline, Doc, FeedData, FeedEvent, Feeds, FocusEntry, Habit, IcalTime, LocalEvent, Look, Moment, Note, Overlay, Proposal, SavedView, Subject, Todo, WidgetInstance } from './types'
 import { PROBLEM_ACTIONS } from './chatgpt'
 import { isAnnouncement } from './canvas'
 import { readClassIcon } from './class-icon'
@@ -244,9 +244,16 @@ function widgetInstance(w: unknown): WidgetInstance | null {
   })
 }
 
+function moment(v: unknown): Moment | undefined {
+  if (!isObj(v)) return undefined
+  const category = optCategory(v.category)
+  if (optStr(v.subjectId) && category) return { subjectId: str(v.subjectId), category }
+  return optStr(v.calendarId) && str(v.title).trim() ? { calendarId: str(v.calendarId), title: str(v.title) } : undefined
+}
+
 function todo(v: unknown): Todo | null {
   if (!isObj(v) || !optStr(v.id) || !str(v.title).trim()) return null
-  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined, pageId: optStr(v.pageId) })
+  return compact({ id: str(v.id), title: str(v.title).trim(), createdAt: num(v.createdAt, 0), doneAt: optNum(v.doneAt), eventId: optStr(v.eventId), subjectId: optStr(v.subjectId), dueOn: isDayKey(v.dueOn) ? v.dueOn : undefined, pageId: optStr(v.pageId), waits: moment(v.waits) })
 }
 
 function habit(v: unknown): Habit | null {
