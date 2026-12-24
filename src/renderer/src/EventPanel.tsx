@@ -1,5 +1,6 @@
 // Details and editing for one event, shown next to it.
 
+import { moveSpan } from '../../core/calendar-layout'
 import { shortName } from '../../core/subjects'
 import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -11,7 +12,7 @@ import { newId } from '../../core/util'
 import { rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
-import { CommitInput, CommitTextarea, DateField, TimeField } from './fields'
+import { CommitInput, CommitTextarea, DateField, NumberField, TimeField } from './fields'
 import { Check, IconButton, Menu, Switch, colorVar, cx, useEscape } from './ui'
 
 const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
@@ -155,7 +156,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const [every, setEvery] = useState(1)
   const [mode, setMode] = useState<'count' | 'until'>('count')
   const [count, setCount] = useState(4)
-  const [until, setUntil] = useState(addDays(day, 8 * 7))
+  const [picked, setUntil] = useState('')
+  const until = picked > day ? picked : addDays(day, 8 * 7)
   const copies: string[] = []
   // Days the series already has are left alone, so adding again never doubles it.
   const taken = new Set(ev.seriesId ? doc.events.filter((e) => e.seriesId === ev.seriesId).map((e) => (e.allDay && e.date ? e.date : dayKey(e.start, tz))) : [])
@@ -172,10 +174,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       delete copy.doneAt
       delete copy.linkedLectureKeys
       if (ev.allDay && ev.date && ev.endDate) Object.assign(copy, { date: d, endDate: addDays(d, Math.max(1, diffDays(ev.date, ev.endDate))) })
-      else {
-        copy.start = atTime(d, startMin, tz)
-        copy.end = copy.start + duration
-      }
+      else Object.assign(copy, moveSpan(ev, diffDays(day, d), 0, tz))
       return copy
     })
     dispatch({ type: 'event/addMany', events, series: { eventId: ev.id, seriesId } })
@@ -185,8 +184,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const setDay = (next: string) => {
     if (!isDayKey(next)) return
     if (ev.allDay && ev.date && ev.endDate) return update({ date: next, endDate: addDays(next, Math.max(1, diffDays(ev.date, ev.endDate))) })
-    const start = atTime(next, startMin, tz)
-    update({ start, end: start + duration })
+    const { start, end } = moveSpan(ev, diffDays(day, next), 0, tz)
+    update({ start, end })
   }
   const setStart = (v: string) => {
     const m = parseHHMM(v, -1)
@@ -305,13 +304,13 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       {repeating && (
         <div className="panel-repeat">
           <span>{t('Every')}</span>
-          <input type="number" min={1} max={8} value={every} onChange={(e) => setEvery(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} aria-label={t('Weeks between')} />
+          <NumberField min={1} max={8} value={every} onChange={setEvery} aria-label={t('Weeks between')} />
           <span>{every === 1 ? t('week') : t('weeks')}</span>
           <select value={mode} onChange={(e) => setMode(e.target.value as 'count' | 'until')} aria-label={t('Ends')}>
             <option value="count">{t('this many times')}</option>
             <option value="until">{t('until')}</option>
           </select>
-          {mode === 'count' ? <input type="number" min={1} max={52} value={count} onChange={(e) => setCount(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label={t('How many more')} /> : <DateField value={until} onCommit={setUntil} aria-label={t('Last date')} />}
+          {mode === 'count' ? <NumberField min={1} max={52} value={count} onChange={setCount} aria-label={t('How many more')} /> : <DateField value={until} onCommit={setUntil} aria-label={t('Last date')} />}
           <button type="button" className="btn primary small" disabled={!copies.length} onClick={createCopies}>
             {t('Add {n}', { n: copies.length })}
           </button>

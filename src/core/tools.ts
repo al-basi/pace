@@ -13,6 +13,7 @@ import { STUDY_PLAN, findSubjectRef, normalizeChanges } from './proposals'
 import { subjectStats } from './subjects'
 import { DAY, MIN, WEEKDAYS, dayKey, parseLocalIso, toLocalIso, weekdayOf } from './time'
 import { newId } from './util'
+import { inAny } from './views'
 
 export interface ToolDef {
   name: string
@@ -189,7 +190,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       if (Array.isArray(args.calendars) && args.calendars.length) {
         const wanted = new Set(args.calendars.map((c) => String(c).toLowerCase()))
         const ids = new Set(doc.calendars.filter((c) => wanted.has(c.id.toLowerCase()) || wanted.has(c.name.toLowerCase())).map((c) => c.id))
-        list = list.filter((o) => ids.has(o.calendarId))
+        list = list.filter((o) => inAny(ids, o))
       }
       const events = list.slice(0, 500).map((o) => describe(o, doc))
       return { timezone: tz, count: events.length, truncated: list.length > 500, events }

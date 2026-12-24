@@ -4,7 +4,7 @@ import { zonedParts } from './time'
 import { isTopicOf } from './timetable'
 import type { Doc, LectureSlot, Occurrence, SavedView } from './types'
 
-type Shown = Pick<Occurrence, 'calendarId' | 'category' | 'subjectId' | 'title' | 'start'>
+type Shown = Pick<Occurrence, 'calendarId' | 'alsoIn' | 'category' | 'subjectId' | 'title' | 'start'>
 
 type Hour = Omit<LectureSlot, 'title' | 'kept'>
 
@@ -26,13 +26,16 @@ function isOff(title: string, hour: Hour, slots: LectureSlot[]): boolean {
   return !!mine && !mine.kept
 }
 
+/** Whether one of these calendars has it. */
+export const inAny = (calendars: Set<string>, o: Pick<Occurrence, 'calendarId' | 'alsoIn'>): boolean => calendars.has(o.calendarId) || !!o.alsoIn?.some((id) => calendars.has(id))
+
 /** Whether the view itself leaves something out. */
 export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o: Shown) => boolean {
   const [calendars, types, classes] = [view.calendarIds && new Set(view.calendarIds), view.categories && new Set(view.categories), new Set(view.hideClasses)]
   const lectures = view.hideLectures ?? []
   const some = new Set(lectures.map((l) => l.subjectId))
   return (o) => {
-    if ((calendars && !calendars.has(o.calendarId)) || (types && !types.has(o.category))) return true
+    if ((calendars && !inAny(calendars, o)) || (types && !types.has(o.category))) return true
     if (!o.subjectId) return false
     if (classes.has(o.subjectId)) return true
     return some.has(o.subjectId) && isOff(o.title, hourOf(o, tz), lectures)
@@ -45,7 +48,7 @@ export function shownIn(view: Omit<SavedView, 'id' | 'name'> | null, doc: Pick<D
   const on = view?.calendarIds ? null : new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
   // Types a class keeps out of the calendar, e.g. exercise classes you never go to.
   const never = new Map(doc.subjects.map((s) => [s.id, s.hide]))
-  return (o) => !out?.(o) && (!on || on.has(o.calendarId)) && !(o.subjectId && never.get(o.subjectId)?.includes(o.category))
+  return (o) => !out?.(o) && (!on || inAny(on, o)) && !(o.subjectId && never.get(o.subjectId)?.includes(o.category))
 }
 
 /** One line in the list of lectures: an hour of the week in one class. */

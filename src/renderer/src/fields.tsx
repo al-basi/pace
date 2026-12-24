@@ -56,6 +56,25 @@ export function CommitTextarea({ value, onCommit, ...rest }: { value: string; on
   return <textarea {...rest} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} />
 }
 
+/** A whole number that counts at once, and can be emptied to write another. */
+export function NumberField({ value, min, max, onChange, ...rest }: { value: number; min: number; max: number; onChange(n: number): void } & InputProps) {
+  const [text, setText] = useState<string | null>(null)
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      max={max}
+      value={text ?? value}
+      onChange={(e) => {
+        setText(e.target.value)
+        if (e.target.value) onChange(Math.max(min, Math.min(max, Math.round(Number(e.target.value)) || min)))
+      }}
+      onBlur={() => setText(null)}
+    />
+  )
+}
+
 /** Text that stands for a value: what cannot be read is marked, and goes back when you leave. */
 function useReadable(value: string, show: (v: string) => string, read: (text: string) => string | null, onCommit: (v: string) => void) {
   const shown = value && show(value)

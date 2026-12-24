@@ -185,11 +185,11 @@ export function reduce(doc: Doc, a: Action): Doc {
   switch (a.type) {
     case 'calendar/add': {
       if (!a.instead) return { ...doc, calendars: [...doc.calendars, a.calendar] }
-      const { calendars, overlays, keys } = a.instead
-      const withNew = (ids: string[]) => (ids.some((id) => calendars.includes(id)) ? [...ids, a.calendar.id] : ids)
+      const { calendars, partly, overlays, keys } = a.instead
+      const withNew = (ids: string[]) => (ids.some((id) => calendars.includes(id) || partly.includes(id)) ? [...ids, a.calendar.id] : ids)
       return {
         ...doc,
-        calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : c)), a.calendar],
+        calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : partly.includes(c.id) ? { ...c, without: a.calendar.id } : c)), a.calendar],
         events: doc.events.map((e) => relink(e, keys)),
         overlays: { ...overlays, ...doc.overlays },
         views: doc.views.map((v) => (v.calendarIds ? { ...v, calendarIds: withNew(v.calendarIds).filter((id) => !calendars.includes(id)) } : v)),
@@ -202,7 +202,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       const again = doc.calendars.filter((c) => c.replacedBy === a.id).map((c) => c.id)
       return {
         ...doc,
-        calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c)),
+        calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c.without === a.id ? { ...c, without: undefined } : c)),
         events: doc.events.filter((e) => e.calendarId !== a.id).map((e) => relink(e, a.back?.keys ?? {})),
         overlays: a.back ? { ...doc.overlays, ...a.back.overlays } : doc.overlays,
         views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: [...new Set([...v.calendarIds.filter((c) => c !== a.id), ...again])] } : v)),

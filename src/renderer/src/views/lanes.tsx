@@ -20,8 +20,11 @@ export interface DayItem {
 }
 
 /** "All day", "10:15–12:00" or "until Sun 10 Jan". */
-export function whenText(o: ViewOcc, tz: string, hour12: boolean): string {
+/** `day` is where it is written: what began before that says only when it ends. */
+export function whenText(o: ViewOcc, tz: string, hour12: boolean, day?: string): string {
   const { first, last } = daysOf(o, tz)
+  if (day && first < day && last <= day) return o.allDay ? t('All day') : t('until {day}', { day: fmtTime(o.end, tz, hour12) })
+  if (day && first < day) return t('until {day}', { day: fmtDayShort(last) })
   const start = fmtTime(o.start, tz, hour12)
   if (first !== last) return [o.allDay ? '' : start, t('until {day}', { day: fmtDayShort(last) })].filter(Boolean).join(' ')
   return o.allDay ? t('All day') : `${start}–${fmtTime(o.end, tz, hour12)}`

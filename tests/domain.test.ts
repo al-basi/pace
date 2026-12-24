@@ -337,6 +337,15 @@ describe('built-in planner', () => {
     expect(again.placed).toBe(6)
   })
 
+  it('tells lectures that are planned already from none to catch up on', () => {
+    const at = { from: NOW - 200 * DAY, to: NOW + 200 * DAY, includeHidden: true }
+    const waiting: Doc = { ...doc, proposals: [{ id: 'p', createdAt: NOW, source: 'planner', rationale: '', status: 'pending', changes: sessions }] }
+    const ticked: Doc = { ...doc, subjects: doc.subjects.map((s) => ({ ...s, autoAttend: true })) }
+    const says = (d: Doc) => planStudySessions({ doc: d, occurrences: buildOccurrences(d, feeds, at), from, to, now: NOW }).rationale
+    expect(says(waiting)).toMatch(/planned already/)
+    expect(says(ticked)).toMatch(/no unreviewed lectures/)
+  })
+
   it('says so when the rules leave no room', () => {
     const tight: Doc = { ...doc, rules: { ...doc.rules, daysOff: [0, 1, 2, 3, 4, 5, 6] } }
     const none = planStudySessions({ doc: tight, occurrences: occ, from, to, now: NOW })

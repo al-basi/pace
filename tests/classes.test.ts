@@ -3,8 +3,8 @@ import { findEmoji, readClassIcon, searchGlyphs } from '../src/core/class-icon'
 import { defaultDoc } from '../src/core/defaults'
 import { planPicture } from '../src/core/icon-picture'
 import { reduce, undoLabel, type Action } from '../src/core/reducer'
-import { defaultRule } from '../src/core/subjects'
-import type { Deadline, Doc, Subject } from '../src/core/types'
+import { categorize, defaultRule, labelFor, matchesSubject, subjectStats, suggestSubjects } from '../src/core/subjects'
+import type { Deadline, Doc, Occurrence, Subject } from '../src/core/types'
 import { indexAmong } from '../src/core/util'
 
 const subject = (patch: Partial<Subject> = {}): Subject => ({ id: 's', code: 'MATH2100', name: 'Matematikk 3', color: '#3D6BFF', deadlines: [], rule: defaultRule('MATH2100'), ...patch })
@@ -101,4 +101,36 @@ it('reorders what is shown without losing its place among hidden classes', () =>
       expect(after.filter((x) => shown.includes(x)).indexOf(id)).toBe(to)
       expect(after).toHaveLength(5)
     }
+})
+
+describe('finding the events of a class', () => {
+  const kind = (title: string, name = '') => categorize(title, subject({ name }))
+
+  it('the name of a class does not say what kind of event it is', () => {
+    expect(kind('PSY2000 Group dynamics - Lecture')).toBe('lecture')
+    expect(kind('SPO1000 Exercise physiology (Lecture 2)')).toBe('lecture')
+    expect(kind('MATH3000 Group theory - Exercise 3')).toBe('exercise')
+    expect(kind('MATH3000 Group theory Lecture 3 Sylow', 'Group theory')).toBe('lecture')
+    // As before where only the rest of the title says it.
+    expect(kind('MATH2100 - Exercise lecture')).toBe('exercise')
+    expect(kind('MATH2100 - Exam (lecture hall 2)')).toBe('exam')
+    expect(kind('CHEM1000 Chemistry lab', 'Chemistry lab')).toBe('lab')
+    const lectures = ['Group dynamics - Lecture', 'Group dynamics - Lecture 2', 'Group dynamics - Exercise group 1'].map((t) => ({ title: `PSY2000 ${t}` }))
+    expect(suggestSubjects(lectures, [])).toEqual([{ code: 'PSY2000', name: 'Group dynamics', events: 3, lectures: 2 }])
+  })
+
+  it('a code is the same with a space in it, and not a part of another code', () => {
+    const spaced = subject({ code: 'MATH 2100', name: '', alias: 'Maths', rule: defaultRule('MATH 2100') })
+    expect(matchesSubject(spaced, 'c', 'MATH2100 Lecture')).toBe(true)
+    expect(matchesSubject(subject(), 'c', 'MATH 2100 Lecture')).toBe(true)
+    expect(labelFor('MATH2100 - Lecture', spaced)).toBe('Maths - Lecture')
+    expect(suggestSubjects([{ title: 'MATH2100 a' }, { title: 'MATH2100 b' }], [spaced])).toEqual([])
+    expect(matchesSubject(subject({ rule: defaultRule('MA1101') }), 'c', 'TMA1101 Lecture')).toBe(false)
+    expect(matchesSubject(subject(), 'c', 'MATH21001 Lecture')).toBe(false)
+  })
+
+  it('a lecture ticked ahead of time is not one of those held', () => {
+    const lecture = (start: number, done: boolean) => ({ key: `${start}`, subjectId: 's', category: 'lecture', start, end: start + 1, done }) as Occurrence
+    expect(subjectStats(subject(), [lecture(1, true), lecture(3, false), lecture(90, true)], 50)).toMatchObject({ held: 2, reviewed: 1, total: 3 })
+  })
 })

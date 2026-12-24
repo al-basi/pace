@@ -127,8 +127,11 @@ export function TimeGrid({ days }: { days: string[] }) {
   const under = (e: { clientX: number; clientY: number }): { day: string; minute: number } => {
     const cols = [...bodyRef.current!.querySelectorAll<HTMLElement>('.tg-col')]
     const { top } = cols[0].getBoundingClientRect()
+    // Beside the hours counts as their edge.
+    const area = scrollRef.current!.getBoundingClientRect()
+    const y = clamp(e.clientY, area.top, area.bottom)
     const i = cols.findIndex((c) => e.clientX < c.getBoundingClientRect().right)
-    return { day: days[i < 0 ? days.length - 1 : i], minute: (e.clientY - top) / px + offset }
+    return { day: days[i < 0 ? days.length - 1 : i], minute: (y - top) / px + offset }
   }
 
   const scrollAtEdge = (y: number, top = 20) => {
@@ -157,11 +160,14 @@ export function TimeGrid({ days }: { days: string[] }) {
       let next: Span
       if (d.mode === 'create') {
         const anchor = Math.floor(d.minute / SNAP) * SNAP
-        const other = clamp(anchor + by, 0, 24 * 60)
-        const first = Math.min(anchor, other)
-        next = { start: atTime(d.day, first, tz), end: atTime(d.day, Math.max(anchor, other, first + SNAP), tz) }
+        const other = clamp(snap(at.minute), 0, 24 * 60)
+        // The quarter that was pressed is always a part of it.
+        next = { start: atTime(d.day, Math.min(anchor, other), tz), end: atTime(d.day, Math.max(anchor + SNAP, other), tz) }
       } else if (d.mode === 'resize') {
         next = { start: d.occ!.start, end: Math.max(shiftClock(d.occ!.end, 0, by, tz), d.occ!.start + SNAP * MIN) }
+      } else if (scrollRef.current!.scrollTop <= 0 && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8) {
+        // Over the all-day row there is no time to move it to.
+        next = { start: d.occ!.start, end: d.occ!.end }
       } else next = moveSpan(d.occ!, diffDays(d.day, at.day), by, tz)
       return next.start === d.start && next.end === d.end ? d : { ...d, ...next }
     },

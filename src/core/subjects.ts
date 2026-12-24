@@ -29,7 +29,8 @@ export function hasWord(text: string, word: string): boolean {
       i = t.indexOf(w, i + 1)
       continue
     }
-    if (w.length > 5) return true
+    // "TMA1101" is not "MA1101".
+    if (w.length > 5 && !(/\d/.test(w) && isLetter(t[i - 1]))) return true
     if (!isLetter(t[i - 1]) && (w.length === 5 || !isLetter(t[i + w.length]))) return true
     i = t.indexOf(w, i + 1)
   }
@@ -44,6 +45,19 @@ const ABOUT_EXAM = /(forelesning|forelesing|\blectures?\b(?! (hall|theatre|theat
 const LAB_OF = /\p{L}{4}lab(?![\p{L}\p{N}])/iu
 
 export function classifyText(text: string): Category {
+  const labels = labelsIn(text)
+  return kindIn(labels.length ? labels.join(' - ') : text)
+}
+
+/** The parts of a title that say what kind of event it is and nothing else: "Lecture 2" in "PSY2000 Group dynamics - Lecture 2". */
+const labelsIn = (title: string): string[] => partsOf(title).filter(isLabel)
+const partsOf = (title: string): string[] => title.split(/\s[-–—|]\s|[:,()\n]/).map((s) => s.replace(CODE_RE, ' ').trim()).filter(Boolean)
+const isLabel = (part: string): boolean => {
+  const words = part.split(/\s+/).filter((w) => !/^([\d.]+|\p{L})$/u.test(w))
+  return words.length > 0 && words.every((w) => kindIn(w) !== 'other')
+}
+
+function kindIn(text: string): Category {
   const words = text.replace(new RegExp(BEFORE_EXAM, 'gi'), (m) => m.replace(/eksamens?|exams?|midterms?|prøve/gi, ' '))
   for (const [cat, list] of DEFAULT_WORDS) {
     if (cat === 'exam' && ABOUT_EXAM.test(words)) continue
@@ -84,11 +98,17 @@ const wholeWord = (word: string, flags = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}]
 export function labelFor(title: string, s: (Named & Pick<Subject, 'rule'>) | undefined): string {
   if (!s?.alias) return title
   const short = shortTitle(title, s)
-  const word = [s.code, ...s.rule.match, s.name].find((w) => w.trim() && wholeWord(w).test(short))
+  const word = [...[s.code, ...s.rule.match].flatMap(spellings), s.name].find((w) => w.trim() && wholeWord(w).test(short))
   if (!word) return title
   // "MATH2100 Calculus 3" is "Calc", not "Calc Calculus 3".
   const rest = word === s.name || !s.name.trim() ? short : short.replace(wholeWord(s.name), '').replace(/\(\s*\)/, '').replace(/\s{2,}/g, ' ').replace(/[\s\-–—:,|·]+$/, '')
   return (wholeWord(word).test(rest) ? rest : short).replace(wholeWord(word), () => s.alias!)
+}
+
+/** A school writes "MATH2100", a student perhaps "MATH 2100". */
+function spellings(code: string): string[] {
+  const m = /^(\p{L}{2,})[ -]?(\d[\p{L}\d]*)$/u.exec(code.trim())
+  return m ? [`${m[1]}${m[2]}`, `${m[1]} ${m[2]}`, `${m[1]}-${m[2]}`] : code.trim() ? [code] : []
 }
 
 /** The label where room is short. */
@@ -102,9 +122,7 @@ export function matchesSubject(subject: Subject, calendarId: string, text: strin
   const r = subject.rule
   if (subject.archived) return false
   if (r.calendarIds.length && !r.calendarIds.includes(calendarId)) return false
-  const terms = r.match.filter((m) => m.trim())
-  if (!terms.length) return false
-  return terms.some((m) => hasWord(text, m))
+  return r.match.some((m) => spellings(m).some((w) => hasWord(text, w)))
 }
 
 /** "Lab" or "Class" as an alias also says what kind of event something is, in any class. */
@@ -137,7 +155,10 @@ function kindOf(title: string, description = ''): Category {
 
 /** Category of an event that belongs to `subject` (or to no subject). */
 export function categorize(title: string, subject?: Subject, description = ''): Category {
-  const general = kindOf(title, description)
+  // "Group theory" is no group: the name of the class says nothing about the event.
+  const rest = subject && subject.name.trim().length > 3 ? title.replace(wholeWord(subject.name), ' ') : title
+  const plain = rest === title ? 'other' : kindOf(rest, description)
+  const general = plain !== 'other' || (rest !== title && subject?.rule.countUnlabeled) ? plain : kindOf(title, description)
   const text = `${title}\n${description}`
   if (!subject) return general
   const r = subject.rule
@@ -166,11 +187,20 @@ export function findCourseCodes(text: string): string[] {
 
 /** Guess a readable course name from a title like "MATH2100 Matematikk 3 - Forelesning". */
 export function guessName(title: string, code: string): string {
+  const bare = title.replace(/\([^)]*\)/g, ' ')
+  const parts = partsOf(bare)
+  const names = parts.filter((p) => !isLabel(p))
+  // With "Lecture" in a part of its own, "Group dynamics" is the name as it stands.
+  if (names.length && names.length < parts.length) return tidy(names.join(' ').replace(code, ' '))
   let s = title.replace(code, ' ')
   for (const [, words] of DEFAULT_WORDS) {
     for (const w of words) s = s.replace(new RegExp(`(^|[^\\p{L}])${w}[\\p{L}]*`, 'giu'), '$1')
   }
-  s = s
+  return tidy(s)
+}
+
+function tidy(name: string): string {
+  const s = name
     .replace(/\([^)]*\)/g, ' ')
     .replace(/[-–—:|/,]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -193,7 +223,7 @@ export function suggestSubjects(items: { title: string; description?: string; re
       if (n) s.names.set(n, (s.names.get(n) ?? 0) + 1)
     }
   }
-  const known = new Set(existing.flatMap((s) => [s.code.toUpperCase(), ...s.rule.match.map((m) => m.toUpperCase())]))
+  const known = new Set(existing.flatMap((s) => [s.code, ...s.rule.match].flatMap(spellings)).map((c) => c.toUpperCase()))
   return [...found.values()]
     .filter((s) => !known.has(s.code.toUpperCase()) && (s.events >= 2 || s.repeats))
     .map(({ names, repeats: _, ...s }) => ({ ...s, name: [...names.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '' }))
@@ -222,12 +252,12 @@ export function subjectStats(subject: Subject, occurrences: Occurrence[], now: n
     .filter((o) => o.subjectId === subject.id && o.category === 'lecture' && (termStart === undefined || o.start >= termStart))
     .sort((a, b) => a.start - b.start)
   const held = lectures.filter((o) => o.end <= now)
-  const reviewedCount = lectures.filter((o) => isReviewed(o, subject, now)).length
   return {
     subjectId: subject.id,
     total: Math.max(subject.totalLectures ?? 0, lectures.length),
     held: held.length,
-    reviewed: reviewedCount,
+    // One ticked ahead of time counts once it has been.
+    reviewed: held.filter((o) => isReviewed(o, subject, now)).length,
     backlog: held.filter((o) => !isReviewed(o, subject, now)),
     upcoming: lectures.filter((o) => o.end > now)
   }

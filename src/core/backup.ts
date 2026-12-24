@@ -49,6 +49,7 @@ function calendar(v: unknown): Calendar | null {
     url: optStr(v.url),
     school: SCHOOLS.find((s) => s.id === v.school)?.id,
     replacedBy: optStr(v.replacedBy),
+    without: optStr(v.without),
     shown: isObj(v.shown) ? Object.fromEntries(Object.entries(v.shown).filter((x): x is [string, boolean] => typeof x[1] === 'boolean')) : undefined,
     lastFetched: optNum(v.lastFetched),
     lastError: optStr(v.lastError)

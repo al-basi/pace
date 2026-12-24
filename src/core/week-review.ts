@@ -5,6 +5,7 @@ import { backlogQueue, missedSessions } from './planner'
 import { studyMinutesByDay } from './stats'
 import { addDays, dayKey, minutesOfDay, startOfWeek, weekdayOf } from './time'
 import type { Doc, Occurrence, Subject, Todo } from './types'
+import { inAny } from './views'
 
 const FRIDAY = 5
 const NOON = 12 * 60
@@ -83,7 +84,7 @@ function comingUp(doc: Doc, all: Occurrence[], now: number, end: string): Coming
   const known = new Set(own.map((x) => x.id + x.day))
   const away = new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id))
   const listed = all
-    .filter((o) => o.category === 'exam' && !o.done && visible.has(o.calendarId) && !away.has(o.subjectId!))
+    .filter((o) => o.category === 'exam' && !o.done && inAny(visible, o) && !away.has(o.subjectId!))
     .map((o): ComingItem => ({ kind: 'exam', id: o.key, title: o.label, day: dayKey(o.start, tz), at: o.allDay ? undefined : o.start, subject: active.find((s) => s.id === o.subjectId), key: o.key }))
     .filter((x) => !x.subject || !known.has(x.subject.id + x.day))
   const handIns = active.flatMap((s) => s.deadlines.filter((d) => !d.done).map((d): ComingItem => ({ kind: 'handIn', id: d.id, title: d.title, day: dayKey(d.dueAt, tz), at: d.dueAt, subject: s })))

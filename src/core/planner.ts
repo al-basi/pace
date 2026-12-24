@@ -9,6 +9,7 @@ import { subjectStats, shortName } from './subjects'
 import { termStartOf } from './occurrences'
 import { DAY, MIN, WEEKDAYS, dayKey, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from './time'
 import { newId } from './util'
+import { inAny } from './views'
 
 interface Window {
   doc: Doc
@@ -41,7 +42,7 @@ function openPlan({ doc, occurrences, from, to, now }: Window, shortest: number)
   const { rules } = doc
   const tz = doc.settings.timezone
   const visible = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
-  const inWindow = occurrences.filter((o) => visible.has(o.calendarId) && !o.allDay && o.end > from && o.start < to)
+  const inWindow = occurrences.filter((o) => inAny(visible, o) && !o.allDay && o.end > from && o.start < to)
   let slots = freeSlots({ busy: inWindow, from, to, rules, tz, minMinutes: shortest, now })
   const load = new Map<string, number>() // busy minutes per day, to keep full days lighter
   const study = new Map<string, number>() // study minutes per day, capped by the rules
@@ -128,7 +129,9 @@ export function planStudySessions(input: PlanInput): PlanResult {
   const placed = made.length
   const unplaced = queue.length - placed
   let rationale: string
-  if (!queue.length) rationale = 'You have no unreviewed lectures to plan. Nice.'
+  const behind = doc.subjects.some((s) => !s.archived && (!input.subjectIds || input.subjectIds.includes(s.id)) && subjectStats(s, occurrences, now, termStartOf(doc)).backlog.length)
+  if (!queue.length && behind) rationale = 'These are planned already, or wait for your answer.'
+  else if (!queue.length) rationale = 'You have no unreviewed lectures to plan. Nice.'
   else if (!placed) rationale = 'No free time fits a session under your planning rules this week. Loosen the rules or pick another week.'
   else {
     rationale = `Planned ${placed} review ${placed === 1 ? 'session' : 'sessions'}, lighter on your busiest days, classes with the nearest exam first. ${plan.summary()}`

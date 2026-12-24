@@ -90,7 +90,7 @@ export function AgendaView() {
                       onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
                       onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
                     >
-                      <span className="agenda-time">{whenText(o, tz, hour12)}</span>
+                      <span className="agenda-time">{whenText(o, tz, hour12, day)}</span>
                       <span className="agenda-bar" />
                       <span className="agenda-title">
                         {subject && <ClassMark s={subject} plain />}

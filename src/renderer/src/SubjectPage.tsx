@@ -1,7 +1,7 @@
 // A class's own page: the exam, its lectures and other events on the left, and
 // what there is to do and remember on the right.
 
-import { fullName } from '../../core/subjects'
+import { fullName, isReviewed } from '../../core/subjects'
 import { ChevronDown, Eye, EyeOff, Plus, Settings2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { noteGroups, taskGroups } from '../../core/notes'
@@ -124,7 +124,7 @@ function Sessions({ s, onHide }: { s: Subject; onHide(hide: Category[]): void })
   const place = usual(list.map((o) => o.location))
   const past = list.filter((o) => o.end <= now)
   const upcoming = list.filter((o) => o.end > now)
-  const waiting = past.filter((o) => !o.done && o.category === 'lecture' && o.end > now - 60 * DAY)
+  const waiting = past.filter((o) => !isReviewed(o, s, now) && o.category === 'lecture' && o.end > now - 60 * DAY)
   const earlier = past.length - waiting.length
   // With nothing else to show, the earlier ones need no button.
   const over = !waiting.length && !upcoming.length

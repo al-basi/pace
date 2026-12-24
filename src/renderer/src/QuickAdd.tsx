@@ -3,12 +3,10 @@
 import { shortName } from '../../core/subjects'
 import { CalendarPlus, EyeOff, Repeat, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { buildOccurrences } from '../../core/occurrences'
 import { eventsFrom, findCalendar, parseQuickAdd, type QuickAddResult, type QuickRepeat } from '../../core/quickadd'
 import { WEEKDAYS, addDays, dayKey, diffDays, fmtDayLong, fmtDayShort, fmtTime, minutesOfDay, weekdayOf } from '../../core/time'
 import type { Calendar, LocalEvent, Occurrence } from '../../core/types'
-import { leavesOut } from '../../core/views'
-import { defaultCalendarId, useUi } from './app-context'
+import { defaultCalendarId, useUi, whyHidden } from './app-context'
 import { ClassMark } from './ClassMark'
 import { t } from './i18n'
 import { useStore } from './store'
@@ -26,31 +24,27 @@ interface Draft {
 
 /** Reads the text into the events it would make. `day` is the open day in the day panel. */
 export function useQuickAdd(text: string, day?: string): { draft: Draft | null; add(): boolean } {
-  const { doc, tz, today, now, activeView, subjects, dispatch, toast } = useStore()
+  const { doc, tz, today, now, activeView, dispatch, toast } = useStore()
 
   const draft = useMemo((): Draft | null => {
     const local = doc.calendars.filter((c) => c.kind === 'local')
     const parsed = parseQuickAdd(text, today, doc.settings.defaultEventMinutes, { day, now: minutesOfDay(now, tz), calendars: local })
     if (!parsed) return null
-    const calendar = (parsed.calendarHint && findCalendar(parsed.calendarHint, local)) || local.find((c) => c.id === defaultCalendarId(doc))
+    const calendar = (parsed.calendarHint && findCalendar(parsed.calendarHint, local)) || local.find((c) => c.id === defaultCalendarId(doc, activeView))
     const events = eventsFrom(parsed, calendar?.id ?? '', tz)
     if (!calendar) return { parsed, events }
-    const [first] = buildOccurrences({ ...doc, events: events.slice(0, 1) }, {}, { from: -Infinity, to: Infinity, includeHidden: true })
-    const subject = first.subjectId ? subjects.get(first.subjectId) : undefined
+    const { first, why } = whyHidden(doc, activeView, events[0])
 
     const inWeekend = (e: LocalEvent) => {
       const from = e.date ?? dayKey(e.start, tz)
       const last = e.endDate ? addDays(e.endDate, -1) : dayKey(e.end - 1, tz)
       return diffDays(from, last) < 2 && [from, last].every((d) => [0, 6].includes(weekdayOf(d)))
     }
-    let hidden: string | undefined
-    if (activeView && leavesOut(activeView, tz)(first)) hidden = t('Hidden by the view "{name}"', { name: activeView.name })
-    else if (!activeView?.calendarIds && !calendar.visible) hidden = t('{name} is hidden', { name: calendar.name })
-    else if (subject?.hide?.includes(first.category)) hidden = t('{code} hides this type of event', { code: shortName(subject) })
+    let hidden = why
     // The day panel shows its own day, weekend or not. So do day view and the list.
-    else if (!doc.settings.showWeekends && ['week', 'month'].includes(doc.ui.view) && events.some((e, i) => (parsed.dates?.[i] ?? parsed.date) !== day && inWeekend(e))) hidden = t('Weekends are hidden')
+    if (!hidden && !doc.settings.showWeekends && ['week', 'month'].includes(doc.ui.view) && events.some((e, i) => (parsed.dates?.[i] ?? parsed.date) !== day && inWeekend(e))) hidden = t('Weekends are hidden')
     return { parsed, events, first, calendar, hidden }
-  }, [text, day, today, now, tz, doc, activeView, subjects])
+  }, [text, day, today, now, tz, doc, activeView])
 
   const add = () => {
     if (!draft) return false

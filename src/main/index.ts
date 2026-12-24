@@ -13,7 +13,7 @@ import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
 import { remember, travel, type UndoEntry } from '../core/undo'
 import { defaultRule, hasWord, suggestSubjects } from '../core/subjects'
-import { giveBack, takeOver } from '../core/take-over'
+import { giveBack, sameIn, takeOver } from '../core/take-over'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { SCHOOLS, codesOf, linksOf, readCodes, unchosen } from '../core/timetable'
 import { runTool } from '../core/tools'
@@ -244,6 +244,7 @@ function refreshDue(force = false, id?: string): Promise<void[]> {
 }
 
 function addSubscribed(name: string, color: string | undefined, feed: Feeds[string], url?: string) {
+  const without = sameIn(doc, feeds, feed, Date.now())
   const cal: Calendar = {
     id: newId(),
     name: name.trim() || feed.name || 'Subscribed calendar',
@@ -251,14 +252,15 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
     visible: true,
     kind: 'subscribed',
     lastFetched: feed.fetchedAt,
-    ...(url ? { url } : {})
+    ...(url ? { url } : {}),
+    ...(without ? { without } : {})
   }
   feeds = { ...feeds, [cal.id]: feed }
   store.saveFeed(cal.id, feed)
   broadcastFeeds()
   dispatch({ type: 'calendar/add', calendar: cal })
   const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description, repeats: !!e.rrule })), doc.subjects)
-  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions, once: doc.calendars.filter((c) => c.id === without).map((c) => c.name) }
 }
 
 async function addSchool(input: { school: string; codes: string; color?: string }) {
@@ -280,10 +282,11 @@ async function addSchool(input: { school: string; codes: string; color?: string 
   feeds = { ...feeds, [cal.id]: feed }
   store.saveFeed(cal.id, feed)
   broadcastFeeds()
-  const hid = doc.calendars.filter((c) => instead.calendars.includes(c.id)).map((c) => c.name)
-  dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length ? { instead } : {}) })
+  const named = (ids: string[]) => doc.calendars.filter((c) => ids.includes(c.id)).map((c) => c.name)
+  const [hid, once] = [named(instead.calendars), named(instead.partly)]
+  dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length || once.length ? { instead } : {}) })
   nameClasses(school.id)
-  return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid }
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid, once }
 }
 
 // ---- Canvas: the school's hand-ins, announcements and grades --------------------------

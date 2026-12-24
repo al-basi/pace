@@ -22,6 +22,8 @@ export interface Calendar {
   school?: string
   /** The calendar that does its work now. This one is kept as a backup, and hidden it counts for nothing. */
   replacedBy?: ID
+  /** The calendar that has some of the same lectures. They stand there once, and show when either calendar does. */
+  without?: ID
   /** Titles the student chose to see or to leave out. The rest is up to `activitiesOf`. */
   shown?: Record<string, boolean>
   lastFetched?: number
@@ -495,6 +497,8 @@ export interface Occurrence {
   key: string
   source: 'local' | 'feed'
   calendarId: ID
+  /** Other calendars that have it too. */
+  alsoIn?: ID[]
   eventId?: ID
   /** As the calendar has it: what events are recognised by. */
   title: string

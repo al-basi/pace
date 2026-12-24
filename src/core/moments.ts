@@ -7,6 +7,7 @@
 import { fold, stem, wordsIn } from './desk'
 import { shortTitle, isKindWord } from './subjects'
 import type { Category, ID, Moment, Occurrence, Subject, Todo } from './types'
+import { inAny } from './views'
 
 const sameTitle = (a: string, b: string) => fold(a).trim() === fold(b).trim()
 
@@ -32,7 +33,7 @@ export function attended(occurrences: Occurrence[], calendars: { id: ID; visible
   const by = new Map(subjects.map((s) => [s.id, s]))
   return occurrences.filter((o) => {
     const s = o.subjectId ? by.get(o.subjectId) : undefined
-    return shown.has(o.calendarId) && !s?.archived && !s?.hide?.includes(o.category)
+    return inAny(shown, o) && !s?.archived && !s?.hide?.includes(o.category)
   })
 }
 

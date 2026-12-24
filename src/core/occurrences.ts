@@ -4,6 +4,7 @@
 import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './types'
 import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
 import { categorize, findSubject, labelFor } from './subjects'
+import { standsIn } from './take-over'
 import { dayStart, isDayKey } from './time'
 import { hiddenTitles } from './timetable'
 
@@ -96,11 +97,20 @@ export function buildOccurrences(doc: Doc, feeds: Feeds, opts: BuildOptions): Oc
     if (o.end > opts.from && o.start < opts.to || (o.start === o.end && o.start >= opts.from && o.start < opts.to)) out.push(o)
   }
   for (const cal of doc.calendars) {
-    if (cal.kind !== 'subscribed' || (!cal.visible && (!opts.includeHidden || cals.has(cal.replacedBy ?? '')))) continue
     const feed = feeds[cal.id]
-    if (!feed) continue
+    if (cal.kind !== 'subscribed' || !feed || (!cal.visible && opts.includeHidden && cals.has(cal.replacedBy ?? ''))) continue
+    const wanted = (c: Calendar) => c.visible || !!opts.includeHidden
+    // A lecture that two calendars have is one lecture, there when either of them is.
+    const has = (c: Calendar | undefined) => (c && feeds[c.id] ? standsIn(expandCached(feeds[c.id], opts.from, opts.to, tz)) : null)
+    const first = wanted(cal) ? has(cals.get(cal.without ?? '')) : null
+    const others = doc.calendars.filter((c) => c.without === cal.id && wanted(c)).flatMap((c) => ({ id: c.id, has: has(c) ?? (() => false) }))
+    if (!wanted(cal) && !others.length) continue
     const hidden = hiddenTitles(cal, feed)
-    for (const raw of expandCached(feed, opts.from, opts.to, tz)) if (!hidden.has(raw.summary)) out.push(decorateFeed(raw, cal, doc, byId))
+    for (const raw of expandCached(feed, opts.from, opts.to, tz)) {
+      if (hidden.has(raw.summary) || first?.(raw)) continue
+      const alsoIn = others.filter((c) => c.has(raw)).map((c) => c.id)
+      if (wanted(cal) || alsoIn.length) out.push({ ...decorateFeed(raw, cal, doc, byId), ...(alsoIn.length ? { alsoIn } : {}) })
+    }
   }
   return out.sort((a, b) => a.start - b.start || a.end - b.end)
 }

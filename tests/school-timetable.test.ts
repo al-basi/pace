@@ -6,9 +6,10 @@ import { parseIcs } from '../src/core/ical'
 import { buildOccurrences } from '../src/core/occurrences'
 import { reduce } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
-import { giveBack, takeOver } from '../src/core/take-over'
+import { giveBack, sameIn, takeOver } from '../src/core/take-over'
 import { activitiesOf, codesOf, readCodes, schoolOfHost, timetableLinks, unchosen } from '../src/core/timetable'
 import type { Calendar, Doc, Subject } from '../src/core/types'
+import { shownIn } from '../src/core/views'
 import { fetchSchool, normalizeUrl } from '../src/main/feeds'
 
 let asked = 0
@@ -234,5 +235,34 @@ describe('taking over from an older copy', () => {
   })
   it('leaves a calendar with other classes alone', () => {
     expect(takeOver(doc, feeds, read([['C300 Lecture', '20261005T0800']]), now).calendars).toEqual([])
+  })
+
+  describe('when the older one has more in it', () => {
+    const mixed = file(old('A100 Maths - Lecture', '20261005T0800', 'l1'), old('Choir', '20261005T1600', 'c1'), old('B200 Physics - Lecture', '20261006T0800', 'b1'))
+    const all = { link: mixed, new: fresh }
+    const next = reduce({ ...doc, subjects: [subject('A100')] }, { type: 'calendar/add', calendar: cal('new', { school: 'uio' }), instead: takeOver(doc, { link: mixed }, fresh, now) })
+    const titles = (d: Doc, view: Doc['views'][number] | null = null) => buildOccurrences(d, all, { from: now - 5e8, to: now + 5e8, includeHidden: true }).filter(shownIn(view, d)).map((o) => o.title)
+    const off = (d: Doc, id: string) => reduce(d, { type: 'calendar/update', id, patch: { visible: false } })
+
+    it('that stays, and only what stands there twice goes', () => {
+      expect(titles(next)).toEqual(['A100 Lab', 'A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
+      expect(next.overlays[Object.keys(next.overlays).find((k) => !doc.overlays[k])!]).toEqual({ done: true, note: 'Bring the sheet' })
+    })
+    it('a lecture in both shows when either calendar does, and counts once', () => {
+      expect(titles(off(next, 'new'))).toEqual(['A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
+      expect(titles(off(next, 'link'))).toEqual(['A100 Lab', 'A100 Lecture 1'])
+      expect(titles(next, { id: 'v', name: 'V', calendarIds: ['link'], categories: null })).toEqual(['A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
+      expect(buildOccurrences(off(next, 'new'), all, { from: now - 5e8, to: now + 5e8 }).map((o) => o.title)).toEqual(['A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
+    })
+    it('all of it is back when the timetable is removed', () => {
+      const back = reduce(next, { type: 'calendar/remove', id: 'new', back: giveBack(next, all, 'new', now) })
+      expect(back.calendars.every((c) => !c.without)).toBe(true)
+      expect(titles(back)).toEqual(['A100 Maths - Lecture', 'Choir', 'B200 Physics - Lecture'])
+    })
+  })
+  it('a calendar added later knows the one that has its lectures', () => {
+    const has = { ...doc, calendars: [cal('new', { school: 'uio' })] }
+    expect(sameIn(has, { new: fresh }, feeds.link, now)).toBe('new')
+    expect(sameIn(has, { new: fresh }, feeds.private, now)).toBeUndefined()
   })
 })
