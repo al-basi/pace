@@ -8,6 +8,7 @@ import {
   enter,
   indent,
   levelOf,
+  naming,
   noHistory,
   numbers,
   pieces,
@@ -378,6 +379,20 @@ describe('the marks inside a line', () => {
     expect(shown('TODO [ ] and [link](https://x.no)')).toBe('TODO [ ] and <link https://x.no>link</>')
   })
 
+  it('reads "[[Name]]" as the page of that name', () => {
+    expect(shown('See [[Money]].')).toBe('See <page>Money</>.')
+    expect(shown('[[Flat with Jonas]] and [[Money]]')).toBe('<page>Flat with Jonas</> and <page>Money</>')
+    // The name is taken as it stands: no mark is read inside it.
+    expect(shown('[[**Money**]]')).toBe('<page>**Money**</>')
+    // Half written, or with no name in it, it is only the characters that were typed.
+    for (const text of ['[[Money', '[[]]', '[[  ]]', '[[a[b]]', '[[a] (b)']) expect(shown(text)).toBe(text)
+    expect(shown('a [[b]] c [[d]]')).toBe('a <page>b</> c <page>d</>')
+    // An ordinary link is still an ordinary link.
+    expect(shown('see [[Money]] in [the plan](https://x.no)')).toBe('see <page>Money</> in <link https://x.no>the plan</>')
+    expect(bare('See [[Money]] today')).toBe('See Money today')
+    expect(bareLine('# [[Money]]')).toBe('Money')
+  })
+
   it('leaves the marks alone where they are not marks', () => {
     for (const text of ['snake_case_word and a_b_c', '2 * 3 * 4 = 24', 'https://x.no/a_b_c', 'a ** b', '****', '[]()', '[not a link] (no)', '`unclosed', 'no *  space * here'])
       expect(shown(text)).toBe(text)
@@ -423,6 +438,27 @@ describe('marks a line can wear', () => {
     expect(setMark(readLine('> - milk'), 'plain').line).toEqual(readLine('- milk'))
     expect(replace(readText('- one'), span(0, 0, 0, 0), ['[x] a', 'b']).lines[0]).toEqual(readLine('- [x] a'))
     expect(setMark(readLine('- a'), 'list').shift).toBe(0)
+  })
+})
+
+describe('writing the name of a page', () => {
+  const asked = (line: string) => naming(line, line.indexOf('|') < 0 ? line.length : line.indexOf('|'))
+
+  it('opens where "[[" was typed and keeps what follows it', () => {
+    expect(asked('See [[')).toEqual({ from: 4, query: '' })
+    expect(asked('See [[Mon')).toEqual({ from: 4, query: 'Mon' })
+    expect(asked('See [[Flat with ')).toEqual({ from: 4, query: 'Flat with ' })
+    // The one being written is the last one opened.
+    expect(asked('[[Money]] and [[Fl')).toEqual({ from: 14, query: 'Fl' })
+  })
+
+  it('stays shut where "[[" is not a name being written', () => {
+    for (const line of ['plain words', 'See [[Money]] today', '[[Money]]|', 'See [[Mo|ney]]', 'array[0]']) expect(asked(line)).toBeUndefined()
+    // Not inside a web address, and not inside the address of an ordinary link.
+    expect(asked('https://x.no/a[[b')).toBeUndefined()
+    expect(asked('[the plan](https://x.no/[[')).toBeUndefined()
+    // With the address closed, the brackets after it are a name again.
+    expect(asked('[the plan](https://x.no) [[Mo')).toEqual({ from: 25, query: 'Mo' })
   })
 })
 
