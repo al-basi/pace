@@ -1280,7 +1280,86 @@ button.widget-meta:hover {
 
 /* Half an hour label sticks out above the first line and below the last. */
 .w-cal.day {
+  flex-direction: column;
   padding-block: 7px;
+}
+
+/* What the day holds without an hour, on top of the hours. */
+.w-cal-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: calc(var(--rows) * 18px);
+  padding: 0 2px 2px;
+}
+
+.w-cal.day .w-cal-top {
+  height: auto;
+  padding: 0 0 12px;
+}
+
+.w-cal-top button {
+  flex: none;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent);
+  text-align: left;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--ink);
+}
+
+.w-cal.day .w-cal-top button {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  line-height: 22px;
+}
+
+.w-cal-top .all-day {
+  background: color-mix(in srgb, var(--c) 45%, var(--surface));
+  box-shadow: none;
+}
+
+.w-cal-top .more {
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.w-cal-top .done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.w-cal-top button:hover {
+  background: var(--sunken);
+}
+
+.w-cal-top span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* In a low box each is a line of colour: the hours need the room. */
+@container tile (max-height: 260px) {
+  .w-cal.week .w-cal-top {
+    height: calc(var(--rows) * 6px);
+  }
+
+  .w-cal.week .w-cal-top button {
+    height: 4px;
+    background: var(--c, var(--muted));
+  }
+
+  .w-cal.week .w-cal-top span {
+    display: none;
+  }
 }
 
 .w-cal-col {
@@ -1294,7 +1373,8 @@ button.widget-meta:hover {
 
 /* Too narrow for words: the colour and the hour still say it. */
 @container day-col (max-width: 64px) {
-  .tl-ev span {
+  .tl-ev span,
+  .w-cal-top span {
     display: none;
   }
 }

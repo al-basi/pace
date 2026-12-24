@@ -23,6 +23,7 @@ import { MiniMonth } from '../MiniMonth'
 import { useMissed, usePlanner } from '../planning'
 import { useStore, type ViewOcc } from '../store'
 import { Check, CommitInput, Segmented, colorVar, cx } from '../ui'
+import { DueTick, dueClass, dueColor, dueWhen, openDue, openToday, useDues, type Due } from '../views/due'
 import { focusTimer, useFocusTimer } from './focus-timer'
 import { FreeTime } from './FreeTime'
 import { Habits, HabitsMeta } from './Habits'
@@ -44,30 +45,54 @@ function useDay(offset = 0) {
 }
 
 function AgendaMeta() {
-  const { visible, now, tz } = useStore()
-  const left = leftToday(visible.filter((o) => !o.ghost), now, tz).length
+  const { visible, now, tz, today } = useStore()
+  const left = leftToday(visible.filter((o) => !o.ghost), now, tz).length + openToday(useDues(), today)
   return left ? <Meta>{t('{n} left', { n: left })}</Meta> : null
 }
 
-/** What is left comes first. What has been waits below it to be ticked off, then comes tomorrow. */
+/** What is left comes first, and of that what has no hour. What has been waits below it to be ticked off, then comes tomorrow. */
 function Agenda() {
-  const { now } = useStore()
+  const { now, today } = useStore()
+  const dues = useDues()
+  const due = dues.filter((d) => d.day === today)
+  const dueNext = dues.filter((d) => d.day === addDays(today, 1))
   const list = useDay()
   const tomorrow = useDay(1)
   const past = (o: ViewOcc) => !o.allDay && o.end <= now
   const left = list.filter((o) => !past(o))
-  if (!list.length && !tomorrow.length) return <Empty>{t('Nothing today or tomorrow.')}</Empty>
+  if (!list.length && !tomorrow.length && !due.length && !dueNext.length) return <Empty>{t('Nothing today or tomorrow.')}</Empty>
   return (
     <ul className="rows">
+      {due.map((d) => (
+        <DueRow key={d.key} d={d} />
+      ))}
       {left.map((o) => (
         <AgendaRow key={o.key} o={o} />
       ))}
-      {!left.length && <li className="rows-note">{t('Nothing left today.')}</li>}
+      {!left.length && !due.some((d) => !d.done) && <li className="rows-note">{t('Nothing left today.')}</li>}
       {[
-        { label: t('Earlier today'), rows: list.filter(past) },
-        { label: t('Tomorrow'), rows: tomorrow }
-      ].map(({ label, rows }) => rows.length > 0 && [<li key={label} className="rows-head">{label}</li>, ...rows.map((o) => <AgendaRow key={label + o.key} o={o} past={past(o)} />)])}
+        { label: t('Earlier today'), dues: [], rows: list.filter(past) },
+        { label: t('Tomorrow'), dues: dueNext, rows: tomorrow }
+      ].map(({ label, dues, rows }) => dues.length + rows.length > 0 && [<li key={label} className="rows-head">{label}</li>, ...dues.map((d) => <DueRow key={d.key} d={d} />), ...rows.map((o) => <AgendaRow key={label + o.key} o={o} past={past(o)} />)])}
     </ul>
+  )
+}
+
+/** A to-do, hand-in or exam of the day, as a row among its events. */
+function DueRow({ d }: { d: Due }) {
+  const { tz, doc } = useStore()
+  const ui = useUi()
+  const when = dueWhen(d, tz, doc.settings.hour12)
+  return (
+    <li className={cx(d.done && 'done')} style={dueColor(d)}>
+      <time>{d.kind === 'todo' ? when : fmtTime(d.at, tz, doc.settings.hour12)}</time>
+      <i className="dot" />
+      <button type="button" className="row-main" onClick={() => openDue(ui, d)}>
+        <b title={d.title}>{d.title}</b>
+        {d.subject && <span>{d.kind === 'handin' ? t('{code}, to hand in', { code: d.subject.code }) : d.subject.code}</span>}
+      </button>
+      <DueTick d={d} />
+    </li>
   )
 }
 
@@ -718,11 +743,59 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
   )
 }
 
+interface TopItem {
+  key: string
+  title: string
+  className: string
+  style: React.CSSProperties
+  open(e: React.MouseEvent<HTMLElement>): void
+}
+
+/** What a day holds that has no hour: to-dos, hand-ins, exams and events that last all day. */
+function useTops(days: string[]): TopItem[][] {
+  const { visible, tz } = useStore()
+  const ui = useUi()
+  const dues = useDues()
+  return days.map((day) => {
+    const [from, to] = [dayStart(day, tz), dayStart(addDays(day, 1), tz)]
+    return [
+      ...visible.filter((o) => o.allDay && !o.ghost && o.end > from && o.start < to).map((o) => ({ key: o.key, title: o.title, className: cx('all-day', o.done && 'done'), style: colorVar(o.color), open: (e: React.MouseEvent<HTMLElement>) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect()) })),
+      ...dues.filter((d) => d.day === day).sort((a, b) => Number(a.done) - Number(b.done)).map((d) => ({ key: d.key, title: d.title, className: dueClass(d), style: dueColor(d), open: () => openDue(ui, d) }))
+    ]
+  })
+}
+
+/** Above the hours of a day. `rows` is the same for days side by side, so their hours line up. */
+function DayTop({ items, rows, day }: { items: TopItem[]; rows: number; day: string }) {
+  const ui = useUi()
+  if (!rows) return null
+  const shown = items.length > rows ? items.slice(0, rows - 1) : items
+  return (
+    <div className="w-cal-top" style={{ '--rows': rows } as React.CSSProperties}>
+      {shown.map((x) => (
+        <button key={x.key} type="button" className={x.className} style={x.style} title={x.title} onClick={x.open}>
+          <span>{x.title}</span>
+        </button>
+      ))}
+      {items.length > shown.length && (
+        <button type="button" className="more" onClick={() => ui.openDay(day)}>
+          <span>{t('{n} more', { n: items.length - shown.length })}</span>
+        </button>
+      )}
+    </div>
+  )
+}
+
+const TOP_WEEK = 3
+const TOP_DAY = 5
+
 function CalDay() {
   const { visible, today } = useStore()
+  const [items] = useTops([today])
   const range = useHourRange([today], visible)
   return (
     <div className="w-cal day">
+      <DayTop items={items} rows={Math.min(TOP_DAY, items.length)} day={today} />
       <Timeline day={today} list={visible} range={range} labels />
     </div>
   )
@@ -734,14 +807,17 @@ function CalWeek() {
   const start = startOfWeek(today, doc.settings.weekStart)
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const range = useHourRange(days, visible)
+  const tops = useTops(days)
+  const rows = Math.min(TOP_WEEK, Math.max(...tops.map((x) => x.length)))
   return (
     <div className="w-cal week">
-      {days.map((day) => (
+      {days.map((day, i) => (
         <div key={day} className={cx('w-cal-col', day === today && 'today', day < today && 'past')}>
           <button type="button" className="w-cal-head" onClick={() => ui.openDay(day)}>
             <i>{t(WEEKDAYS[weekdayOf(day)]).slice(0, 2)}</i>
             <b>{parseDayKey(day).d}</b>
           </button>
+          <DayTop items={tops[i]} rows={rows} day={day} />
           <Timeline day={day} list={visible} range={range} />
         </div>
       ))}

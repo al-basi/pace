@@ -56,6 +56,9 @@ export function useDues(): Due[] {
   }, [doc.subjects, doc.todos, visible, activeView, tz, now])
 }
 
+/** To-dos and hand-ins of today still to do. An exam is not something to tick off. */
+export const openToday = (dues: Due[], today: string): number => dues.filter((d) => d.day === today && !d.done && d.kind !== 'exam').length
+
 export function tickDue(dispatch: (a: Action) => void, d: Due): void {
   if (d.kind === 'todo') dispatch({ type: 'todo/done', id: d.id!, done: !d.done, at: Date.now() })
   if (d.kind === 'handin') dispatch({ type: 'deadline/update', subjectId: d.subject!.id, id: d.id!, patch: { done: d.done ? undefined : true } })
