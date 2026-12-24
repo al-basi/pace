@@ -29,7 +29,7 @@ module.exports = async (d) => {
   const notes = (await doc()).notes
   check('only that class answers', after.every((id) => notes.find((n) => n.id === id)?.subjectId === want), JSON.stringify(after.length))
   const says = await headline()
-  check('the headline counts what the desk shows', after.length ? /note/i.test(says) : /Nothing/i.test(says), `${after.length} rows, headline "${says}"`)
+  check('the headline counts what the desk shows', after.length ? /note/i.test(says) : /^No notes/.test(says.trim()), `${after.length} rows, headline "${says}"`)
   check('and the desk says why it is empty', !after.length === (await js(`!!document.querySelector('.desk-none.big')`)), `${after.length} rows`)
   await shot('find-in-a-class')
 
