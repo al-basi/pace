@@ -2,6 +2,7 @@
 // view needs from VEVENTs and never throws on odd input: bad lines are skipped.
 
 import { makeIds } from './feed-ids'
+import { classifyText } from './subjects'
 import type { FeedData, FeedEvent, IcalTime } from './types'
 import { isValidTimeZone } from './time'
 
@@ -120,12 +121,16 @@ export function parseDuration(value: string): number | null {
   return m[1] === '-' ? -ms : ms
 }
 
-/** Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture". */
-function oneLine(title: string): string {
+/**
+ * Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture".
+ * What is left out but says more than the kind of event it is comes back as the topic of the day.
+ */
+function oneLine(title: string): { title: string; topic: string } {
   const lines = title.split('\n').map((s) => s.trim()).filter(Boolean)
   const words = (s: string) => s.toLowerCase().split(/\s+/)
   const said = (line: string, before: string) => words(line).every((w) => words(before).includes(w))
-  return lines.filter((line, i) => !i || !said(line, lines.slice(0, i).join(' '))).join(' ')
+  const again = (line: string, i: number) => i > 0 && said(line, lines.slice(0, i).join(' '))
+  return { title: lines.filter((l, i) => !again(l, i)).join(' '), topic: lines.filter((l, i) => again(l, i) && l !== lines[0] && classifyText(l) === 'other').join(', ') }
 }
 
 export function parseIcs(text: string): FeedData {
@@ -153,7 +158,7 @@ export function parseIcs(text: string): FeedData {
   if (!sawCalendar) throw new Error('Not an iCalendar file (missing BEGIN:VCALENDAR)')
 
   const stack: string[] = []
-  let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[] }) | null = null
+  let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[]; topic?: string }) | null = null
 
   for (const raw of lines) {
     if (!raw) continue
@@ -174,7 +179,8 @@ export function parseIcs(text: string): FeedData {
         }
         if (cur.start && cur.uid) {
           const ev: FeedEvent = { uid: cur.uid, summary: cur.summary ?? '(No title)', start: cur.start }
-          if (cur.description) ev.description = cur.description
+          const about = [cur.topic, cur.description].filter(Boolean).join('\n')
+          if (about) ev.description = about
           if (cur.location) ev.location = cur.location
           if (cur.end) ev.end = cur.end
           if (cur.durationMs != null) ev.durationMs = cur.durationMs
@@ -199,9 +205,12 @@ export function parseIcs(text: string): FeedData {
       case 'UID':
         cur.uid = l.value.trim()
         break
-      case 'SUMMARY':
-        cur.summary = oneLine(unescapeText(l.value))
+      case 'SUMMARY': {
+        const { title, topic } = oneLine(unescapeText(l.value))
+        cur.summary = title
+        cur.topic = topic
         break
+      }
       case 'DESCRIPTION':
         cur.description = unescapeText(l.value).trim()
         break

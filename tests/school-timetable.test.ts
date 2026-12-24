@@ -147,6 +147,11 @@ describe('ids that change every time', () => {
     // "2" is in the code and "Sem" in "Seminar", and neither says which group it is.
     expect(title('MAT1002 Seminar \\nSem 2')).toBe('MAT1002 Seminar Sem 2')
   })
+  it('keep the topic of the day when the title has its words already', () => {
+    const [topic, kind] = read([['LAW1 Course 5 in contract law and tort law \\nTort law', '20261005T0800'], ['A100 Lecture 1 \\nLecture', '20261006T0800']]).events
+    expect([topic.summary, topic.description]).toEqual(['LAW1 Course 5 in contract law and tort law', 'Tort law'])
+    expect(kind.description).toBeUndefined()
+  })
 })
 
 describe('what the student goes to', () => {

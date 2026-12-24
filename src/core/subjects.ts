@@ -8,10 +8,10 @@ const DEFAULT_WORDS: [Category, string[]][] = [
   // Order matters: "øvingsforelesning" is an exercise lecture, so exercise wins over lecture.
   ['exam', ['eksamen', 'exam', 'midtsemester', 'midterm', 'prøve', 'konte']],
   // Lab before exercise: TP writes labs as "Laboratorieøvelse".
-  ['lab', ['lab', 'laborator', 'labøving']],
-  ['exercise', ['øving', 'oving', 'exercise', 'regneøving', 'øvingstime', 'øvelse', 'tutorial', 'veiledning', 'studass']],
-  ['seminar', ['kollokvie', 'seminar', 'gruppe', 'colloquium', 'group', 'workshop']],
-  ['lecture', ['forelesning', 'forelesing', 'lecture', 'fellesundervisning', 'plenum']]
+  ['lab', ['lab', 'laborator', 'labøving', 'labaktivitet']],
+  ['exercise', ['øving', 'oving', 'exercise', 'regneøving', 'øvingstime', 'øvelse', 'tutorial', 'veiledning', 'studass', 'orakel', 'regneverksted', 'oppgavegjennomgang', 'fellesøving']],
+  ['seminar', ['kollokvie', 'seminar', 'gruppe', 'colloquium', 'group', 'workshop', 'verksted']],
+  ['lecture', ['forelesning', 'forelesing', 'lecture', 'fellesundervisning', 'plenum', 'teoritime']]
 ]
 
 const isLetter = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c)
@@ -36,9 +36,18 @@ export function hasWord(text: string, word: string): boolean {
   return false
 }
 
+/** Help with an exam, or a trial of one, is not the exam. */
+const BEFORE_EXAM = /eksamens?-?(orakel|verksted|kurs|forberedelse|trening|repetisjon|gjennomgang|oppgave)|(prøve|øvings)-?eksamen|øve-?prøve|\b(mock|practice|trial) (exam|midterm)|\b(exam|midterm)s? (prep\w*|review|revision|help|workshop|practice|q&a)/i
+/** A lecture that is about the exam, but not an exam in a lecture hall. */
+const ABOUT_EXAM = /(forelesning|forelesing|\blectures?\b(?! (hall|theatre|theater|room))).*(eksamen|exam|midterm)/i
+/** "Mattelab", but not "collab". */
+const LAB_OF = /\p{L}{4}lab(?![\p{L}\p{N}])/iu
+
 export function classifyText(text: string): Category {
-  for (const [cat, words] of DEFAULT_WORDS) {
-    if (words.some((w) => hasWord(text, w))) return cat
+  const words = text.replace(new RegExp(BEFORE_EXAM, 'gi'), (m) => m.replace(/eksamens?|exams?|midterms?|prøve/gi, ' '))
+  for (const [cat, list] of DEFAULT_WORDS) {
+    if (cat === 'exam' && ABOUT_EXAM.test(words)) continue
+    if (list.some((w) => hasWord(words, w)) || (cat === 'lab' && LAB_OF.test(words))) return cat
   }
   return 'other'
 }
@@ -105,9 +114,19 @@ export function findSubject(subjects: Subject[], calendarId: string, text: strin
   return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? byAlias(subjects, calendarId, text)
 }
 
+/**
+ * What kind of event it is, from its title. Only when that says nothing, from a line of the description
+ * that is a label, like "Type: Lecture". The rest is prose and rooms: a lecture in the exam hall is no exam.
+ */
+function kindOf(title: string, description = ''): Category {
+  const labels = description.split('\n').filter((line) => !line.includes('://') && line.trim().split(/\s+/).length <= 3)
+  return [title, ...labels].map(classifyText).find((c) => c !== 'other') ?? 'other'
+}
+
 /** Category of an event that belongs to `subject` (or to no subject). */
-export function categorize(text: string, subject?: Subject): Category {
-  const general = classifyText(text)
+export function categorize(title: string, subject?: Subject, description = ''): Category {
+  const general = kindOf(title, description)
+  const text = `${title}\n${description}`
   if (!subject) return general
   const r = subject.rule
   if (r.excludeWords.some((w) => hasWord(text, w))) return general === 'lecture' ? 'other' : general
@@ -157,7 +176,7 @@ export function suggestSubjects(items: { title: string; description?: string; re
       s.events++
       // One repeating entry is a whole term of lectures.
       s.repeats ||= it.repeats
-      if (classifyText(text) === 'lecture') s.lectures++
+      if (kindOf(it.title, it.description) === 'lecture') s.lectures++
       const n = guessName(it.title, code)
       if (n) s.names.set(n, (s.names.get(n) ?? 0) + 1)
     }

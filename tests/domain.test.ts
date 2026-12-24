@@ -47,12 +47,32 @@ describe('subjects and lecture types', () => {
     ['PHYS1250 Laboratorium gr. 4', 'lab'],
     ['COMP2200 Kollokvie', 'seminar'],
     ['MATH2100 Eksamen', 'exam'],
+    ['MATH2100 Skriftlig skoleeksamen', 'exam'],
+    ['MATH2100 Midterm exam', 'exam'],
+    ['MATH2100 Eksamensorakel', 'exercise'],
+    ['MATH2100 Eksamensverksted', 'seminar'],
+    ['MATH2100 Seminar Prøveeksamen-gjennomgang', 'seminar'],
+    ['MATH2100 Exam review', 'other'],
+    ['MATH2100 Lectures About the exam', 'lecture'],
+    ['MATH2100 Lecture hall A exam', 'exam'],
+    ['MATH2100 Practice exam', 'other'],
+    ['MATH2100 Lecture: exam preparation', 'lecture'],
+    ['MATH2100 Mattelab 4', 'lab'],
+    ['MATH2100 Fellesøving Parallell 1', 'exercise'],
+    ['MATH2100 Collab with the library', 'other'],
     ['MATH2100', 'other'],
     ['Available slots at the gym', 'other'],
     ['Moving day', 'other']
   ]
   it.each(titles)('classifies "%s" as %s', (title, expected) => {
     expect(classifyText(title)).toBe(expected)
+  })
+
+  it('goes by the title, not by the room or the prose in the description', () => {
+    const hall = 'MATH2100\nLectures .\nFunctions of several variables, see the exam from last year.\n\nOld exam hall: https://maps.example/?room=1'
+    expect(categorize('MATH2100 Lectures', undefined, hall)).toBe('lecture')
+    expect(categorize('MATH2100 Course 4', undefined, hall.replace('Lectures .\n', ''))).toBe('other')
+    expect(categorize('MATH2100', undefined, 'Type: Lecture\nTeacher: somebody')).toBe('lecture')
   })
 
   it('matches short words only as whole words', () => {

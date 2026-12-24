@@ -42,11 +42,10 @@ function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: 
 
 function decorateFeed(raw: RawOccurrence, cal: Calendar, doc: Doc, byId: Map<string, Subject>): Occurrence {
   const ov = doc.overlays[overlayKey(raw.uid, raw.rid)]
-  const text = `${raw.summary}\n${raw.description ?? ''}`
   let subject: Subject | undefined
   if (ov?.subjectId === null) subject = undefined
   else if (ov?.subjectId) subject = byId.get(ov.subjectId)
-  else subject = findSubject(doc.subjects, cal.id, text)
+  else subject = findSubject(doc.subjects, cal.id, raw.summary) ?? findSubject(doc.subjects, cal.id, raw.description ?? '')
   return {
     key: occurrenceKey(raw.uid, raw.rid),
     source: 'feed',
@@ -62,7 +61,7 @@ function decorateFeed(raw: RawOccurrence, cal: Calendar, doc: Doc, byId: Map<str
     done: !!ov?.done,
     doneAt: ov?.doneAt,
     subjectId: subject?.id,
-    category: ov?.category ?? categorize(text, subject),
+    category: ov?.category ?? categorize(raw.summary, subject, raw.description),
     color: subject?.color ?? cal.color
   }
 }

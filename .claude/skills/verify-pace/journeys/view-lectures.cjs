@@ -3,7 +3,7 @@ module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc
   const events = (text) => js(`[...document.querySelectorAll('.ev')].filter((e) => e.textContent.includes(${JSON.stringify(text)})).length`)
   const rows = () => js(`[...document.querySelectorAll('.view-lecture')].map((e) => e.innerText.replace(/\\s+/g, ' ') + (e.querySelector('input').checked ? ' on' : ''))`)
   await act({ type: 'ui/update', patch: { screen: 'calendar', view: 'week', sidebarOpen: true, viewId: null } })
-  await wait(600)
+  for (let i = 0; i < 50 && !(await events('MATH2100')); i++) await wait(100)
   const before = { math: await events('MATH2100'), comp: await events('COMP2200'), phys: await events('PHYS1250') }
 
   await press('.side [aria-label="New view"]')
