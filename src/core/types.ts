@@ -179,10 +179,12 @@ export interface PlanningRules {
 
 export type ViewKind = 'month' | 'week' | 'day' | 'agenda'
 
-/** An hour of the week in a class: Thursday 12:15, by the title it has there. */
+/** An hour of the week in a class: the lecture on Thursday 12:15, whatever it is about that week. */
 export interface LectureSlot {
   subjectId: ID
-  title: string
+  category: Category
+  /** Only when several run in that hour, to tell the groups apart. */
+  title?: string
   /** Sunday is 0. */
   weekday: number
   /** "12:15" */

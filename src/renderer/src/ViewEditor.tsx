@@ -3,10 +3,10 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { shortTitle } from '../../core/subjects'
-import { WEEKDAYS, dayKey, fmtDayShort, fmtTime, weekdayOf } from '../../core/time'
+import { WEEKDAYS, dayKey, fmtDayShort, fmtTime } from '../../core/time'
 import type { Category, LectureSlot, SavedView, Subject } from '../../core/types'
 import { newId } from '../../core/util'
-import { covers, lectureRows, shownIn, type LectureRow } from '../../core/views'
+import { flipRow, lectureRows, rowHidden, shownIn, type LectureRow } from '../../core/views'
 import { ClassMark } from './ClassMark'
 import { t } from './i18n'
 import { useStore } from './store'
@@ -29,13 +29,16 @@ export function ViewEditor({ id, onClose }: { id: string; onClose(): void }) {
   const classes = doc.subjects.filter((s) => !s.archived)
   // Only lectures the rest of the view lets through: a tick on one that stays hidden does nothing.
   const rows = useMemo(() => lectureRows(all.filter(shownIn({ calendarIds, categories }, doc)), now, tz), [all, calendarIds, categories, doc, now, tz])
-  const hidden = (row: LectureRow) => row.slots.every((s) => hideLectures.some((h) => covers(h, s)))
-  const flipRow = (row: LectureRow) => setHideLectures(hidden(row) ? hideLectures.filter((h) => !row.slots.some((s) => covers(h, s))) : [...hideLectures, ...row.slots])
+  const hidden = (row: LectureRow) => rowHidden(row, hideLectures)
+  const some = hideLectures.length > 0 || classes.some((s) => hideClasses.includes(s.id))
 
   const save = () => {
     const view: SavedView = { id: existing?.id ?? newId(), name: name.trim() || t('My view'), calendarIds, categories: categories && categories.length < TYPES.length ? categories : null, hideClasses, hideLectures }
-    if (existing) dispatch({ type: 'view/update', id: existing.id, patch: view })
-    else {
+    // Only what is different, so that undo leaves alone what was changed since.
+    const changed = Object.entries(view).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(existing?.[k as keyof SavedView] ?? (k.startsWith('hide') ? [] : null)))
+    if (existing) {
+      if (changed.length) dispatch({ type: 'view/edit', id: existing.id, patch: Object.fromEntries(changed) })
+    } else {
       dispatch({ type: 'view/add', view })
       dispatch({ type: 'ui/update', patch: { viewId: view.id } })
     }
@@ -77,13 +80,13 @@ export function ViewEditor({ id, onClose }: { id: string; onClose(): void }) {
         <fieldset className="pick-class view-classes">
           <legend>
             {t('Classes')}
-            <button type="button" className="link" onClick={() => setHideClasses(hideClasses.length ? [] : classes.map((s) => s.id))}>
-              {hideClasses.length ? t('Show all') : t('Hide all')}
+            <button type="button" className="link" onClick={() => (setHideClasses(some ? [] : classes.map((s) => s.id)), setHideLectures([]))}>
+              {some ? t('Show all') : t('Hide all')}
             </button>
           </legend>
           {classes.map((s) => {
             const on = !hideClasses.includes(s.id)
-            const list = on ? inWeek(rows.get(s.id) ?? [], doc.settings.weekStart, tz) : []
+            const list = on ? inWeek(rows.get(s.id) ?? [], doc.settings.weekStart) : []
             const less = list.filter(hidden).length
             return (
               <div key={s.id}>
@@ -96,12 +99,12 @@ export function ViewEditor({ id, onClose }: { id: string; onClose(): void }) {
                     </span>
                   </label>
                   {list.length > 0 && (
-                    <button type="button" className="view-more" aria-expanded={open === s.id} aria-label={t('Lectures in {code}', { code: s.code })} onClick={() => setOpen(open === s.id ? '' : s.id)}>
+                    <button type="button" className="view-more" aria-expanded={open === s.id} aria-label={[t('Lectures in {code}', { code: s.code }), less && t('{n} hidden', { n: less })].filter(Boolean).join(', ')} onClick={() => setOpen(open === s.id ? '' : s.id)}>
                       {less ? t('{n} hidden', { n: less }) : t('Lectures')} <ChevronDown size={14} />
                     </button>
                   )}
                 </div>
-                {open === s.id && list.map((row) => <Lecture key={`${row.first.key} ${row.slots[0].title}`} row={row} s={s} on={!hidden(row)} onFlip={() => flipRow(row)} />)}
+                {open === s.id && list.map((row) => <Lecture key={`${row.first.key} ${row.titles[0]}`} row={row} s={s} on={!hidden(row)} onFlip={() => setHideLectures(flipRow(row, rows.get(s.id)!, hideLectures))} />)}
               </div>
             )
           })}
@@ -132,16 +135,16 @@ export function ViewEditor({ id, onClose }: { id: string; onClose(): void }) {
 }
 
 /** By the day of the week. What happens once comes last, by its date. */
-function inWeek(rows: LectureRow[], weekStart: number, tz: string): LectureRow[] {
-  const day = (r: LectureRow) => (weekdayOf(dayKey(r.first.start, tz)) - weekStart + 7) % 7
-  return [...rows].sort((a, b) => Number(a.times === 1) - Number(b.times === 1) || (a.times === 1 ? a.first.start - b.first.start : day(a) - day(b) || a.slots[0].time.localeCompare(b.slots[0].time)))
+function inWeek(rows: LectureRow[], weekStart: number): LectureRow[] {
+  const day = (r: LectureRow) => (r.weekday - weekStart + 7) % 7
+  return [...rows].sort((a, b) => Number(a.times === 1) - Number(b.times === 1) || (a.times === 1 ? a.first.start - b.first.start : day(a) - day(b) || a.time.localeCompare(b.time)))
 }
 
 function Lecture({ row, s, on, onFlip }: { row: LectureRow; s: Subject; on: boolean; onFlip(): void }) {
   const { doc, tz } = useStore()
   const { first, last, times } = row
   const date = (ms: number) => fmtDayShort(dayKey(ms, tz))
-  const names = row.slots.map(({ title }) => {
+  const names = row.titles.map((title) => {
     const short = shortTitle(title, s)
     return (short.toUpperCase().startsWith(s.code.toUpperCase()) && short.slice(s.code.length).replace(/^[\s\-–—:,|]+/, '')) || short
   })
@@ -149,7 +152,7 @@ function Lecture({ row, s, on, onFlip }: { row: LectureRow; s: Subject; on: bool
     <label className={cx('view-lecture', !on && 'off')} title={times > 1 ? t('{from} to {to}, {n} times', { from: date(first.start), to: date(last.start), n: times }) : names[0]}>
       <input type="checkbox" checked={on} onChange={onFlip} />
       <time>
-        {times > 1 ? t(WEEKDAYS[row.slots[0].weekday]).slice(0, 3) : date(first.start)} {fmtTime(first.start, tz, doc.settings.hour12)}
+        {times > 1 ? t(WEEKDAYS[row.weekday]).slice(0, 3) : date(first.start)} {fmtTime(first.start, tz, doc.settings.hour12)}
       </time>
       <span>{names.join(', ')}</span>
       {first.location && <i>{first.location}</i>}

@@ -1,17 +1,21 @@
 // What a saved view shows, and the lectures there are to choose from.
 
-import { fmtTime, dayKey, weekdayOf } from './time'
-import { isTopicOf } from './timetable'
+import { zonedParts } from './time'
 import type { Doc, LectureSlot, Occurrence, SavedView } from './types'
 
 type Shown = Pick<Occurrence, 'calendarId' | 'category' | 'subjectId' | 'title' | 'start'>
 
-/** The hour of the week something is in. */
-export const slotOf = (o: Pick<Occurrence, 'subjectId' | 'title' | 'start'>, tz: string): LectureSlot => ({ subjectId: o.subjectId ?? '', title: o.title, weekday: weekdayOf(dayKey(o.start, tz)), time: fmtTime(o.start, tz) })
+type Hour = Omit<LectureSlot, 'title'>
 
-/** The same hour, also in a week when the topic of the day is written after the title. */
-export const covers = (hidden: LectureSlot, s: LectureSlot) =>
-  hidden.subjectId === s.subjectId && hidden.weekday === s.weekday && hidden.time === s.time && (hidden.title === s.title || isTopicOf(s.title, hidden.title))
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** The hour of the week something is in. */
+function hourOf(o: Pick<Occurrence, 'subjectId' | 'category' | 'start'>, tz: string): Hour {
+  const p = zonedParts(o.start, tz)
+  return { subjectId: o.subjectId ?? '', category: o.category, weekday: new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay(), time: `${pad(p.h)}:${pad(p.mi)}` }
+}
+
+const sameHour = (a: Hour, b: Hour) => a.subjectId === b.subjectId && a.category === b.category && a.weekday === b.weekday && a.time === b.time
 
 /** Whether the view itself leaves something out. */
 export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o: Shown) => boolean {
@@ -23,8 +27,8 @@ export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o:
     if (!o.subjectId) return false
     if (classes.has(o.subjectId)) return true
     if (!some.has(o.subjectId)) return false
-    const slot = slotOf(o, tz)
-    return lectures.some((l) => covers(l, slot))
+    const hour = hourOf(o, tz)
+    return lectures.some((l) => sameHour(l, hour) && (l.title === undefined || l.title === o.title))
   }
 }
 
@@ -38,50 +42,72 @@ export function shownIn(view: Omit<SavedView, 'id' | 'name'> | null, doc: Pick<D
 }
 
 /** One line in the list of lectures: an hour of the week in one class. */
-export interface LectureRow {
+export interface LectureRow extends Hour {
   /** More than one when its title changes from week to week. */
-  slots: LectureSlot[]
+  titles: string[]
   first: Occurrence
   last: Occurrence
   times: number
 }
 
-const LOOK_BACK = 180 * 86_400_000
+const DAYS = 86_400_000
 
-/**
- * The lectures and groups of each class, by the hour of the week. What is still to come, or how it
- * was when the class is over. Two groups in the same hour are two lines.
- */
+/** When the term that is on, or else the next one, began: after a month without teaching. */
+function termOf(all: Occurrence[], now: number): number {
+  const taught = all.filter((o) => o.category !== 'exam')
+  const next = taught.findIndex((o) => o.end > now)
+  let i = next < 0 ? taught.length - 1 : next
+  while (i > 0 && taught[i].start - taught[i - 1].start < 30 * DAYS) i--
+  return taught[i]?.start ?? 0
+}
+
+/** The lectures and groups of each class this term, by the hour of the week. Two groups in the same hour are two lines. */
 export function lectureRows(list: Occurrence[], now: number, tz: string): Map<string, LectureRow[]> {
   const byClass = new Map<string, Occurrence[]>()
-  for (const o of list) if (o.subjectId && !o.allDay && o.category !== 'study' && o.end > now - LOOK_BACK) byClass.set(o.subjectId, [...(byClass.get(o.subjectId) ?? []), o])
+  for (const o of list) if (o.subjectId && !o.allDay && o.category !== 'study') byClass.set(o.subjectId, [...(byClass.get(o.subjectId) ?? []), o])
   const out = new Map<string, LectureRow[]>()
   for (const [id, all] of byClass) {
-    const ahead = all.filter((o) => o.end > now)
-    const hours = new Map<string, Map<string, Occurrence[]>>()
-    for (const o of (ahead.length ? ahead : all).sort((a, b) => a.start - b.start)) {
-      const s = slotOf(o, tz)
-      const titles = hours.get(`${s.weekday} ${s.time} ${o.category}`) ?? new Map<string, Occurrence[]>()
-      titles.set(o.title, [...(titles.get(o.title) ?? []), o])
-      hours.set(`${s.weekday} ${s.time} ${o.category}`, titles)
+    all.sort((a, b) => a.start - b.start)
+    const from = termOf(all, now)
+    const hours = new Map<string, { hour: Hour; titles: Map<string, Occurrence[]> }>()
+    for (const o of all) {
+      if (o.start < from && o.end <= now) continue
+      const hour = hourOf(o, tz)
+      const key = `${hour.category} ${hour.weekday} ${hour.time}`
+      const at = hours.get(key) ?? { hour, titles: new Map<string, Occurrence[]>() }
+      at.titles.set(o.title, [...(at.titles.get(o.title) ?? []), o])
+      hours.set(key, at)
     }
-    const rows: Occurrence[][] = []
-    for (const titles of hours.values()) {
+    const rows: LectureRow[] = []
+    for (const { hour, titles } of hours.values()) {
       const here: Occurrence[][] = []
       for (const own of [...titles.values()].sort((a, b) => b.length - a.length)) {
         const same = here.find((row) => !row.some((o) => own.some((x) => x.start === o.start)))
         if (same) same.push(...own)
         else here.push([...own])
       }
-      rows.push(...here)
+      for (const row of here) {
+        const times = [...row].sort((a, b) => a.start - b.start)
+        rows.push({ ...hour, titles: [...new Set(row.map((o) => o.title))], first: times[0], last: times[times.length - 1], times: times.length })
+      }
     }
-    out.set(
-      id,
-      rows.map((row) => {
-        const inOrder = [...row].sort((a, b) => a.start - b.start)
-        return { slots: [...new Set(row.map((o) => o.title))].map((title) => ({ ...slotOf(row[0], tz), title })), first: inOrder[0], last: inOrder[inOrder.length - 1], times: row.length }
-      })
-    )
+    out.set(id, rows)
   }
   return out
+}
+
+/** Whether a line is left out, all of it. */
+export const rowHidden = (row: LectureRow, hidden: LectureSlot[]): boolean => {
+  const here = hidden.filter((h) => sameHour(h, row))
+  return here.some((h) => h.title === undefined) || row.titles.every((x) => here.some((h) => h.title === x))
+}
+
+/** Hides a line or shows it again, and keeps the others in its hour as they were. */
+export function flipRow(row: LectureRow, rows: LectureRow[], hidden: LectureSlot[]): LectureSlot[] {
+  const { subjectId, category, weekday, time } = row
+  const hour = { subjectId, category, weekday, time }
+  const together = rows.filter((r) => sameHour(r, hour))
+  const off = together.filter((r) => (r === row) !== rowHidden(r, hidden))
+  const now: LectureSlot[] = together.length === 1 ? off.map(() => hour) : off.flatMap((r) => r.titles.map((title) => ({ ...hour, title })))
+  return [...hidden.filter((h) => !sameHour(h, hour)), ...now]
 }

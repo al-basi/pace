@@ -1065,6 +1065,8 @@ input[aria-invalid='true'] {
 }
 
 .pick-class {
+  /* A fieldset is as wide as its longest line unless told otherwise. */
+  min-width: 0;
   margin: 0 0 var(--s4);
   padding: 0;
   border: 0;
