@@ -15,6 +15,8 @@ export interface Thought {
   subjectId?: string
   /** To-dos only, YYYY-MM-DD. */
   dueOn?: string
+  /** The page it is a step of, or was written about. Set by whoever offers the page, never read out of the text. */
+  pageId?: string
 }
 
 /** "- buy milk", "[] buy milk" and "todo buy milk" are to-dos wherever they are written. */
@@ -60,8 +62,8 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
   return out
 }
 
-export function thoughtAction({ kind, text, subjectId, dueOn }: Thought, id: string, createdAt: number): Action {
-  const shared = { id, createdAt, ...(subjectId ? { subjectId } : {}) }
+export function thoughtAction({ kind, text, subjectId, dueOn, pageId }: Thought, id: string, createdAt: number): Action {
+  const shared = { id, createdAt, ...(subjectId ? { subjectId } : {}), ...(pageId ? { pageId } : {}) }
   return kind === 'note' ? { type: 'note/add', note: { ...shared, text } } : { type: 'todo/add', todo: { ...shared, title: text, ...(dueOn ? { dueOn } : {}) } }
 }
 

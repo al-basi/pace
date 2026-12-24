@@ -815,6 +815,103 @@
   color: var(--muted);
 }
 
+/* ---- A page: its steps beside the text, and what is written about it under it ---- */
+/* "Belongs to" is the quiet twin of the class row, so the two read as one pair. */
+.beside-tied {
+  margin-top: -8px;
+}
+
+.beside-tie {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin: -6px -8px;
+  width: calc(100% + 16px);
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.beside-tie:hover,
+.beside-tie.open {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.beside-tie > svg {
+  flex: none;
+}
+
+.beside-tie > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.beside-steps .task-group li:first-child {
+  border-top: 0;
+}
+
+.beside-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.beside-fold:hover {
+  color: var(--ink);
+}
+
+.beside-steps .desk-adder {
+  margin: 2px 0 0;
+}
+
+/* Under the text of a page: one line for each note written about it, then a line to write one more. */
+.sheet-about {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.sheet-about h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sheet-about h2 i {
+  font-style: normal;
+  font-weight: 450;
+  font-size: var(--text-xs);
+}
+
+.sheet-about .desk-adder {
+  margin: 2px 0 0;
+}
+
+/* One line each, the full width of the text above, so every day stands in the same place. */
+.sheet-about .desk-lines {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* With something under it the paper is as tall as its words; alone it takes the whole sheet. */
+.sheet-scroll:has(.sheet-about) .paper-write {
+  min-height: 120px;
+}
+
 /* ---- The field that finds a note ---- */
 .finder {
   display: flex;
