@@ -26,6 +26,8 @@ node .claude/skills/verify-pace/check.cjs home
 
 - **Arrange.** `key('e')` opens `.tray`. Focus a `[data-widget]`: arrows move it, Shift with arrows changes its size, Delete takes it away.
 - **One widget.** Its box is `.widget-<type>`, such as `.widget-habits`.
+- **To-dos with a date.** `journeys/todo-widgets.cjs`: they stand in Today, This week, Day and the dots of the month, and the headline counts them.
+- **To-dos with time set aside.** `journeys/todo-time.cjs`: one event, at the time the to-do says, and each once in every calendar view.
 - **Proof.** The number and order of `[data-widget]`, and a picture. Look for text cut off at the smallest size.
 
 ## Gotchas

@@ -4,6 +4,7 @@ import { addDays, addMonths, dayKey, MONTHS, parseDayKey, startOfMonth, startOfW
 import { t } from './i18n'
 import { useStore } from './store'
 import { IconButton, cx } from './ui'
+import { useDues } from './views/due'
 
 /** A small month. Used beside the calendar (follows the main view), as a widget, and with `value` to pick a day in a field. */
 export function MiniMonth({ onPick, follow = true, value }: { onPick(day: string): void; follow?: boolean; value?: string }) {
@@ -18,11 +19,12 @@ export function MiniMonth({ onPick, follow = true, value }: { onPick(day: string
   }
   const start = startOfWeek(cursor, doc.settings.weekStart)
   const { y, m } = parseDayKey(cursor)
+  const dues = useDues()
   const busy = useMemo(() => {
-    const set = new Set<string>()
+    const set = new Set(dues.map((d) => d.day))
     for (const o of visible) set.add(dayKey(o.start, tz))
     return set
-  }, [visible, tz])
+  }, [visible, dues, tz])
   const onCalendar = value === undefined && follow && doc.ui.screen === 'calendar'
   const selectedWeek = onCalendar && (doc.ui.view === 'week' || doc.ui.view === 'agenda') ? startOfWeek(doc.ui.date, doc.settings.weekStart) : null
 

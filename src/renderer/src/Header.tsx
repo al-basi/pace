@@ -10,6 +10,7 @@ import { hasTopic } from '../../core/notes'
 import type { Doc, Note, ViewKind } from '../../core/types'
 import { useMemo } from 'react'
 import { shiftDate, useUi } from './app-context'
+import { openToday, useDues } from './views/due'
 import { CanvasUpdate } from './canvas/CanvasStatus'
 import { useCanvas } from './canvas/use-canvas'
 import { t } from './i18n'
@@ -41,6 +42,7 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { 
   const canvas = useCanvas()
   const update = useUpdate()
   const { screen, view, date, dockOpen } = doc.ui
+  const dues = useDues()
   // The same words the desk works from, so the headline says what is on it.
   const looking = screen === 'notes' && !!find.trim()
   // A chosen class narrows the desk, so it narrows the count as well: a headline that says
@@ -48,7 +50,7 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { 
   const inPile = (n: Note) => !pile || pile.startsWith('#') || pileOf(n, doc.subjects) === pile
   const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).filter((f) => inPile(f.note)).length : 0), [looking, find, doc.notes, doc.subjects, now, pile])
   const openPile = screen === 'notes' && !looking && pile ? deskHeadline(doc, pile, now, tz) : null
-  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)))
+  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz, openToday(dues, today))))
 
   return (
     <header className="top">

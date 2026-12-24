@@ -51,10 +51,10 @@ export function leftToday(occurrences: Occurrence[], now: number, tz: string): O
   return occurrences.filter((o) => !o.done && !o.allDay && o.end > now && dayKey(o.start, tz) === today)
 }
 
-export function homeHeadline(occurrences: Occurrence[], subjects: Subject[], now: number, tz: string): { fact: string; next: string } {
-  const left = leftToday(occurrences, now, tz)
+/** `also` is what is left today without an hour of its own: to-dos and hand-ins. */
+export function homeHeadline(occurrences: Occurrence[], subjects: Subject[], now: number, tz: string, also = 0): { fact: string; next: string } {
   const due = openDeadlines(subjects, now)[0]
-  const fact = `${countWord(left.length)} left today.`
+  const fact = `${countWord(leftToday(occurrences, now, tz).length + also)} left today.`
   const exam = examSoon(subjects, now, tz)
   if (exam?.when === 'today') return { fact: 'Exam day.', next: `${exam.code} is today.` }
   if (exam) return { fact, next: `The ${exam.code} exam is ${exam.when}.` }
