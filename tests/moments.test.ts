@@ -106,6 +106,16 @@ describe('a to-do that waits', () => {
     const at = NOW + 2 * DAY - 10 * MIN
     expect(remindersDue(doc, events, at - MIN, at).map((r) => r.body)).toEqual(['Ask about 3b, 09:00 to 11:00, in 10 minutes'])
   })
+  it('is said in the reminder without reading the year again for each one', () => {
+    // A year of events and two hundred waiting to-dos: the clock looks every fifteen seconds.
+    const year = Array.from({ length: 1200 }, (_, i) => ({ ...events[1], key: `k${i}`, start: NOW + i * HOUR, end: NOW + i * HOUR + HOUR }))
+    const many = Array.from({ length: 200 }, (_, i) => todo({ id: `t${i}` }))
+    const doc = { ...defaultDoc('2027-02-01'), subjects, todos: many, calendars: [{ id: 'school', name: 'S', color: '#888', visible: true }] } as unknown as Doc
+    doc.settings = { ...doc.settings, timezone: 'UTC', reminders: { events: 10, exams: null, handIns: null } }
+    const t0 = performance.now()
+    remindersDue(doc, year, NOW - MIN, NOW)
+    expect(performance.now() - t0).toBeLessThan(100)
+  })
   it('comes back whole from a backup, and a broken one is only a to-do', () => {
     const back = (x: object) => readBackup(JSON.stringify(makeBackup({ ...defaultDoc('2027-02-01'), todos: [todo(x) as Doc['todos'][0]] }, {}, NOW)), '2027-02-01')
     expect(back({}).doc.todos[0].waits).toEqual(waits)
