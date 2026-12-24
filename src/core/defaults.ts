@@ -137,7 +137,7 @@ export function defaultDoc(today: string, timezone = DEFAULT_SETTINGS.timezone):
     canvas: { courses: {}, shown: {}, removed: [] },
     canvasRead: [],
     canvasStarred: [],
-    ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false, conversationId: null, canvasOverdue: false }
+    ui: { screen: 'dashboard', view: 'week', viewId: null, date: today, dockOpen: false, sidebarOpen: false, conversationId: null, canvasOverdue: false, canvasSeen: false }
   }
 }
 

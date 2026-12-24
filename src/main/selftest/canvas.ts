@@ -124,10 +124,15 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   await js(`document.querySelector('.cv-read').click()`)
   await wait(300)
   check('mark as read clears the count without opening it', !(await has('.rail-count')) && (await js<number>(`document.querySelectorAll('.cv-note.open').length`)) === 1)
-  check('what is seen no longer looks new', !(await has('.cv-note.unread')) && (await has('.cv-group h3', 'Seen')))
+  check('what is seen no longer looks new', !(await has('.cv-note.unread')) && (await has('.cv-group h3', 'New')))
 
   const notes = () => js<number>(`document.querySelectorAll('.cv-note').length`)
+  const seenFold = '.cv-panel[aria-label="Announcements"] .cv-more'
+  const unfolded = await notes()
+  check('seen ones are folded, but say how many', await has(seenFold, 'Seen 2'), await js<string>(`document.querySelector('${seenFold}')?.textContent ?? ''`))
+  await press(seenFold)
   const everyNote = await notes()
+  check('and unfold', everyNote === unfolded + 2 && getDoc().ui.canvasSeen, `${unfolded} to ${everyNote}`)
   await js(`document.querySelector('.cv-star[aria-label="Star Ny frist for øving 10"]').click()`)
   await press('.cv-starred')
   check('a starred announcement can be found among the starred', (await notes()) === 1 && (await has('.cv-note .cv-star.on')) && getDoc().canvasStarred[0]?.title === 'Ny frist for øving 10')
@@ -187,6 +192,16 @@ export async function canvas({ win, dispatch, getDoc, school, userData, js, key,
   }
   await pressLabel('Hide HMS-kurs for laboratoriearbeid')
   check('a course can be hidden in one press', !(await has('.cv-group', 'Sikkerhetstest')) && getDoc().canvas.shown['104'] === 'hide')
+  // Leaving and coming back sorts what was read in between under "Seen".
+  await press(seenFold)
+  await key('1')
+  await wait(300)
+  await key('4')
+  await wait(400)
+  check('with everything seen the panel says nothing is new', (await notes()) === 0 && (await has('.cv-panel[aria-label="Announcements"] .cv-none', 'Nothing new.')) && (await has(seenFold, `Seen ${everyNote}`)))
+  await press(seenFold)
+  check('and the choice is kept', (await notes()) === everyNote)
+
   await press('.cv-others .cv-more')
   check('what is not shown says why', (await has('.cv-others li', 'You hid this')) && (await has('.cv-others li', 'Starts in')))
   await pressLabel('Show HMS-kurs for laboratoriearbeid')

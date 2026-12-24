@@ -206,10 +206,15 @@ function Announcements({ snapshot }: { snapshot: CanvasSnapshot }) {
   const all = onlyStarred ? starredAnnouncements(snapshot, doc) : snapshot.announcements.filter(isShown(snapshot, doc)).sort((a, b) => b.postedAt - a.postedAt)
   const list = course ? all.filter((a) => a.course === course) : all
   const unread = unreadAnnouncements(snapshot, doc).filter((a) => !course || a.course === course)
-  const groups = onlyStarred ? [{ title: '', items: list }] : [
-    { title: t('New'), items: list.filter((a) => first.get(a.id) === 0) },
-    { title: t('Seen'), items: list.filter((a) => first.get(a.id) !== 0) }
-  ]
+  const fresh = onlyStarred ? [] : list.filter((a) => first.get(a.id) === 0)
+  const seen = onlyStarred ? [] : list.filter((a) => first.get(a.id) !== 0)
+  const rows = (items: CanvasAnnouncement[]) => (
+    <ul>
+      {items.map((a) => (
+        <AnnouncementItem key={a.id} a={a} course={snapshot.courses.find((c) => c.id === a.course)} />
+      ))}
+    </ul>
+  )
   return (
     <section className="cv-panel glass" aria-label={t('Announcements')}>
       <header>
@@ -220,27 +225,28 @@ function Announcements({ snapshot }: { snapshot: CanvasSnapshot }) {
         </button>
       </header>
       {!list.length && <p className="cv-none">{onlyStarred ? t('Star an announcement to find it here again.') : t('Nothing here yet.')}</p>}
-      {groups.map(
-        ({ title, items }, i) =>
-          items.length > 0 && (
-            <div key={title} className={cx('cv-group', onlyStarred && 'starred')}>
-              {title && (
-                <h3>
-                  {title}
-                  {i === 0 && unread.length > 1 && (
-                    <button type="button" className="link" onClick={() => dispatch({ type: 'canvas/read', ids: unread.map((a) => a.id) })}>
-                      {t('Mark all as read')}
-                    </button>
-                  )}
-                </h3>
-              )}
-              <ul>
-                {items.map((a) => (
-                  <AnnouncementItem key={a.id} a={a} course={snapshot.courses.find((c) => c.id === a.course)} />
-                ))}
-              </ul>
-            </div>
-          )
+      {onlyStarred && list.length > 0 && <div className="cv-group starred">{rows(list)}</div>}
+      {fresh.length > 0 && (
+        <div className="cv-group">
+          <h3>
+            {t('New')}
+            {unread.length > 1 && (
+              <button type="button" className="link" onClick={() => dispatch({ type: 'canvas/read', ids: unread.map((a) => a.id) })}>
+                {t('Mark all as read')}
+              </button>
+            )}
+          </h3>
+          {rows(fresh)}
+        </div>
+      )}
+      {seen.length > 0 && !fresh.length && !doc.ui.canvasSeen && <p className="cv-none">{t('Nothing new.')}</p>}
+      {seen.length > 0 && (
+        <div className="cv-group">
+          <button type="button" className="cv-more" aria-expanded={doc.ui.canvasSeen} onClick={() => dispatch({ type: 'ui/update', patch: { canvasSeen: !doc.ui.canvasSeen } })}>
+            {t('Seen')} {seen.length} <ChevronDown size={14} />
+          </button>
+          {doc.ui.canvasSeen && rows(seen)}
+        </div>
       )}
     </section>
   )

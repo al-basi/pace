@@ -403,7 +403,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       dockOpen: ui.dockOpen === true && !preSummit,
       sidebarOpen: ui.sidebarOpen === true && !preSummit,
       conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null,
-      canvasOverdue: ui.canvasOverdue === true
+      canvasOverdue: ui.canvasOverdue === true,
+      canvasSeen: ui.canvasSeen === true
     }
   }
 }
