@@ -31,7 +31,8 @@ function useDraft(value: string, onCommit: (v: string) => void, required = false
     seen.current = next
   }
   useEffect(() => () => commit(), [])
-  return { draft, setDraft, commit, reset: () => setDraft(value) }
+  // What it says now, also right after a commit, when React has not drawn it yet.
+  return { draft, setDraft, commit, text: () => latest.current.draft, reset: () => setDraft(value) }
 }
 
 type InputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>
@@ -99,8 +100,9 @@ function useReadable(value: string, show: (v: string) => string, read: (text: st
       onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select()
     },
     leave: () => {
+      const left = read(field.text())
       field.commit()
-      field.setDraft(next === null ? shown : next && show(next))
+      field.setDraft(left === null ? shown : left && show(left))
     }
   }
 }
