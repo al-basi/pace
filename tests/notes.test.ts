@@ -33,6 +33,11 @@ describe('reading what was typed', () => {
     expect(read('- one\n- two')).toEqual({ kind: 'note', text: '- one\n- two' })
     expect(read('- ')).toBeNull()
   })
+  it('keeps nothing from a mark with no words', () => {
+    for (const text of ['# ', '###  ', '> ', '1. ']) expect(read(text)).toBeNull()
+    expect(read('# Exchange next autumn')).toEqual({ kind: 'note', text: '# Exchange next autumn' })
+    expect(read('#1', 'todo')).toEqual({ kind: 'todo', text: '#1' })
+  })
   it('finds the class by tag, code or name', () => {
     expect(read('#fys field lines')).toEqual({ kind: 'note', text: 'field lines', subjectId: 'f' })
     expect(read('field lines #math2100')).toMatchObject({ text: 'field lines', subjectId: 'm' })
