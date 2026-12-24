@@ -315,13 +315,14 @@ describe('pages of the same name', () => {
 })
 
 describe('a page that is renamed', () => {
+  const TODAY2 = '2026-12-22'
   const notes = [
     note('p', '# Money\nRent is 450.'),
     note('a', 'Deposit is 8000. See [[Money]].'),
     note('b', 'Nothing to do with it'),
     note('c', '# The flat\nAbout [[money]] and [[The flat]].')
   ]
-  const rename = (text: string, from = 'Money') => reduce({ ...defaultDoc(), notes } as Doc, { type: 'note/update', id: 'p', patch: { text }, renamedFrom: from }).notes
+  const rename = (text: string, from = 'Money') => reduce({ ...defaultDoc(TODAY2), notes } as Doc, { type: 'note/update', id: 'p', patch: { text }, renamedFrom: from }).notes
 
   it('takes its links with it, in the same step and nowhere else in the words', () => {
     const after = rename('# Money this year\nRent is 450.')
@@ -336,12 +337,12 @@ describe('a page that is renamed', () => {
     expect(rename('Money\nRent is 450.').find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')
     // A second page of the old name: the links no longer point here alone.
     const two = [...notes, note('q', '# Money', { createdAt: 5 })]
-    const after = reduce({ ...defaultDoc(), notes: two } as Doc, { type: 'note/update', id: 'p', patch: { text: '# Money this year' }, renamedFrom: 'Money' })
+    const after = reduce({ ...defaultDoc(TODAY2), notes: two } as Doc, { type: 'note/update', id: 'p', patch: { text: '# Money this year' }, renamedFrom: 'Money' })
     expect(after.notes.find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')
   })
 
   it('comes back whole on one step of undo', () => {
-    const before = { ...defaultDoc(), notes } as Doc
+    const before = { ...defaultDoc(TODAY2), notes } as Doc
     const act: Action = { type: 'note/update', id: 'p', patch: { text: '# Money this year\nRent is 450.' }, renamedFrom: 'Money' }
     const after = reduce(before, act)
     expect(travel(after, after, before).notes.find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')

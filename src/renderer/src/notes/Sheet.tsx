@@ -64,8 +64,10 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     if (!text.trim()) return dispatch({ type: 'note/remove', id: n.id })
     dispatch({ type: 'note/update', id: n.id, patch: { text }, sitting: sitting.current })
   }
+  // Leaving the sheet finishes the name as surely as leaving the line does.
+  const settled = useRef(() => {})
   useEffect(() => {
-    const now = () => save.current()
+    const now = () => (settled.current(), save.current())
     window.addEventListener('beforeunload', now)
     return () => {
       window.removeEventListener('beforeunload', now)
@@ -79,6 +81,26 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     const timer = window.setTimeout(() => latest.current.draft.trim() && save.current(), 1200)
     return () => window.clearTimeout(timer)
   }, [draft])
+  // A page renamed takes its links with it, but only once the name is finished: the caret has
+  // left that line, or the paper has lost the keyboard. Never while a letter is being typed,
+  // so no half-written name is ever put in another note. It goes with the sitting, so one
+  // press of undo brings both the old name and the links that said it back.
+  const named = useRef(pageName(note.text))
+  useEffect(() => {
+    named.current = pageName(note.text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note.id])
+  const settle = () => {
+    const was = named.current
+    if (was === undefined) return
+    const text = latest.current.draft
+    const name = pageName(text)
+    named.current = name
+    if (name === undefined || was === name || gone.current) return
+    saved.current = text
+    dispatch({ type: 'note/update', id: latest.current.note.id, patch: { text }, sitting: sitting.current, renamedFrom: was })
+  }
+  settled.current = settle
   // The note changed somewhere else: the assistant, an undo, another window. Words waiting
   // to be saved here are not thrown away for it.
   useEffect(() => {
@@ -204,7 +226,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           </div>
         </div>
         <div className="sheet-scroll" onMouseDown={(e) => e.target === e.currentTarget && paper.current?.focus('end')}>
-          <Paper ref={paper} titled text={draft} lit={lit} label={t('Note')} placeholder={t('Write')} onChange={setDraft} onLeave={onClose} onTopic={onTopic} />
+          <Paper ref={paper} titled text={draft} lit={lit} label={t('Note')} placeholder={t('Write')} onChange={setDraft} onLeave={onClose} onTopic={onTopic} onSettle={settle} />
           {page && <Written page={page} notes={about} onOpen={onOpen} />}
         </div>
       </div>
