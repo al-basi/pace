@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { saysMoment } from '../../../core/moments'
 import type { Task } from '../../../core/notes'
 import type { Page } from '../../../core/pages'
-import { MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
+import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import { timeFor } from '../../../core/todo-time'
 import type { Deadline, Subject, Todo } from '../../../core/types'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
@@ -16,8 +16,6 @@ import { usePlanner } from '../planning'
 import { useStore } from '../store'
 import { Check, IconButton, Menu, colorVar, cx } from '../ui'
 import { useWaits } from './moment'
-
-const QUARTER = 15 * MIN
 
 export function dayText(day: string, today: string): string {
   const days = diffDays(today, day)
@@ -60,7 +58,7 @@ function useFindTime() {
   return (todo: Todo) => {
     const calendarId = defaultCalendarId(doc)
     if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
-    const now = Math.ceil(Date.now() / QUARTER) * QUARTER
+    const now = Date.now()
     const at = timeFor(todo, { busy: visible.filter((o) => !o.allDay && !(o.eventId && o.eventId === todo.eventId)), rules: doc.rules, tz, now, minutes: doc.settings.defaultEventMinutes })
     if (!at) return toast(todo.dueOn && todo.dueOn >= dayKey(now, tz) ? t('No free time left before it is due.') : t('No free time in the next two weeks.'), { error: true })
     dispatch({ type: 'todo/plan', id: todo.id, event: newEvent(calendarId, { ...at, ...(todo.subjectId ? { subjectId: todo.subjectId } : {}) }) })

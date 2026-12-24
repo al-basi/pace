@@ -280,9 +280,10 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'todo/plan': {
       const todo = doc.todos.find((t) => t.id === a.id)
       if (!todo) return doc
-      // One to-do has one event: asked again, the one it has is moved.
-      const has = doc.events.find((e) => e.id === todo.eventId && !e.allDay && !e.done)
-      if (has) return reduce(doc, { type: 'event/update', id: has.id, patch: { start: a.event.start, end: a.event.end } })
+      // One to-do has one event: asked again, the one it has is moved, and says what the to-do says now.
+      const has = doc.events.find((e) => e.id === todo.eventId && !e.done)
+      const { start, end, title, subjectId } = a.event
+      if (has) return reduce(doc, { type: 'event/update', id: has.id, patch: { start, end, title, subjectId, allDay: undefined, date: undefined, endDate: undefined } })
       const added = reduce(doc, { type: 'event/add', event: a.event })
       return added === doc ? doc : { ...added, todos: added.todos.map((t) => (t.id === a.id ? { ...t, eventId: a.event.id } : t)) }
     }

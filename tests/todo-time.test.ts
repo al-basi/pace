@@ -38,6 +38,18 @@ describe('finding time for a to-do', () => {
     expect(find('Read pages 14 to 15')![3]).toBe('Read pages 14 to 15')
   })
 
+  it('keeps a time that is minutes away, and rounds only an opening it picks itself', () => {
+    const at = now + 60000
+    expect(find('Call Sam 10:10', undefined, [], at)!.slice(0, 2)).toEqual([TODAY, 10 + 1 / 6])
+    expect(find('Call Sam 10:10', TODAY, [], at)!.slice(0, 2)).toEqual([TODAY, 10 + 1 / 6])
+    expect(find('Call Sam', TODAY, [], at)!.slice(0, 2)).toEqual([TODAY, 10.25])
+  })
+
+  it('lasts as long as it says in the hour the clocks skip', () => {
+    const got = timeFor({ title: 'Call Sam 2:15-3:00', dueOn: '2027-03-28' }, { busy: [], rules: doc.rules, tz: TZ, now, minutes: 60 })!
+    expect((got.end - got.start) / 60000).toBe(45)
+  })
+
   it('goes before a day that is full, and never after it', () => {
     const full = block('2026-12-24', 0, 24)
     expect(find('Book the room', '2026-12-24', [full])!.slice(0, 2)).toEqual([TODAY, 10])
@@ -55,6 +67,15 @@ describe('one to-do is one thing in the calendar', () => {
     const twice = reduce(reduce(start, { type: 'todo/plan', id: 'a', event: event('e1', 9) }), { type: 'todo/plan', id: 'a', event: event('e2', 13) })
     expect(twice.events.map((e) => [e.id, minutesOfDay(e.start, TZ) / 60])).toEqual([['e1', 13]])
     expect(twice.todos[0].eventId).toBe('e1')
+  })
+
+  it('gives an all-day event its hour back, and the words and class the to-do has now', () => {
+    const planned = reduce(start, { type: 'todo/plan', id: 'a', event: event('e1', 9) })
+    const day = reduce(planned, { type: 'event/update', id: 'e1', patch: { allDay: true, date: '2026-12-23', endDate: '2026-12-24' } })
+    const again = reduce(day, { type: 'todo/plan', id: 'a', event: { ...event('e2', 13), title: 'Call Lea', subjectId: 's' } })
+    expect(again.events).toHaveLength(1)
+    expect(again.events[0]).toMatchObject({ id: 'e1', title: 'Call Lea', subjectId: 's' })
+    expect(again.events[0].allDay || again.events[0].date).toBeUndefined()
   })
 
   it('gets a new one when the old one was deleted, and none for a to-do that is gone', () => {

@@ -7,6 +7,8 @@ import type { PlanningRules, Todo } from './types'
 
 /** Not a day anyone types, so getting it back means the text named none. */
 const NO_DAY = '1900-01-01'
+/** Openings start on a quarter, a time that was written on its own minute. */
+const QUARTER = 15 * MIN
 /** How far ahead to look for a to-do that has no day. */
 const AHEAD = 14
 
@@ -35,13 +37,19 @@ export function timeFor(todo: Pick<Todo, 'title' | 'dueOn'>, { busy, rules, tz, 
   const due = todo.dueOn && todo.dueOn >= today ? todo.dueOn : undefined
   const read = parseQuickAdd(todo.title, today, minutes, { day: NO_DAY, calendars: [] })
   if (read?.startMin !== undefined && read.endMin !== undefined && !read.dates) {
-    const on = (day: string) => ({ start: atTime(day, read.startMin!, tz), end: atTime(day, read.endMin!, tz), title: read.title || todo.title })
+    const on = (day: string) => {
+      const start = atTime(day, read.startMin!, tz)
+      const end = atTime(day, read.endMin!, tz)
+      // A start inside the hour the clocks skip lands after it, which can be past the end.
+      return { start, end: end > start ? end : start + (read.endMin! - read.startMin!) * MIN, title: read.title || todo.title }
+    }
     // A bare "14:00" written after two is tomorrow's.
     const at = due ? on(due) : on(today).start >= now ? on(today) : on(addDays(today, 1))
     if (at.start >= now) return at
   }
   const first = (from: number, to: number) => (to > from ? openTime({ busy, from, to, rules, tz, minMinutes: minutes, now: from })[0] : undefined)
-  const gap = due ? (first(Math.max(now, dayStart(due, tz)), dayStart(addDays(due, 1), tz)) ?? first(now, dayStart(due, tz))) : first(now, now + AHEAD * DAY)
+  const soon = Math.ceil(now / QUARTER) * QUARTER
+  const gap = due ? (first(Math.max(soon, dayStart(due, tz)), dayStart(addDays(due, 1), tz)) ?? first(soon, dayStart(due, tz))) : first(soon, soon + AHEAD * DAY)
   return gap ? { start: gap.start, end: gap.start + minutes * MIN, title: todo.title } : null
 }
 
