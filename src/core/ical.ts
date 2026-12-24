@@ -328,12 +328,17 @@ export function parseIcs(text: string): FeedData {
   }
   // Single events with one id between them would share their tick and their note. A series may use it for its changes.
   const inSeries = new Set(events.filter((e) => e.rrule || e.recurrenceId || e.rdates?.length).map((e) => e.uid))
-  const uids = new Set<string>()
-  for (const e of events) {
-    if (inSeries.has(e.uid)) continue
-    if (uids.has(e.uid)) e.uid += `@${e.start.y}-${e.start.m}-${e.start.d}T${e.start.h}:${e.start.mi}`
-    while (uids.has(e.uid)) e.uid += '+'
-    uids.add(e.uid)
+  const alone = new Map<string, FeedEvent[]>()
+  for (const e of events) if (!inSeries.has(e.uid)) alone.get(e.uid)?.push(e) ?? alone.set(e.uid, [e])
+  for (const same of alone.values()) {
+    if (same.length < 2) continue
+    // Each by its own time, so that a tick stays where it is when the first of them goes.
+    const uids = new Set<string>()
+    for (const e of same) {
+      e.uid += `@${e.start.y}-${e.start.m}-${e.start.d}T${e.start.h}:${e.start.mi}`
+      while (uids.has(e.uid)) e.uid += '+'
+      uids.add(e.uid)
+    }
   }
   const data: FeedData = { events: looseIds ? makeIds(events) : events, fetchedAt: 0 }
   if (name) data.name = name
