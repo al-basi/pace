@@ -252,6 +252,8 @@ export interface UiState {
   conversationId: ID | null
   /** Whether the overdue hand-ins from Canvas are folded out. */
   canvasOverdue: boolean
+  /** Whether announcements already seen are listed, or folded to one line. */
+  canvasSeen: boolean
 }
 
 /** Something to do often. */
