@@ -773,12 +773,12 @@ function DayTop({ items, rows, day }: { items: TopItem[]; rows: number; day: str
   return (
     <div className="w-cal-top" style={{ '--rows': rows } as React.CSSProperties}>
       {shown.map((x) => (
-        <button key={x.key} type="button" className={x.className} style={x.style} title={x.title} onClick={x.open}>
+        <button key={x.key} type="button" className={x.className} style={x.style} title={x.title} aria-label={x.title} onClick={x.open}>
           <span>{x.title}</span>
         </button>
       ))}
       {items.length > shown.length && (
-        <button type="button" className="more" onClick={() => ui.openDay(day)}>
+        <button type="button" className="more" aria-label={t('{n} more on {day}', { n: items.length - shown.length, day: fmtDayShort(day) })} onClick={() => ui.openDay(day)}>
           <span>{t('{n} more', { n: items.length - shown.length })}</span>
         </button>
       )}
