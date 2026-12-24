@@ -6,10 +6,10 @@ import { parseIcs } from '../src/core/ical'
 import { buildOccurrences } from '../src/core/occurrences'
 import { reduce } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
-import { takeOver } from '../src/core/take-over'
-import { activitiesOf, codesOf, readCodes, schoolOfHost, timetableLinks } from '../src/core/timetable'
+import { giveBack, takeOver } from '../src/core/take-over'
+import { activitiesOf, codesOf, readCodes, schoolOfHost, timetableLinks, unchosen } from '../src/core/timetable'
 import type { Calendar, Doc, Subject } from '../src/core/types'
-import { fetchAll, normalizeUrl } from '../src/main/feeds'
+import { fetchSchool, normalizeUrl } from '../src/main/feeds'
 
 let asked = 0
 /** A file as TP writes it: other ids each time, and titles on two lines. */
@@ -39,6 +39,7 @@ describe('what the school is asked', () => {
   it('reads codes as people type them', () => {
     expect(readCodes('math2100, comp 2200; inf-1400')).toEqual(['MATH2100', 'COMP2200', 'INF-1400'])
     expect(readCodes('MATH2100 COMP2200\nMATH2100')).toEqual(['MATH2100', 'COMP2200'])
+    expect(readCodes('TDT 4100 TDT4110 inf-1400')).toEqual(['TDT4100', 'TDT4110', 'INF-1400'])
     expect(readCodes('hello there')).toEqual([])
   })
   it('knows the school from its Canvas', () => {
@@ -46,14 +47,59 @@ describe('what the school is asked', () => {
     expect(schoolOfHost('canvas.uib.no')?.id).toBe('uib')
     expect(schoolOfHost('studio.example.edu')).toBeUndefined()
   })
-  it('one term that fails fails them all, so the last copy stays', async () => {
-    const ask = (async (url: string) => (url.includes('27v') ? new Response('', { status: 500 }) : new Response(tp([['A100 Lecture', '20261005T0800']])))) as unknown as typeof fetch
-    await expect(fetchAll(timetableLinks('uio', ['A100'], '2026-12-24'), 1, undefined, ask)).rejects.toThrow('500')
-    expect((await fetchAll(timetableLinks('uio', ['A100'], '2026-10-01'), 1, undefined, ask)).events).toHaveLength(1)
-  })
   it('takes the address of a TimeEdit page', () => {
     expect(normalizeUrl('https://cloud.timeedit.net/school/web/public/ri1Q7.html')).toBe('https://cloud.timeedit.net/school/web/public/ri1Q7.ics')
     expect(normalizeUrl('https://example.edu/ri1Q7.html')).toBe('https://example.edu/ri1Q7.html')
+  })
+})
+
+describe('asking the school', () => {
+  /** A school that answers for the terms given, and says anything else to the others. */
+  const school = (terms: Record<string, Parameters<typeof tp>[0]>, no = 400) => {
+    const asked: string[] = []
+    const ask = (async (url: string) => {
+      const [sem, codes] = [new URL(url).searchParams.get('sem')!, new URL(url).searchParams.getAll('id[]')]
+      asked.push(sem)
+      return terms[sem] ? new Response(tp(terms[sem].filter(([title]) => codes.some((c) => title.startsWith(c))))) : new Response('', { status: no })
+    }) as unknown as typeof fetch
+    return { ask, asked }
+  }
+  const [a, b] = [subject('A100'), subject('B200')]
+  const autumn: Parameters<typeof tp>[0] = [['A100 Lecture', '20261005T0800'], ['B200 Lecture', '20261006T0800']]
+  const spring: Parameters<typeof tp>[0] = [['A100 Lecture', '20270118T0800'], ['B200 Lecture', '20270119T0800']]
+  const titles = (f: { events: { summary: string; start: { m: number } }[] }) => f.events.map((e) => `${e.summary.slice(0, 4)}/${e.start.m}`).sort()
+
+  it('a term that is over is refused, and keeps what it had while the new one updates', async () => {
+    const before = await fetchSchool('uio', [a, b], '2026-12-24', 1, undefined, school({ '26h': autumn, '27v': spring }).ask)
+    expect(titles(before)).toEqual(['A100/1', 'A100/10', 'B200/1', 'B200/10'])
+    const { ask, asked } = school({ '27v': [...spring, ['A100 Lecture', '20270125T0800']] })
+    const after = await fetchSchool('uio', [a, b], '2027-01-10', 2, before, ask)
+    expect(asked.sort()).toEqual(['26h', '27v'])
+    expect(titles(after)).toEqual(['A100/1', 'A100/1', 'A100/10', 'B200/1', 'B200/10'])
+    // Long after, it is not even asked about, and is still there.
+    expect(titles(await fetchSchool('uio', [a, b], '2027-03-20', 3, after, ask))).toEqual(titles(after))
+    expect(after.events.filter((e) => before.events.some((x) => x.uid === e.uid))).toHaveLength(4)
+  })
+  it('a term that is not out yet does not stop the one that is on', async () => {
+    expect(titles(await fetchSchool('uio', [a], '2027-06-10', 1, undefined, school({ '27v': spring }, 403).ask))).toEqual(['A100/1'])
+  })
+  it('a school that says no to all of it, or is down, changes nothing', async () => {
+    await expect(fetchSchool('uio', [a], '2026-10-01', 1, undefined, school({}).ask)).rejects.toThrow('not put out')
+    await expect(fetchSchool('uio', [a], '2026-12-24', 1, undefined, school({ '26h': autumn }, 500).ask)).rejects.toThrow('500')
+  })
+  it('an archived class keeps its lectures, also the last one, and a deleted class goes', async () => {
+    const { ask, asked } = school({ '26h': autumn })
+    const before = await fetchSchool('uio', [a, b], '2026-10-01', 1, undefined, ask)
+    const old = { ...a, archived: true }
+    expect(await fetchSchool('uio', [old, b], '2026-10-01', 2, before, ask).then(titles)).toEqual(titles(before))
+    asked.length = 0
+    expect(await fetchSchool('uio', [old, { ...b, archived: true }], '2026-10-01', 2, before, ask).then(titles)).toEqual(titles(before))
+    expect(asked).toEqual([])
+    expect(await fetchSchool('uio', [b], '2026-10-01', 2, before, ask).then(titles)).toEqual(['B200/10'])
+  })
+  it('what stands in two terms is there once', async () => {
+    const both = await fetchSchool('uio', [a], '2026-12-24', 1, undefined, school({ '26h': autumn, '27v': autumn }).ask)
+    expect(both.events).toHaveLength(1)
   })
 })
 
@@ -75,6 +121,14 @@ describe('ids that change every time', () => {
     expect(ids(keepIds(read([['A100 Lecture 1 \\nLecture', '20261005T0800', 'Hall B'], ...week.slice(1)]), last))).toEqual(ids(last))
     expect(ids(keepIds(read([...week.slice(0, 2), ['A100 Lecture 1 \\nLecture', '20261015T1200']]), last))).toEqual(ids(last))
   })
+  it('follow a lecture that gets the topic of the day in its title, or loses it', () => {
+    const [plain, topic] = [read([['A100 Lectures', '20261005T0800'], ['A100 Lectures', '20261007T0800']]), read([['A100 Lectures \\nLoops and lists', '20261005T0800', 'Hall B'], ['A100 Lectures', '20261007T0800']])]
+    expect(ids(keepIds(topic, plain))).toEqual(ids(plain))
+    expect(ids(keepIds(plain, topic))).toEqual(ids(topic))
+    // Another group in its hour is another group.
+    const [one, two] = [read([['A100 Group 1', '20261005T0800']]), read([['A100 Group 12', '20261005T0800']])]
+    expect(ids(keepIds(two, one))).toEqual(ids(two))
+  })
   it('do not take over from a lecture in another week', () => {
     const last = read(week)
     const next = keepIds(read([...week.slice(0, 2), ['A100 Lecture 1 \\nLecture', '20261019T0800']]), last)
@@ -90,6 +144,8 @@ describe('ids that change every time', () => {
     const title = (s: string) => read([[s, '20261005T0800']]).events[0].summary
     expect(title('A100 Lecture 1 \\nLecture')).toBe('A100 Lecture 1')
     expect(title('A100 Extra \\nFriday Python')).toBe('A100 Extra Friday Python')
+    // "2" is in the code and "Sem" in "Seminar", and neither says which group it is.
+    expect(title('MAT1002 Seminar \\nSem 2')).toBe('MAT1002 Seminar Sem 2')
   })
 })
 
@@ -100,6 +156,13 @@ describe('what the student goes to', () => {
 
   it('leaves numbered groups until one is chosen, and shows the rest', () => {
     expect(shown(cal('s', { school: 'uio' }))).toEqual(['A100 Lecture 1', 'A100 Lecture 2', 'A100 Lab', 'B200 Group 1'])
+  })
+  it('asks only about groups side by side, and says for which classes until it is answered', () => {
+    const row = read([['A100 Lab 1', '20261005T0800'], ['A100 Lab 2', '20261012T0800'], ['A100 Exam part 1', '20261207T0800'], ['A100 Exam part 2', '20261208T0800'], ['B200 Seminar 1', '20261005T0800'], ['B200 Seminar 2', '20261006T0800']])
+    expect(activitiesOf(cal('s', { school: 'uio' }), row).filter((a) => !a.shown).map((a) => a.title)).toEqual(['B200 Seminar 1', 'B200 Seminar 2'])
+    expect(unchosen(cal('s', { school: 'uio' }), row)).toEqual(['B200'])
+    expect(unchosen(cal('s', { school: 'uio', shown: { 'B200 Seminar 1': false } }), row)).toEqual([])
+    expect(unchosen(cal('s', { url: 'https://example.edu/a.ics' }), row)).toEqual([])
   })
   it('a choice counts both ways, and survives a backup', () => {
     const doc: Doc = { ...defaultDoc('2026-10-01'), calendars: [cal('s', { school: 'uio', shown: { 'A100 Group 12 web': true, 'A100 Lecture 2': false } })] }
@@ -142,9 +205,21 @@ describe('taking over from an older copy', () => {
     const all = (d: Doc) => buildOccurrences(d, { ...feeds, new: fresh }, { from: now - 5e8, to: now + 5e8, includeHidden: true }).filter((o) => o.category === 'lecture').length
     expect(all(next)).toBe(1)
     expect(all(reduce(next, { type: 'calendar/update', id: 'link', patch: { visible: true } }))).toBe(2)
-    expect(all(reduce(next, { type: 'calendar/remove', id: 'new' }))).toBe(1)
     expect(next.views[0].calendarIds).toEqual(['new'])
     expect(next.overlays['l1::']).toEqual(doc.overlays['l1::'])
+  })
+  it('comes back when the timetable is removed, with what was put on that since', () => {
+    const session = { id: 'e', calendarId: 'own', title: 'Review', start: now, end: now + 1, linkedLectureKeys: ['f:l1::'] }
+    const all = { ...feeds, new: fresh }
+    const next = reduce({ ...doc, events: [session] }, { type: 'calendar/add', calendar: cal('new', { school: 'uio' }), instead: takeOver(doc, feeds, fresh, now) })
+    const lab = buildOccurrences(next, all, { from: now - 5e8, to: now + 5e8 }).find((o) => o.title === 'A100 Lab')!
+    const ticked = reduce(next, { type: 'done/set', key: lab.key, done: true, at: now })
+    const back = reduce(ticked, { type: 'calendar/remove', id: 'new', back: giveBack(ticked, all, 'new', now) })
+    expect(back.calendars.map((c) => [c.id, c.visible, c.replacedBy])).toEqual([['link', true, undefined], ['private', true, undefined]])
+    const seen = buildOccurrences(back, feeds, { from: now - 5e8, to: now + 5e8 })
+    expect(seen.filter((o) => o.calendarId === 'link').map((o) => [o.title, o.done, o.notes ?? '']).sort()).toEqual([['A100 Maths - Lab', true, ''], ['A100 Maths - Lecture', true, 'Bring the sheet']])
+    expect(back.events[0].linkedLectureKeys).toEqual(['f:l1::'])
+    expect(back.views[0].calendarIds).toEqual(['link'])
   })
   it('a study session still goes with its lecture', () => {
     const session = { id: 'e', calendarId: 'own', title: 'Review', start: now, end: now + 1, linkedLectureKeys: ['f:l1::'] }

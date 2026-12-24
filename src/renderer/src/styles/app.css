@@ -1036,6 +1036,19 @@ input[type='radio'] {
   margin-right: 4px;
 }
 
+.side-groups {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--sunken);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.side-groups:hover {
+  color: var(--ink);
+}
+
 .side-empty {
   display: flex;
   gap: 8px;

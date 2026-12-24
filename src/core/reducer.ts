@@ -18,7 +18,8 @@ export type Action =
   /** `instead`: the calendars it does the work of. They are hidden and kept, and what was written on their events comes along. */
   | { type: 'calendar/add'; calendar: Calendar; instead?: TakeOver }
   | { type: 'calendar/update'; id: string; patch: Partial<Calendar> }
-  | { type: 'calendar/remove'; id: string }
+  /** `back` is what to put on the calendars it stood in for, which are shown again. */
+  | { type: 'calendar/remove'; id: string; back?: TakeOver }
   | { type: 'event/add'; event: LocalEvent }
   | { type: 'event/update'; id: string; patch: Partial<LocalEvent> }
   | { type: 'event/remove'; id: string }
@@ -98,6 +99,9 @@ export type Action =
   | { type: 'canvas/clear' }
   /** Another school: ids mean something else there. What came from the old one stays as the user's own. */
   | { type: 'canvas/newSchool' }
+
+/** A study session goes with the same lecture when that has a new key. */
+const relink = (e: LocalEvent, keys: Record<string, string>): LocalEvent => (e.linkedLectureKeys?.some((k) => keys[k]) ? { ...e, linkedLectureKeys: e.linkedLectureKeys.map((k) => keys[k] ?? k) } : e)
 
 /** Label shown in the "Undo" toast, or null when the action is not undoable. */
 export function undoLabel(a: Action): string | null {
@@ -183,7 +187,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       return {
         ...doc,
         calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : c)), a.calendar],
-        events: doc.events.map((e) => (e.linkedLectureKeys?.some((k) => keys[k]) ? { ...e, linkedLectureKeys: e.linkedLectureKeys.map((k) => keys[k] ?? k) } : e)),
+        events: doc.events.map((e) => relink(e, keys)),
         overlays: { ...overlays, ...doc.overlays },
         views: doc.views.map((v) => (v.calendarIds ? { ...v, calendarIds: withNew(v.calendarIds).filter((id) => !calendars.includes(id)) } : v)),
         subjects: doc.subjects.map((s) => ({ ...s, rule: { ...s.rule, calendarIds: withNew(s.rule.calendarIds) } }))
@@ -191,14 +195,17 @@ export function reduce(doc: Doc, a: Action): Doc {
     }
     case 'calendar/update':
       return { ...doc, calendars: doc.calendars.map((c) => (c.id === a.id ? { ...c, ...a.patch, id: c.id, kind: c.kind } : c)) }
-    case 'calendar/remove':
+    case 'calendar/remove': {
+      const again = doc.calendars.filter((c) => c.replacedBy === a.id).map((c) => c.id)
       return {
         ...doc,
-        calendars: doc.calendars.filter((c) => c.id !== a.id),
-        events: doc.events.filter((e) => e.calendarId !== a.id),
-        views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: v.calendarIds.filter((c) => c !== a.id) } : v)),
+        calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c)),
+        events: doc.events.filter((e) => e.calendarId !== a.id).map((e) => relink(e, a.back?.keys ?? {})),
+        overlays: a.back ? { ...doc.overlays, ...a.back.overlays } : doc.overlays,
+        views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: [...new Set([...v.calendarIds.filter((c) => c !== a.id), ...again])] } : v)),
         subjects: doc.subjects.map((s) => (s.rule.calendarIds.includes(a.id) ? { ...s, rule: { ...s.rule, calendarIds: s.rule.calendarIds.filter((c) => c !== a.id) } } : s))
       }
+    }
     case 'event/add': {
       const cal = doc.calendars.find((c) => c.id === a.event.calendarId)
       if (!cal || cal.kind !== 'local') return doc

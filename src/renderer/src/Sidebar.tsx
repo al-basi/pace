@@ -1,17 +1,21 @@
 import { ClassMark } from './ClassMark'
 import { AlertCircle, ChevronDown, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { unchosen } from '../../core/timetable'
 import { useUi } from './app-context'
 import { t } from './i18n'
 import { MiniMonth } from './MiniMonth'
+import { PickActivities } from './settings/PickActivities'
 import { api, useStore } from './store'
 import { IconButton, colorVar, cx } from './ui'
 
 /** Beside the calendar: a small month, what is shown, and the classes. */
 export function Sidebar() {
-  const { doc, stats, activeView, dispatch } = useStore()
+  const { doc, feeds, stats, activeView, dispatch } = useStore()
   const ui = useUi()
   const [refreshing, setRefreshing] = useState(false)
+  const [picking, setPicking] = useState('')
+  const groups = useMemo(() => new Map(doc.calendars.flatMap((c) => (feeds[c.id] && c.visible ? [[c.id, unchosen(c, feeds[c.id])]] : []))), [doc.calendars, feeds])
   const subscribed = doc.calendars.filter((c) => c.kind === 'subscribed')
   const local = doc.calendars.filter((c) => c.kind === 'local')
   const subjects = doc.subjects.filter((s) => !s.archived)
@@ -53,6 +57,11 @@ export function Sidebar() {
         <span className="side-error" title={t('Could not update: {error} Showing the last copy.', { error: c.lastError })}>
           <AlertCircle size={14} />
         </span>
+      )}
+      {!!groups.get(c.id)?.length && (
+        <button type="button" className="side-groups" title={t('Choose groups in {codes}', { codes: groups.get(c.id)!.join(', ') })} onClick={() => setPicking(c.id)}>
+          {t('Groups')}
+        </button>
       )}
       <span className="side-eye">{shown(c) ? <Eye size={13} /> : <EyeOff size={13} />}</span>
     </li>
@@ -113,7 +122,7 @@ export function Sidebar() {
           <ul>{subscribed.map(row)}</ul>
         ) : (
           <button type="button" className="side-empty" onClick={() => ui.openAddCalendar()}>
-            <Rss size={14} /> {t('Add your timetable from 1024 or Google')}
+            <Rss size={14} /> {t('Add your timetable')}
           </button>
         )}
       </section>
@@ -158,6 +167,7 @@ export function Sidebar() {
           </button>
         )}
       </section>
+      {picking && <PickActivities calendarId={picking} onClose={() => setPicking('')} />}
     </aside>
   )
 }

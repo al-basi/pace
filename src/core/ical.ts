@@ -123,7 +123,8 @@ export function parseDuration(value: string): number | null {
 /** Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture". */
 function oneLine(title: string): string {
   const lines = title.split('\n').map((s) => s.trim()).filter(Boolean)
-  const said = (line: string, before: string) => line.toLowerCase().split(/\s+/).every((w) => before.toLowerCase().includes(w))
+  const words = (s: string) => s.toLowerCase().split(/\s+/)
+  const said = (line: string, before: string) => words(line).every((w) => words(before).includes(w))
   return lines.filter((line, i) => !i || !said(line, lines.slice(0, i).join(' '))).join(' ')
 }
 

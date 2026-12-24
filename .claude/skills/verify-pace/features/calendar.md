@@ -36,6 +36,7 @@ node .claude/skills/verify-pace/check.cjs calendar quickadd views
 
 - A school's timetable (`Calendar.school`) has no link. `timetableLinks` works out what to ask from the classes and the
   date, `activitiesOf` which groups show. The driver and the self-test ask a stand-in (`fake-timetable.ts`), never a school.
+  The schools refuse a term that is over or not out yet (400 or 403), so `fetchSchool` keeps what the last copy had of it.
 - Events from a subscribed calendar have the class `readonly` and cannot be dragged. That is right, not a bug.
 - A drag snaps to steps of time. Move whole or half hours.
 - Escape closes the details of an event before a shortcut works again.
