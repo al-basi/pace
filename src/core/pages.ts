@@ -181,18 +181,22 @@ export const aboutPage = (page: Page, notes: Note[]): Note[] => aboutPages([page
 
 const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, '')
 
+/** Of the pages a line names, the one with the longest name. */
+const longest = (found: Page[]): Page | undefined => found.reduce<Page | undefined>((best, p) => (!best || p.name.length > best.name.length ? p : best), undefined)
+
 /**
- * The page a line is about: it says the page's name in full, or "#name" of it. The desk shows
- * the guess as a chip that can be refused, never silently, because a wrong guess costs more
- * than none at all.
+ * The page a line is about: it says the page's name in full, or "#name" of it. Where one name
+ * lies inside another, "Flat" inside "Flat in Lisbon", the line is about the longer one,
+ * whichever page was written first. The desk shows the guess as a chip that can be refused,
+ * never silently, because a wrong guess costs more than none at all.
  */
 export function guessPage(text: string, pages: Page[]): Page | undefined {
   if (!pages.length || !text.trim()) return undefined
   const tags = new Set([...text.matchAll(TOPIC)].map((m) => plain(m[2])))
-  const tagged = tags.size ? pages.find((p) => tags.has(plain(p.name))) : undefined
+  const tagged = tags.size ? longest(pages.filter((p) => tags.has(plain(p.name)))) : undefined
   if (tagged) return tagged
   const said = fold(text)
-  return pages.find((p) => names(said, fold(p.name)))
+  return longest(pages.filter((p) => names(said, fold(p.name))))
 }
 
 // ---- The order on the desk ----

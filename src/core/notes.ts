@@ -27,6 +27,9 @@ const NO_DAY = '1900-01-01'
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
+/** A line that is only the mark of a heading, a quote, a bullet or a number. */
+const MARK_ONLY = /^(?:#{1,6}|>+|[-*+]|\d+[.)])$/
+
 /** The class "#fys" or "#math2100" means. */
 function taggedClass(tag: string, subjects: Subject[]): Subject | undefined {
   const want = plain(tag)
@@ -49,7 +52,9 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
     text = (text.slice(0, m.index) + m[1] + text.slice(m.index + m[0].length)).replace(/[ \t]{2,}/g, ' ').trim()
     break
   }
-  if (!text) return null
+  // A mark with no words behind it is nothing to keep: "# " on its own is the start of a
+  // heading, not a note, as "- " is the start of a to-do and not one.
+  if (!text || MARK_ONLY.test(text)) return null
   subject ??= active.find((s) => hasWord(text, s.code) || (s.name.length > 3 && hasWord(text, s.name)))
   const out: Thought = { kind, text, ...(subject ? { subjectId: subject.id } : {}) }
   if (kind === 'note') return out
