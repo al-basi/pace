@@ -87,7 +87,27 @@ export function search(query: string, { doc, occurrences, announcements = [], no
     const better = !had || (o.end > now ? had.end <= now || o.start < had.start : had.end <= now && o.start > had.start)
     if (better) events.set(key, o)
   }
-  for (const o of events.values()) add({ kind: 'event', id: o.key, title: o.title, subjectId: o.subjectId, at: o.start, allDay: o.allDay, color: o.color, score: rate(words, o.title, `${o.location ?? ''} ${o.notes ?? ''} ${className.get(o.subjectId ?? '') ?? ''}`) - (o.end <= now ? 0.6 : 0) })
+  const answer = (o: Occurrence) => {
+    const about = `${o.location ?? ''} ${className.get(o.subjectId ?? '') ?? ''}`
+    // The line of its notes is shown only for a word that is nowhere else in the answer.
+    const seen = fold(`${o.title} ${about}`)
+    const line = o.notes && lineWith(o.notes, words.filter((w) => !seen.includes(w)))
+    const score = rate(words, o.title, `${about} ${o.notes ?? ''}`) - (o.end <= now ? 0.6 : 0)
+    return { line, hit: { kind: 'event', id: o.key, title: o.title, ...(line ? { text: bareLine(line) } : {}), subjectId: o.subjectId, at: o.start, allDay: o.allDay, color: o.color, score } satisfies Hit }
+  }
+  // What was written on one time of it is found on that time, or it could not be found at all.
+  const said = new Set<string>()
+  for (const [key, o] of events) {
+    said.add(`${key}|${o.notes ?? ''}`)
+    add(answer(o).hit)
+  }
+  for (const o of occurrences) {
+    const key = `${o.title}|${o.calendarId}|${o.notes}`
+    if (!o.notes || said.has(key)) continue
+    said.add(key)
+    const { line, hit } = answer(o)
+    if (line) add(hit)
+  }
 
   const far = (h: Hit) => ('at' in h ? Math.abs(h.at - now) : 0)
   return hits.sort((a, b) => b.score - a.score || far(a) - far(b)).slice(0, limit)

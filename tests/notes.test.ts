@@ -199,6 +199,16 @@ describe('search', () => {
   const occurrences = [event('past', 'Fysikk lecture', now - 9e7), event('next', 'Fysikk lecture', now + 9e7), event('later', 'Fysikk lecture', now + 9e8)]
   const find = (q: string) => search(q, { doc: d, occurrences, now }).map((h) => h.id)
 
+  it('finds what was written on one time of a weekly lecture, and says which', () => {
+    const weekly = [event('w1', 'Physics lecture', now - 14 * 864e5, { notes: 'Gyroscopes\nAsk about precession' }), event('w2', 'Physics lecture', now - 7 * 864e5, { notes: 'Bring the lab coat' }), event('w3', 'Physics lecture', now + 9e7)]
+    const look = (q: string, from = weekly) => search(q, { doc: doc({}), occurrences: from, now }).map((h) => [h.id, h.text])
+    expect(look('precession')).toEqual([['w1', 'Ask about precession']])
+    expect(look('physics coat')).toEqual([['w2', 'Bring the lab coat']])
+    // Asked for by name it is still one thing, and the next time it is on.
+    expect(look('physics lecture')).toEqual([['w3', undefined]])
+    // The same words on every one of them are said once.
+    expect(look('goggles', weekly.map((o) => ({ ...o, notes: 'Bring goggles' })))).toEqual([['w3', 'Bring goggles']])
+  })
   it('finds by any word, without caring about accents', () => {
     expect(find('oving')).toEqual(['d'])
     expect(find('formula')).toEqual(['n'])
