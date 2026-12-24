@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { findNotes, noteLectures, noteWords, relatedNotes } from '../src/core/desk'
-import { deskPages, guessPage, pagesOf, waitingSteps } from '../src/core/pages'
+import { aboutPages, carryName, deskPages, guessPage, pageByName, pagesOf, waitingSteps } from '../src/core/pages'
 import { search } from '../src/core/search'
 import type { Doc, Note, Todo } from '../src/core/types'
 
@@ -95,6 +95,31 @@ describe('the pages on the desk', () => {
   it('guesses the page of a line being typed within a key press', () => {
     const made = pagesOf(notes)
     expect(best(50, () => guessPage('ask about plan number 7 for the year before Friday', made))).toBeLessThan(50)
+  })
+})
+
+describe('notes that link to a page', () => {
+  // Every note links one page by name, which is what a second brain looks like after a term.
+  const pages: Note[] = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, text: `# Plan number ${i} for the year\nWhat it is about`, createdAt: 1_700_000_000_000 + i }))
+  const linking = many(500, '').map((n, i) => ({ ...n, text: `${n.text}\nSee [[Plan number ${i % 100} for the year]].` }))
+  const notes = [...pages, ...linking]
+
+  // The notes are copied inside the run, so none of them is read from the last time round:
+  // this is what the first look at a note costs, not what the second one does.
+  const cold = () => notes.map((n) => ({ ...n }))
+
+  it('reads what is written about 100 pages within a key press, the first time too', () => {
+    expect(best(50, () => aboutPages(pagesOf(cold()), cold()))).toBeLessThan(50)
+  })
+
+  it('finds the page a link opens within a key press', () => {
+    const made = pagesOf(notes)
+    expect(best(50, () => pageByName('Plan number 73 for the year', made))).toBeLessThan(50)
+  })
+
+  it('carries the links of a renamed page within a key press', () => {
+    const renamed = notes.map((n) => (n.id === 'p7' ? { ...n, text: '# The seventh plan\nWhat it is about' } : n))
+    expect(best(50, () => carryName(renamed, 'p7', 'Plan number 7 for the year'))).toBeLessThan(50)
   })
 })
 

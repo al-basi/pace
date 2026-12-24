@@ -9,6 +9,7 @@ import { applyTemplate, defaultWidgets } from './defaults'
 import { setDone, setOverlay, setTodoDone } from './done'
 import { tickLine } from './notes'
 import { localEventTimes } from './occurrences'
+import { carryName } from './pages'
 import { resolveProposal } from './proposals'
 import { newId } from './util'
 
@@ -49,7 +50,9 @@ export type Action =
   | { type: 'todo/plan'; id: string; event: LocalEvent }
   | { type: 'note/add'; note: Note }
   // `sitting` names one stretch at an open note. Everything written in it is one step back.
-  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn' | 'pageId'>>; sitting?: string }
+  // `renamedFrom` is the name a page had before this text: the links that point at it come
+  // with it, in this one step. It is sent once the name is finished, never on a letter.
+  | { type: 'note/update'; id: string; patch: Partial<Pick<Note, 'text' | 'subjectId' | 'pinned' | 'showOn' | 'pageId'>>; sitting?: string; renamedFrom?: string }
   | { type: 'habit/add'; habit: Habit }
   | { type: 'habit/update'; id: string; name: string }
   | { type: 'habit/day'; id: string; day: string; done: boolean }
@@ -280,8 +283,11 @@ export function reduce(doc: Doc, a: Action): Doc {
     }
     case 'note/add':
       return a.note.text.trim() ? { ...doc, notes: [...doc.notes, a.note] } : doc
-    case 'note/update':
-      return doc.notes.some((n) => n.id === a.id) ? { ...doc, notes: doc.notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n)) } : doc
+    case 'note/update': {
+      if (!doc.notes.some((n) => n.id === a.id)) return doc
+      const notes = doc.notes.map((n) => (n.id === a.id ? { ...n, ...a.patch } : n))
+      return { ...doc, notes: a.renamedFrom ? carryName(notes, a.id, a.renamedFrom) : notes }
+    }
     case 'habit/add':
       return a.habit.name.trim() ? { ...doc, habits: [...doc.habits, { ...a.habit, name: a.habit.name.trim() }] } : doc
     case 'habit/update':

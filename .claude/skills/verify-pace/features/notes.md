@@ -16,6 +16,10 @@ The desk is everything you wrote down, day by day. One paper at the top takes no
 - `pages` are notes whose first line is a heading. A to-do with `pageId` is one of the page's steps and a note
   with `pageId` was written about it; both are optional and nothing else about a page is stored. The sheet of a page
   holds its steps, what is written about it, and the button that puts the `# ` there or takes it away.
+- `page-links` point one note at another by name. `[[Name]]` in the text is the page of that name: `[[` offers the
+  pages under the caret, the brackets fold away like the other marks, and a press opens the page. Nothing is stored
+  but the characters.
+  The hard cases are in `journeys/page-links-kept.cjs`: names with brackets or marks, a title finished with Enter.
 - `come-back` shows a note again on a day.
 - `piles` are one per class, plus everything else, and narrow the desk to one.
 - `anywhere` opens the same line in a small window while another program is in front.
@@ -36,6 +40,7 @@ Preconditions: a fresh build, and the demo week (`--demo`).
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/notes.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/pages.cjs --demo
+npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/page-links.cjs --demo
 node .claude/skills/verify-pace/check.cjs notes
 ```
 
@@ -50,6 +55,11 @@ node .claude/skills/verify-pace/check.cjs notes
   `.page-head i` says "2 of 8" and `.page-next em` the step that comes next. On the sheet, `.beside-steps` holds the
   steps and `.sheet-about` what is written about it. `.sheet-acts [aria-label="Make it a page"]` is the toggle, and
   `.beside-tie` on an ordinary note chooses the page it belongs to. In the to-do list `.row-page` names the step's page.
+- **Page links.** `[[` under the caret opens `[role="listbox"]` with a `[role="option"]` per page, the chosen one
+  `aria-selected`; the arrows walk it, Enter and Tab take one, Esc sends it away and leaves what was typed. The last
+  row makes a page of the name that was typed. In the words a link is `span.pl-page[data-page]`, with `pl-gone` where
+  no page has that name yet; its brackets are `span.pl-mark`, folded away unless the caret stands in them. A press
+  opens the page, Alt+Enter opens the one the caret stands in, and a press on a `pl-gone` one makes the page first.
 - **Proof.** `doc().notes` and `doc().todos`, then find the same item through the field.
 - **Markdown.** Type the mark and its space with char events, then read `.paper-write` back: a line wears `pl-head pl-h2`,
   `pl-quote`, `pl-number` (with `data-n`, the number it is drawn with), `pl-rule`, `pl-list`, `pl-tick`, and `pl-in1` to
@@ -81,8 +91,15 @@ node .claude/skills/verify-pace/check.cjs notes
   there it is an answer, and it is ranked above an ordinary note that says the same words.
 - A step with a day stands in the to-do list like any to-do. Of the ones with no day only the **first open** step of
   each page is there; ticking it brings the next. The rest are seen on the page.
+- A link is the name and nothing else: `[[Money]]` opens, of the pages called Money, the one made first, so a page
+  made later never takes an older one's links. A note that links a page is written about it however short the name
+  is, and so is a page that links a page, because a link was meant where a word in passing was not.
+- Renaming a page rewrites `[[the old name]]` in the other notes, but only once the name is finished: the caret has
+  left that line, or the sheet has. It goes with the writing, so one press of undo brings the name and the links
+  back together. Nothing is rewritten while a second page is called the old name, or when the heading is taken off.
 - The paper guesses a page as it guesses a class: only when the line says the whole name, or `#name` of it, and always
-  as a chip with a cross. The one-line "Add a to-do" field guesses nothing, because it has no room for the cross.
+  as a chip with a cross. A name already written as a link raises no chip: the link is the tie. The one-line
+  "Add a to-do" field guesses nothing, because it has no room for the cross.
 - The list draws a hundred rows at a time, with `.desk-more` under them. In a wide window only `.desk-list` scrolls and
   the paper stands still; in a narrow one `.desk-main` scrolls with the paper in it.
 - A to-do can wait for an event (`Todo.waits`): "Bring the goggles to the lab" stands on the day of the next lab, lies in

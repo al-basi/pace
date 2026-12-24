@@ -312,7 +312,7 @@ export function titleAt(raw: string[]): number {
 
 // ---- The marks inside a line ----
 
-export type Shape = 'bold' | 'italic' | 'strike' | 'code' | 'link'
+export type Shape = 'bold' | 'italic' | 'strike' | 'code' | 'link' | 'page'
 
 export interface Shaped {
   kind: Shape
@@ -349,6 +349,13 @@ function shapeAt(text: string, i: number): Shaped | null {
     return { kind: 'code', from: i, to: end + 1, open: i + 1, close: end, kids: [{ kind: 'words', from: i + 1, to: end }] }
   }
   if (ch === '[') {
+    // "[[Name]]" is the page of that name. What stands between the brackets is the name itself,
+    // plain words with no mark read inside them, so the name on the screen is the name in the text.
+    if (text[i + 1] === '[') {
+      const shut = text.indexOf(']]', i + 2)
+      const name = shut > 0 ? text.slice(i + 2, shut) : ''
+      if (name.trim() && !/[[\]]/.test(name)) return { kind: 'page', from: i, to: shut + 2, open: i + 2, close: shut, kids: [{ kind: 'words', from: i + 2, to: shut }] }
+    }
     // The first bracket that shuts is the one that counts, and the address must follow it at once.
     // Otherwise "[1] see [the notes](address)" would draw the whole line as one link.
     const shut = text.indexOf(']', i + 1)
@@ -406,6 +413,66 @@ const MARKABLE = /^[\s\-*#>[\d]/
 
 /** A whole written line as words alone, for a title or a short look where no shape can be drawn. */
 export const bareLine = (raw: string): string => (MARKABLE.test(raw) || MARKED.test(raw) ? bare(readLine(raw).text) : raw)
+
+// ---- Naming a page while you write ----
+
+/**
+ * What was picked out, with the marks round it. A mark that is folded away cannot be picked out, so
+ * the browser stops short of it, and "**bold**" rubbed out would leave two stars nobody could see
+ * before. A piece whose words are all taken goes whole. With `inner`, also when nothing but its own
+ * words was picked out: without it those words can be written over and stay bold.
+ */
+export function withMarks(lines: Line[], { from, to }: Span, inner: boolean): Span {
+  const grown = (line: number, start: number, end: number): [number, number] => {
+    const grow = (list: Piece[]): void => {
+      for (const p of list) {
+        if (p.kind === 'words') continue
+        grow(p.kids)
+        if (start > p.open || end < p.close || !(inner || start <= p.from || end >= p.to)) continue
+        start = Math.min(start, p.from)
+        end = Math.max(end, p.to)
+      }
+    }
+    grow(pieces(lines[line].text))
+    return [start, end]
+  }
+  if (from.line === to.line) {
+    if (from.at === to.at) return { from, to }
+    const [start, end] = grown(from.line, from.at, to.at)
+    return { from: { ...from, at: start }, to: { ...to, at: end } }
+  }
+  return { from: { ...from, at: grown(from.line, from.at, lines[from.line].text.length)[0] }, to: { ...to, at: to.at ? grown(to.line, 0, to.at)[1] : 0 } }
+}
+
+/** The "[[Name]]" pieces of a line, inside bold words and the like as well. Code and web addresses hold none. */
+export const pageLinks = (list: Piece[]): Shaped[] => list.flatMap((p) => (p.kind === 'words' ? [] : p.kind === 'page' ? [p] : pageLinks(p.kids)))
+
+/** A name being written after "[[": where the brackets stand, and what has been typed since. */
+export interface Naming {
+  from: number
+  query: string
+}
+
+/**
+ * The name the caret is writing, if it is writing one. "[[" opens a name until a bracket
+ * closes it, so a name that already has its "]]" is left alone: there the student is editing
+ * words, not asking for a page. Inside a web address, or inside the address of
+ * "[words](address)", two brackets are characters like any other.
+ */
+export function naming(text: string, at: number): Naming | undefined {
+  const head = text.slice(0, at)
+  const from = head.lastIndexOf('[[')
+  if (from < 0) return undefined
+  const query = head.slice(from + 2)
+  if (/[[\]]/.test(query)) return undefined
+  const tail = text.slice(at)
+  const shut = tail.indexOf(']]')
+  if (shut >= 0 && !/[[\]]/.test(tail.slice(0, shut))) return undefined
+  for (const m of text.matchAll(URL)) if (m.index <= from && from < m.index + m[0].length) return undefined
+  // An address holds no space, so the brackets are in one only while no space stands between.
+  const address = head.lastIndexOf('](')
+  return address >= 0 && address < from && !/[)\s]/.test(head.slice(address + 2)) ? undefined : { from, query }
+}
 
 // ---- One step back is one stretch of writing, not one letter ----
 

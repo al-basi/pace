@@ -6,7 +6,7 @@
 // pointer to a note that is gone, or is no longer a page, is simply not a tie any more.
 
 import { MONTHS, dayKey, fmtTime, parseDayKey } from './time'
-import { bare, fold, readLine, TOPIC } from './paper'
+import { bare, fold, pageLinks, pieces, readLine, TOPIC } from './paper'
 import type { NextOf } from './moments'
 import type { ID, LocalEvent, Note, Todo } from './types'
 
@@ -44,6 +44,85 @@ export function pagesOf(notes: Note[]): Page[] {
 }
 
 export const pageById = (id: ID | undefined, pages: Page[]): Page | undefined => (id ? pages.find((p) => p.note.id === id) : undefined)
+
+// ---- Pointing at a page by name: "[[Name]]" ----
+
+/** A name as a link can say it: a bracket would end the link too early, so it is left out. */
+const linkName = (name: string): string => name.replace(/[[\]]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** The link that opens the page of this name. */
+export const linkTo = (name: string): string => `[[${linkName(name)}]]`
+
+/** What two names are compared by: the words, whatever their case, marks or brackets. */
+export function nameKey(name: string): string {
+  let words = linkName(name)
+  for (let next = bare(words); next !== words; next = bare(words)) words = next
+  return fold(words.trim())
+}
+
+/** The text with every link in it put through `change`, which gets the name it says. The rest stays as it is. */
+function mapLinks(text: string, change: (name: string, whole: string) => string): string {
+  if (!text.includes('[[')) return text
+  const line = (raw: string): string => {
+    const words = readLine(raw).text
+    let out = raw.slice(0, raw.length - words.length)
+    let done = 0
+    for (const link of pageLinks(pieces(words))) {
+      out += words.slice(done, link.from) + change(words.slice(link.open, link.close), words.slice(link.from, link.to))
+      done = link.to
+    }
+    return out + words.slice(done)
+  }
+  return text.split('\n').map((raw) => (raw.includes('[[') ? line(raw) : raw)).join('\n')
+}
+
+/** The words round the links. A page's name inside a link says nothing about any other page. */
+const roundLinks = (text: string): string => mapLinks(text, () => ' | ')
+
+/** The pages a note points at, each as `nameKey` has it. */
+function linksIn(text: string): Set<string> {
+  const out = new Set<string>()
+  mapLinks(text, (name, whole) => (out.add(nameKey(name)), whole))
+  return out
+}
+
+/**
+ * The page a "[[Name]]" opens: of the pages of that name, the one made first. The name was
+ * that page's before any other had it, so a page made later never takes the older one's links
+ * away, and a link written today will still open the same page next year. On the screen the
+ * two are told apart by `madeOf`. Nothing is stored: the name in the text is the whole tie.
+ */
+export function pageByName(name: string, pages: Page[]): Page | undefined {
+  const want = nameKey(name)
+  if (!want) return undefined
+  const older = (p: Page, than: Page) => p.note.createdAt < than.note.createdAt || (p.note.createdAt === than.note.createdAt && p.note.id < than.note.id)
+  let out: Page | undefined
+  for (const p of pages) if (nameKey(p.name) === want && (!out || older(p, out))) out = p
+  return out
+}
+
+/** The same text with every link to `from` pointing at `to`. The words round them stay as they are. */
+const renameLinks = (text: string, from: string, to: string): string => mapLinks(text, (name, whole) => (nameKey(name) === from ? linkTo(to) : whole))
+
+/**
+ * A page renamed takes its links with it: every note that said the old name now says the new
+ * one. Nothing is rewritten while another page has the old name, because then the links do not
+ * point here alone, or already has the new one, because they would open that page instead. Nor
+ * when the heading is gone: those links have simply lost their page. The notes that come back are the same notes, so this is one step of undo with
+ * the rename itself.
+ */
+export function carryName(notes: Note[], id: ID, from: string): Note[] {
+  const page = notes.find((n) => n.id === id)
+  const to = page && pageName(page.text)
+  if (to === undefined) return notes
+  const [was, is] = [nameKey(from), nameKey(to)]
+  if (!was || !is || was === is) return notes
+  if (pagesOf(notes).some((p) => p.note.id !== id && [was, is].includes(nameKey(p.name)))) return notes
+  return notes.map((n) => {
+    const text = n.id === id ? n.text : renameLinks(n.text, was, to)
+    return text === n.text ? n : { ...n, text }
+  })
+}
 
 /**
  * What tells pages of the same name apart, for those that have one: the day each was made, and
@@ -177,32 +256,44 @@ function names(folded: string, name: string): boolean {
 // A note is read again on every render of the desk and never changes without being replaced,
 // so each one is folded once and the copy is dropped with the note itself.
 const folded = new WeakMap<Note, string>()
+const linked = new WeakMap<Note, Set<string>>()
 
 function foldedText(note: Note): string {
   let out = folded.get(note)
-  if (out === undefined) folded.set(note, (out = fold(note.text)))
+  if (out === undefined) folded.set(note, (out = fold(roundLinks(note.text))))
+  return out
+}
+
+/** The names a note links to, kept with the note as its folded text is. */
+function linkedNames(note: Note): Set<string> {
+  let out = linked.get(note)
+  if (out === undefined) linked.set(note, (out = linksIn(note.text)))
   return out
 }
 
 /**
- * The notes written about each page, newest first: those tied to it, and those that name it.
- * A page names another page only by being tied to it: a plan that mentions a plan is a plan
- * of its own, not a line under it.
+ * The notes written about each page, newest first: those tied to it, those that link to it,
+ * and those that name it in their words. A link was written on purpose, so it counts however
+ * short the name is and from a page as well: a plan that links to a plan says so. A name that
+ * only happens to be said does not: there a plan stays a plan of its own, not a line under one.
+ * Where two pages share a name, both see the note; which one the link opens is `pageByName`.
  */
 export function aboutPages(pages: Page[], notes: Note[]): Map<ID, Note[]> {
   const out = new Map<ID, Note[]>(pages.map((p) => [p.note.id, []]))
   if (!pages.length) return out
   const named = pages.map((p) => fold(p.name))
+  const keys = pages.map((p) => nameKey(p.name))
   for (const n of [...notes].sort((a, b) => b.createdAt - a.createdAt)) {
-    if (n.pageId && out.has(n.pageId) && n.pageId !== n.id) {
-      out.get(n.pageId)!.push(n)
-      continue
+    // On a page of its own, a note belongs to others only where it links to them.
+    const tied = n.pageId !== n.id && n.pageId && out.has(n.pageId) ? n.pageId : undefined
+    const links = linkedNames(n)
+    // Whether a note is a page is read out of the note itself, never out of the few pages asked about.
+    const said = tied || isPage(n) ? '' : foldedText(n)
+    for (let i = 0; i < pages.length; i++) {
+      // A page is not written about itself, however often it says its own name.
+      if (pages[i].note.id === n.id) continue
+      if (pages[i].note.id === tied || links.has(keys[i]) || (said && names(said, named[i]))) out.get(pages[i].note.id)!.push(n)
     }
-    // Whether a note is a page is read out of the note itself, never out of the few pages asked
-    // about: a plan that happens to say another plan's name is still a plan, not a line under it.
-    if (isPage(n)) continue
-    const text = foldedText(n)
-    for (let i = 0; i < pages.length; i++) if (names(text, named[i])) out.get(pages[i].note.id)!.push(n)
   }
   return out
 }
@@ -224,11 +315,15 @@ const longest = (found: Page[]): Page | undefined => found.reduce<Page | undefin
  */
 export function guessPage(text: string, pages: Page[]): Page | undefined {
   if (!pages.length || !text.trim()) return undefined
-  const tags = new Set([...text.matchAll(TOPIC)].map((m) => plain(m[2])))
-  const tagged = tags.size ? longest(pages.filter((p) => tags.has(plain(p.name)))) : undefined
+  // A name written as a link needs no chip: the link is the tie, and it stands in the words.
+  const links = linksIn(text)
+  const left = links.size ? pages.filter((p) => !links.has(nameKey(p.name))) : pages
+  const words = roundLinks(text)
+  const tags = new Set([...words.matchAll(TOPIC)].map((m) => plain(m[2])))
+  const tagged = tags.size ? longest(left.filter((p) => tags.has(plain(p.name)))) : undefined
   if (tagged) return tagged
-  const said = fold(text)
-  return longest(pages.filter((p) => names(said, fold(p.name))))
+  const said = fold(words)
+  return longest(left.filter((p) => names(said, fold(p.name))))
 }
 
 // ---- The order on the desk ----

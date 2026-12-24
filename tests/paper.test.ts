@@ -8,6 +8,7 @@ import {
   enter,
   indent,
   levelOf,
+  naming,
   noHistory,
   numbers,
   pieces,
@@ -24,6 +25,7 @@ import {
   titleAt,
   toggle,
   unmark,
+  withMarks,
   wrap,
   writeLine,
   writeText,
@@ -378,6 +380,20 @@ describe('the marks inside a line', () => {
     expect(shown('TODO [ ] and [link](https://x.no)')).toBe('TODO [ ] and <link https://x.no>link</>')
   })
 
+  it('reads "[[Name]]" as the page of that name', () => {
+    expect(shown('See [[Money]].')).toBe('See <page>Money</>.')
+    expect(shown('[[Flat with Jonas]] and [[Money]]')).toBe('<page>Flat with Jonas</> and <page>Money</>')
+    // The name is taken as it stands: no mark is read inside it.
+    expect(shown('[[**Money**]]')).toBe('<page>**Money**</>')
+    // Half written, or with no name in it, it is only the characters that were typed.
+    for (const text of ['[[Money', '[[]]', '[[  ]]', '[[a[b]]', '[[a] (b)']) expect(shown(text)).toBe(text)
+    expect(shown('a [[b]] c [[d]]')).toBe('a <page>b</> c <page>d</>')
+    // An ordinary link is still an ordinary link.
+    expect(shown('see [[Money]] in [the plan](https://x.no)')).toBe('see <page>Money</> in <link https://x.no>the plan</>')
+    expect(bare('See [[Money]] today')).toBe('See Money today')
+    expect(bareLine('# [[Money]]')).toBe('Money')
+  })
+
   it('leaves the marks alone where they are not marks', () => {
     for (const text of ['snake_case_word and a_b_c', '2 * 3 * 4 = 24', 'https://x.no/a_b_c', 'a ** b', '****', '[]()', '[not a link] (no)', '`unclosed', 'no *  space * here'])
       expect(shown(text)).toBe(text)
@@ -426,7 +442,50 @@ describe('marks a line can wear', () => {
   })
 })
 
+describe('writing the name of a page', () => {
+  const asked = (line: string) => naming(line, line.indexOf('|') < 0 ? line.length : line.indexOf('|'))
+
+  it('opens where "[[" was typed and keeps what follows it', () => {
+    expect(asked('See [[')).toEqual({ from: 4, query: '' })
+    expect(asked('See [[Mon')).toEqual({ from: 4, query: 'Mon' })
+    expect(asked('See [[Flat with ')).toEqual({ from: 4, query: 'Flat with ' })
+    // The one being written is the last one opened.
+    expect(asked('[[Money]] and [[Fl')).toEqual({ from: 14, query: 'Fl' })
+  })
+
+  it('stays shut where "[[" is not a name being written', () => {
+    for (const line of ['plain words', 'See [[Money]] today', '[[Money]]|', 'See [[Mo|ney]]', 'array[0]']) expect(asked(line)).toBeUndefined()
+    // Not inside a web address, and not inside the address of an ordinary link.
+    expect(asked('https://x.no/a[[b')).toBeUndefined()
+    expect(asked('[the plan](https://x.no/[[')).toBeUndefined()
+    // With the address closed, the brackets after it are a name again.
+    expect(asked('[the plan](https://x.no) [[Mo')).toEqual({ from: 25, query: 'Mo' })
+  })
+})
+
 it('never folds away a link that has no words', () => {
   for (const s of ['[](https://a.b)', 'see [](https://a.b) here', '[ ](https://a.b)']) expect(bare(s)).toBe(s)
   expect(bare('see [the notes](https://a.b)')).toBe('see the notes')
+})
+
+describe('marks that are folded away', () => {
+  const at = (line: number, x: number) => ({ line, at: x })
+  const taken = (text: string, from: [number, number], to: [number, number], inner = true) => {
+    const lines = readText(text)
+    return sliceText(lines, withMarks(lines, { from: at(...from), to: at(...to) }, inner))
+  }
+  it('go with the words they are round', () => {
+    // As the browser gives it: the end stands before the two stars.
+    expect(taken('last **bold**', [0, 0], [0, 11])).toBe('last **bold**')
+    expect(taken('**bold** first', [0, 2], [0, 14])).toBe('**bold** first')
+    expect(taken('see [words](https://a.b/c) now', [0, 5], [0, 10])).toBe('[words](https://a.b/c)')
+    expect(taken('**_both_**', [0, 3], [0, 7])).toBe('**_both_**')
+    expect(taken('one **two**\nthree `four`', [0, 6], [1, 11])).toBe('**two**\nthree `four`')
+  })
+  it('stay when only some of the words are taken, or the words are written over', () => {
+    expect(taken('last **bold**', [0, 7], [0, 9])).toBe('bo')
+    expect(taken('last **bold** word', [0, 7], [0, 11], false)).toBe('bold')
+    expect(taken('last **bold**', [0, 0], [0, 11], false)).toBe('last **bold**')
+    expect(taken('a\n**b**', [0, 0], [1, 0])).toBe('a\n')
+  })
 })

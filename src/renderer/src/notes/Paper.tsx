@@ -1,11 +1,11 @@
-// A calm place to write. Lists, boxes to tick, #topics and web addresses look
-// finished while you type, and the text behind them stays plain all the way
-// through: the rules live in `src/core/paper.ts` and are shared with the cards.
+// A calm place to write. Lists, boxes to tick, #topics, web addresses and the names of
+// other pages look finished while you type, and the text behind them stays plain all the
+// way through: the rules live in `src/core/paper.ts` and are shared with the cards.
 //
 // The lines on the screen are drawn by hand, not by React, because a field that
 // is rebuilt under the caret loses the caret, the input method and the undo.
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
   TOPIC,
   URL,
@@ -16,8 +16,10 @@ import {
   indent,
   levelOf,
   MARKED,
+  naming,
   noHistory,
   numbers,
+  pageLinks,
   pieces,
   plainLine,
   readLine,
@@ -31,6 +33,7 @@ import {
   titleAt,
   toggle as toggleMark,
   unmark,
+  withMarks,
   wrap,
   writeLine,
   writeText,
@@ -43,8 +46,11 @@ import {
   type Span,
   type Spot
 } from '../../../core/paper'
+import { linkTo, nameKey, pageByName, pageName, pagesOf, type Page } from '../../../core/pages'
+import { newId } from '../../../core/util'
+import { useUi } from '../app-context'
 import { t } from '../i18n'
-import { api } from '../store'
+import { api, useStore } from '../store'
 import { cx } from '../ui'
 
 export interface PaperHandle {
@@ -68,6 +74,24 @@ interface PaperProps {
   onSubmit?(): void
   onLeave?(): void
   onTopic?(topic: string): void
+  /** The line that was being written is finished: the caret has left it, or the paper has. */
+  onSettle?(text: string): void
+}
+
+/** A page offered after "[[". The last one makes a page of the name that was typed. */
+interface Row {
+  name: string
+  make?: boolean
+}
+
+/** The list of pages while it is open, and where on the screen it stands. */
+interface PageList {
+  rows: Row[]
+  at: number
+  x: number
+  y: number
+  /** Above the caret, where there is no room under it. */
+  up: boolean
 }
 
 interface Host {
@@ -78,6 +102,14 @@ interface Host {
   leave(): boolean
   topic(name: string): void
   titled(): boolean
+  settle(text: string): void
+  /** Is there a page of this name? */
+  has(name: string): boolean
+  /** The names worth offering after "[[", newest page first. */
+  names(): string[]
+  /** Opens the page of this name, making it first when there is none. `only` makes it and stays. */
+  page(name: string, only?: boolean): void
+  show(list: PageList | null): void
 }
 
 const spotAt = (line: number, at: number): Spot => ({ line, at })
@@ -89,7 +121,12 @@ const swap = (lines: Line[], at: number, line: Line): Line[] => {
 }
 
 /** The element each shape inside a line is drawn with. */
-const TAGS: Record<Shape, string> = { bold: 'strong', italic: 'em', strike: 's', code: 'code', link: 'span' }
+const TAGS: Record<Shape, string> = { bold: 'strong', italic: 'em', strike: 's', code: 'code', link: 'span', page: 'span' }
+/** How many pages "[[" offers before the one that makes a new page. */
+const OFFERED = 5
+/** Room the list needs under the caret before it stands above it instead. */
+const LIST_ROOM = 200
+const LIST_WIDE = 260
 const ONE_URL = /^https?:\/\/[^\s<>"]+$/
 
 // One registry for every sheet on the screen: the browser keeps highlights by name, not by field.
@@ -118,6 +155,12 @@ class Sheet {
   private writing = false
   /** The mouse button is down on the sheet. */
   private held = false
+  /** The line the last change was written on, until the caret leaves it. */
+  private wrote: number | null = null
+  /** The pages offered after "[[", while they are offered. */
+  private list: PageList | null = null
+  /** Where a list was sent away with Esc, so it stays away while that name is written. */
+  private shut: Spot | null = null
   private scroller: HTMLElement | null | undefined
   private soon = 0
   private off: (() => void)[] = []
@@ -145,6 +188,8 @@ class Sheet {
     // An input method that is left half way finishes when the field does.
     on('blur', () => {
       this.readBack()
+      this.close()
+      this.finished()
       if (!this.open) return
       this.open = null
       this.draw()
@@ -176,9 +221,10 @@ class Sheet {
     this.off.push(() => document.removeEventListener('selectionchange', moved))
     for (const type of ['copy', 'cut'] as const)
       on(type, (e) => {
-        const where = this.selection()
+        const picked = this.selection()
         // With nothing picked out there is nothing to take: what the student copied before stays.
-        if (!where || !e.clipboardData || (where.from.line === where.to.line && where.from.at === where.to.at)) return
+        if (!picked || !e.clipboardData || (picked.from.line === picked.to.line && picked.from.at === picked.to.at)) return
+        const where = withMarks(this.lines, picked, type === 'cut')
         e.preventDefault()
         e.clipboardData.setData('text/plain', sliceText(this.lines, where))
         if (type !== 'cut') return
@@ -385,6 +431,13 @@ class Sheet {
         box.dataset.href = piece.href
         box.title = piece.href
       }
+      if (piece.kind === 'page') {
+        // A page that is not there yet is quiet words: pressing them makes it.
+        const name = text.slice(piece.open, piece.close)
+        box.dataset.page = name
+        box.setAttribute('role', 'link')
+        if (!this.host.has(name)) box.className = 'pl-page pl-gone'
+      }
       box.append(marked(text.slice(piece.from, piece.open), seen))
       this.build(piece.kids, box, text, shown)
       box.append(marked(text.slice(piece.close, piece.to), seen))
@@ -402,6 +455,10 @@ class Sheet {
     const was = this.open
     this.open = where ? where.to : null
     if (was?.line === this.open?.line && was?.at === this.open?.at) return
+    // A name is finished when the caret leaves the line it was written on, and the list of
+    // pages belongs to the place it was opened at.
+    if (this.wrote !== null && this.open?.line !== this.wrote) this.finished()
+    if (this.list) this.offer()
     const stays = (spot: Spot | null) => !spot || !MARKED.test(this.lines[spot.line]?.text ?? '')
     if (stays(was) && stays(this.open)) return
     // The line is drawn again under the caret, so the caret is put back in the same place among the words.
@@ -477,6 +534,8 @@ class Sheet {
     }
     // Picking out words with a double click, or dragging over them, is not a press.
     if (e.detail > 1 || !getSelection()?.isCollapsed) return
+    const page = e.target instanceof Element ? e.target.closest<HTMLElement>('.pl-page[data-page]') : null
+    if (page?.dataset.page) return this.host.page(page.dataset.page)
     const named = e.target instanceof Element ? e.target.closest<HTMLElement>('.pl-link[data-href]') : null
     if (named?.dataset.href) return api.openExternal(named.dataset.href)
     const word = this.wordAt(e.clientX, e.clientY)
@@ -487,16 +546,105 @@ class Sheet {
   // ---- Changing the text ----
 
   private apply(edit: Edit): void {
+    const from = this.open?.line
     this.lines = edit.lines
     this.draw(edit.caret, edit.end)
-    this.tell()
+    if (this.tell()) {
+      // Enter leaves a line as surely as an arrow does, and there the caret has already moved.
+      if (from !== undefined && from !== edit.caret.line) this.host.settle(this.clean)
+      this.wrote = edit.caret.line
+    }
+    this.offer()
   }
 
-  private tell(): void {
+  /** True when the words really changed. */
+  private tell(): boolean {
     const text = writeText(this.lines)
-    if (text === this.clean) return
+    if (text === this.clean) return false
     this.clean = text
     this.host.change(text)
+    return true
+  }
+
+  /** The line that was being written is done with: a name on it is a name now. */
+  private finished(): void {
+    if (this.wrote === null) return
+    this.wrote = null
+    this.host.settle(this.clean)
+  }
+
+  // ---- "[[" offers the pages there are, and makes the one there is not ----
+
+  private close(): void {
+    if (!this.list) return
+    this.list = null
+    this.host.show(null)
+  }
+
+  /** Where the caret is writing a name, if it is writing one and the list was not sent away. */
+  private asked(): { here: Spot; query: string } | null {
+    const where = this.selection()
+    if (!where || where.from.line !== where.to.line || where.from.at !== where.to.at) return null
+    const found = naming(this.lines[where.to.line].text, where.to.at)
+    return found ? { here: spotAt(where.to.line, found.from), query: found.query } : null
+  }
+
+  /** The pages worth offering for what has been typed after "[[", and where to stand. */
+  private offer(): void {
+    const asked = this.asked()
+    const same = (a: Spot | null, b: Spot | null) => !!a && !!b && a.line === b.line && a.at === b.at
+    if (!same(this.shut, asked && asked.here)) this.shut = null
+    if (!asked || this.shut) return this.close()
+    const want = nameKey(asked.query)
+    const seen = new Set<string>()
+    const rows: Row[] = []
+    // The ones whose name begins with what was typed come first; of the rest, the newest page.
+    for (const pass of [true, false])
+      for (const name of this.host.names()) {
+        const key = nameKey(name)
+        if (!key) continue
+        if (seen.has(key) || !key.includes(want) || key.startsWith(want) !== pass) continue
+        seen.add(key)
+        if (rows.length < OFFERED) rows.push({ name })
+      }
+    // The name the page will have, so the link says the same.
+    const made = pageName(`# ${asked.query}`)
+    if (made && want && !seen.has(want)) rows.push({ name: made, make: true })
+    if (!rows.length) return this.close()
+    const el = this.root.children[asked.here.line]
+    const spot = getSelection()?.getRangeAt(0).getBoundingClientRect()
+    const box = spot?.height ? spot : el?.getBoundingClientRect()
+    if (!box) return this.close()
+    const up = box.bottom + LIST_ROOM > innerHeight
+    this.list = { rows, at: 0, x: Math.max(8, Math.min(box.left, innerWidth - LIST_WIDE - 8)), y: up ? box.top - 6 : box.bottom + 6, up }
+    this.host.show(this.list)
+  }
+
+  private move(by: 1 | -1): void {
+    if (!this.list) return
+    const n = this.list.rows.length
+    this.list = { ...this.list, at: (this.list.at + by + n) % n }
+    this.host.show(this.list)
+  }
+
+  /** Writes the name that was chosen, brackets and all. One step back takes it off again. */
+  take(i: number): void {
+    const row = this.list?.rows[i]
+    const asked = this.asked()
+    const to = this.selection()?.to
+    if (!row || !asked || !to) return this.close()
+    this.root.focus({ preventScroll: true })
+    // A step back of its own: it takes the whole name off and leaves what was typed.
+    this.keep('paste', to)
+    this.apply(replace(this.lines, { from: asked.here, to }, [linkTo(row.name)]))
+    if (row.make) this.host.page(row.name, true)
+  }
+
+  /** The page the caret stands in, for the keyboard. */
+  private pageAt({ line, at }: Spot): string | undefined {
+    const text = this.lines[line]?.text ?? ''
+    const link = pageLinks(pieces(text)).find((p) => at >= p.from && at <= p.to)
+    return link && text.slice(link.open, link.close)
   }
 
   private keep(doing: Doing, caret: Spot): void {
@@ -527,12 +675,12 @@ class Sheet {
     const target = range ? { from: this.spot(range.startContainer, range.startOffset), to: this.spot(range.endContainer, range.endOffset) } : null
     const now = this.selection() ?? target
     if (!now) return
-    const where = target ?? now
     const type = e.inputType
     if (type === 'historyUndo') return this.back(false)
     if (type === 'historyRedo') return this.back(true)
     const line = this.lines[now.from.line]
     const flat = now.from.line === now.to.line && now.from.at === now.to.at
+    const where = flat ? (target ?? now) : withMarks(this.lines, target ?? now, type.startsWith('delete'))
 
     if (type === 'insertParagraph' || type === 'insertLineBreak') {
       this.keep('line', now.from)
@@ -574,6 +722,34 @@ class Sheet {
     }
     const mod = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
+    // While the pages are offered the arrows walk them, Enter and Tab take one, and Esc
+    // sends them away and leaves what was typed. With no list open every key is as it was.
+    if (this.list && !mod && !e.altKey && !e.shiftKey && !e.isComposing) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        return this.move(e.key === 'ArrowDown' ? 1 : -1)
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        e.stopPropagation()
+        return this.take(this.list.at)
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        this.shut = this.asked()?.here ?? null
+        return this.close()
+      }
+    }
+    // Alt+Enter opens the page the caret stands in, so no page needs the mouse.
+    if (e.altKey && e.key === 'Enter' && !mod) {
+      const where = this.selection()
+      const name = where && this.pageAt(where.to)
+      if (!name) return
+      e.preventDefault()
+      e.stopPropagation()
+      return this.host.page(name)
+    }
     // Undo belongs to the field while the caret is in it, never to the app behind it.
     if (mod && (k === 'z' || k === 'y')) {
       e.preventDefault()
@@ -643,6 +819,9 @@ class Sheet {
     this.clean = text
     this.history = noHistory()
     this.open = null
+    this.wrote = null
+    this.shut = null
+    this.close()
     this.draw()
   }
 
@@ -661,8 +840,13 @@ class Sheet {
     this.highlight()
   }
 
-  redraw(): void {
-    this.draw()
+  /** `fresh` draws every line again, for a change the words alone do not show, such as a new page. */
+  redraw(fresh = false): void {
+    if (!fresh) return this.draw()
+    // The words are put in anew, so a caret among them has to be put back.
+    const where = document.activeElement === this.root ? this.selection() : null
+    this.drawn = new WeakMap()
+    this.draw(where?.from, where?.to)
   }
 
   /** `still` leaves the sheet where it is scrolled to, until something is written. */
@@ -687,10 +871,40 @@ class Sheet {
 export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, ref) {
   const root = useRef<HTMLDivElement>(null)
   const sheet = useRef<Sheet | null>(null)
+  const { doc, dispatch } = useStore()
+  const ui = useUi()
+  const [list, setList] = useState<PageList | null>(null)
+  const listId = useId()
   // The sheet is built once and never torn down, so it reads the props of the moment through here.
   const now = useRef(props)
   now.current = props
   const { text, lit, titled, label, placeholder } = props
+
+  // Every page the student has, newest first: what "[[" offers, and what says whether a name
+  // written in the text has a page behind it yet.
+  const pages = useMemo(() => [...pagesOf(doc.notes)].sort((a, b) => b.note.createdAt - a.note.createdAt), [doc.notes])
+  const named = useMemo(() => pages.map((p) => p.name).join('\n'), [pages])
+  const live = useRef<{ pages: Page[] }>({ pages })
+  live.current = { pages }
+
+  // Opening a name: the page it points at, or a new page of that name. `only` makes it and
+  // leaves the writing alone, which is what choosing "New page" while writing asks for.
+  const born = useRef<string | null>(null)
+  const open = useRef<(name: string, only?: boolean) => void>(() => {})
+  open.current = (name, only = false) => {
+    const page = pageByName(name, live.current.pages)
+    if (page) return only ? undefined : ui.openNotes(page.note.id)
+    const id = newId()
+    dispatch({ type: 'note/add', note: { id, text: `# ${name.trim()}`, createdAt: Date.now() } })
+    // A page is kept by the main process, so it can only be opened once it is really there.
+    if (!only) born.current = id
+  }
+  useEffect(() => {
+    if (!born.current || !doc.notes.some((n) => n.id === born.current)) return
+    const id = born.current
+    born.current = null
+    ui.openNotes(id)
+  }, [doc.notes])
 
   useEffect(() => {
     const made = new Sheet(root.current!, {
@@ -706,7 +920,12 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
         return true
       },
       topic: (name) => now.current.onTopic?.(name),
-      titled: () => !!now.current.titled
+      titled: () => !!now.current.titled,
+      settle: (text) => now.current.onSettle?.(text),
+      has: (name) => !!pageByName(name, live.current.pages),
+      names: () => live.current.pages.map((p) => p.name),
+      page: (name, only) => open.current(name, only),
+      show: setList
     })
     sheet.current = made
     made.load(now.current.text)
@@ -718,18 +937,44 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
   useEffect(() => sheet.current?.accept(text), [text])
   useEffect(() => sheet.current?.setLit(lit), [lit])
   useEffect(() => sheet.current?.redraw(), [titled])
+  // A page made or renamed somewhere else changes what the names in this text point at.
+  useEffect(() => sheet.current?.redraw(true), [named])
   useImperativeHandle(ref, () => ({ focus: (at, still) => sheet.current?.focus(at, still), toggle: (kind) => sheet.current?.toggle(kind) }), [])
 
   return (
-    <div
-      ref={root}
-      className={cx('paper-write', titled && 'titled')}
-      role="textbox"
-      aria-multiline="true"
-      aria-label={label}
-      data-placeholder={placeholder ?? ''}
-      contentEditable
-      suppressContentEditableWarning
-    />
+    <>
+      <div
+        ref={root}
+        className={cx('paper-write', titled && 'titled')}
+        role="textbox"
+        aria-multiline="true"
+        aria-label={label}
+        data-placeholder={placeholder ?? ''}
+        aria-autocomplete="list"
+        aria-expanded={list ? true : undefined}
+        aria-controls={list ? listId : undefined}
+        aria-activedescendant={list ? `${listId}-${list.at}` : undefined}
+        contentEditable
+        suppressContentEditableWarning
+      />
+      {list && (
+        <div className={cx('pl-pages', list.up && 'up')} id={listId} role="listbox" aria-label={t('Pages')} style={{ left: list.x, top: list.y }}>
+          {list.rows.map((row, i) => (
+            <div
+              key={`${row.name}${row.make ? '+' : ''}`}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === list.at}
+              className={cx('pl-row', i === list.at && 'on')}
+              // The paper keeps the keyboard: a press here must not take the caret out of the words.
+              onMouseDown={(e) => (e.preventDefault(), sheet.current?.take(i))}
+            >
+              {row.make && <i>{t('New page')}</i>}
+              <span>{row.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   )
 })

@@ -5,7 +5,7 @@ import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { findNotes, piles } from '../src/core/desk'
 import { taskGroups } from '../src/core/notes'
-import { aboutPage, dayOfTodo, deskPages, guessPage, isPage, madeOf, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
+import { aboutPage, aboutPages, dayOfTodo, deskPages, guessPage, isPage, linkTo, madeOf, pageByName, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
 import { reduce, type Action } from '../src/core/reducer'
 import { search } from '../src/core/search'
 import { runTool } from '../src/core/tools'
@@ -122,6 +122,18 @@ describe('what is written about a page', () => {
   it('reads a name through its accents and its case', () => {
     const p = pagesOf([note('p', '# \u00d8ving 4')])[0]
     expect(aboutPage(p, [p.note, note('x', 'Started on oving 4 today')]).map((n) => n.id)).toEqual(['x'])
+  })
+
+  it('counts a link however short the name is, and from another page too', () => {
+    const short = pagesOf([note('s', '# Oil\nWhat the bike needs')])[0]
+    const notes = [
+      short.note,
+      note('linked', 'Bought [[Oil]] today', { createdAt: 9 }),
+      note('plan', '# The bike\nService in May. See [[oil]].', { createdAt: 8 }),
+      note('said', 'buy oil for the bike', { createdAt: 7 })
+    ]
+    // "Oil" is too short to be found in passing words, but a link was written on purpose.
+    expect(aboutPage(short, notes).map((n) => n.id)).toEqual(['linked', 'plan'])
   })
 })
 
@@ -301,6 +313,50 @@ describe('pages of the same name', () => {
     const [loose] = piles([note('p', '# Flat', { createdAt: 9 }), note('n', 'Milk', { createdAt: 1 })], [])
     expect(loose.notes.map((n) => n.id)).toEqual(['n', 'p'])
   })
+
+  it('give a link to the one that had the name first', () => {
+    const pages = pagesOf([note('new', '# Flat', { createdAt: 9 }), note('old', '# flat', { createdAt: 2 }), note('other', '# Money', { createdAt: 1 })])
+    expect(pageByName('Flat', pages)?.note.id).toBe('old')
+    // Case and accents are read the way every other name here is read.
+    expect(pageByName(' FLAT ', pages)?.note.id).toBe('old')
+    expect(pageByName('Nothing', pages)).toBeUndefined()
+    expect(pageByName('   ', pages)).toBeUndefined()
+  })
+})
+
+describe('a page that is renamed', () => {
+  const TODAY2 = '2026-12-22'
+  const notes = [
+    note('p', '# Money\nRent is 450.'),
+    note('a', 'Deposit is 8000. See [[Money]].'),
+    note('b', 'Nothing to do with it'),
+    note('c', '# The flat\nAbout [[money]] and [[The flat]].')
+  ]
+  const rename = (text: string, from = 'Money') => reduce({ ...defaultDoc(TODAY2), notes } as Doc, { type: 'note/update', id: 'p', patch: { text }, renamedFrom: from }).notes
+
+  it('takes its links with it, in the same step and nowhere else in the words', () => {
+    const after = rename('# Money this year\nRent is 450.')
+    expect(after.find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money this year]].')
+    // A link is read through its case; the words round it, and other links, are left alone.
+    expect(after.find((n) => n.id === 'c')!.text).toBe('# The flat\nAbout [[Money this year]] and [[The flat]].')
+    expect(after.find((n) => n.id === 'b')).toBe(notes[2])
+  })
+
+  it('leaves the links alone where the name is no longer one page only', () => {
+    // The heading is gone: those links have lost their page, and are not moved to another.
+    expect(rename('Money\nRent is 450.').find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')
+    // A second page of the old name: the links no longer point here alone.
+    const two = [...notes, note('q', '# Money', { createdAt: 5 })]
+    const after = reduce({ ...defaultDoc(TODAY2), notes: two } as Doc, { type: 'note/update', id: 'p', patch: { text: '# Money this year' }, renamedFrom: 'Money' })
+    expect(after.notes.find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')
+  })
+
+  it('comes back whole on one step of undo', () => {
+    const before = { ...defaultDoc(TODAY2), notes } as Doc
+    const act: Action = { type: 'note/update', id: 'p', patch: { text: '# Money this year\nRent is 450.' }, renamedFrom: 'Money' }
+    const after = reduce(before, act)
+    expect(travel(after, after, before).notes.find((n) => n.id === 'a')!.text).toBe('Deposit is 8000. See [[Money]].')
+  })
 })
 
 describe('a page on the desk and in the to-do list', () => {
@@ -330,5 +386,52 @@ describe('a page on the desk and in the to-do list', () => {
     const said = [note('p', '# Exchange to Lisbon'), note('a', 'the exchange to Lisbon is expensive', { createdAt: 9 })]
     expect(findNotes('exchange lisbon', said, [], 10)[0].note.id).toBe('p')
     expect(search('exchange lisbon', { doc: { notes: said, todos: [], subjects: [] }, occurrences: [], now: 10 })[0].id).toBe('p')
+  })
+})
+
+describe('a link is what is drawn as a link, and nothing else', () => {
+  const at = (id: string, text: string, more: Partial<Note> = {}) => note(id, text, more)
+  const rename = (notes: Note[], id: string, text: string, from: string) =>
+    reduce({ ...defaultDoc('2026-12-22'), notes } as Doc, { type: 'note/update', id, patch: { text }, renamedFrom: from }).notes
+  const textOf = (notes: Note[], id: string) => notes.find((n) => n.id === id)!.text
+
+  it('leaves code and web addresses as they stand', () => {
+    const text = 'Write `[[Oil]]`, read [the manual](https://example.org/[[Oil]]), and see **the [[Oil]] page**'
+    const notes = [at('p', '# Oil'), at('a', text)]
+    expect(textOf(rename(notes, 'p', '# Bike oil', 'Oil'), 'a')).toBe(text.replace('the [[Oil]] page', 'the [[Bike oil]] page'))
+    const page = { note: at('p', '# Oi'), name: 'Oi' }
+    expect(aboutPage(page, [page.note, at('a', 'Write `[[Oi]]`'), at('b', '[here](https://example.org/[[Oi]])'), at('c', '*[[Oi]]*')]).map((n) => n.id)).toEqual(['c'])
+  })
+
+  it('never moves a link to another page that already has the new name', () => {
+    const notes = [at('old', '# Flat', { createdAt: 1 }), at('p', '# Money', { createdAt: 5 }), at('a', 'See [[Money]]')]
+    expect(textOf(rename(notes, 'p', '# Flat', 'Money'), 'a')).toBe('See [[Money]]')
+  })
+
+  it('lists a note under the page it is on and under the page it links to', () => {
+    const notes = [at('a', '# Autumn'), at('b', '# Budget'), at('n', 'Moved to [[Budget]]', { pageId: 'a' })]
+    const about = aboutPages(pagesOf(notes), notes)
+    expect(about.get('a')!.map((n) => n.id)).toEqual(['n'])
+    expect(about.get('b')!.map((n) => n.id)).toEqual(['n'])
+    const twice = [at('a', '# Autumn'), at('n', 'See [[Autumn]]', { pageId: 'a' })]
+    expect(aboutPages(pagesOf(twice), twice).get('a')).toHaveLength(1)
+  })
+
+  it('does not read a shorter name out of the inside of a link', () => {
+    const notes = [at('a', '# Flat'), at('b', '# Flat in Lisbon'), at('n', 'See [[Flat in Lisbon]]')]
+    const pages = pagesOf(notes)
+    expect(guessPage('See [[Flat in Lisbon]]', pages)).toBeUndefined()
+    expect(guessPage('See [[Flat in Lisbon]] about the flat', pages)?.name).toBe('Flat')
+    expect(aboutPages(pages, notes).get('a')).toEqual([])
+  })
+
+  it('reaches a page whose name has brackets or marks in it', () => {
+    const pages = pagesOf([at('a', '# Plan [draft]'), at('b', '# **Money** this year'), at('c', '# __init__')])
+    expect(linkTo('Plan [draft]')).toBe('[[Plan draft]]')
+    for (const p of pages) expect(pageByName(linkTo(p.name).slice(2, -2), pages)).toBe(p)
+    expect(pageByName('**Money** this year', pages)?.note.id).toBe('b')
+    const notes = [at('p', '# Plan'), at('a', 'See [[Plan]]')]
+    expect(textOf(rename(notes, 'p', '# Plan [draft]', 'Plan'), 'a')).toBe('See [[Plan draft]]')
+    expect(textOf(rename(notes, 'p', '# []', 'Plan'), 'a')).toBe('See [[Plan]]')
   })
 })

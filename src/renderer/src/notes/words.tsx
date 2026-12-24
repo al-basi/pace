@@ -24,6 +24,9 @@ function Shapes({ list, text, lit, onTopic }: { list: Piece[]; text: string } & 
     if (piece.kind === 'words') return <Flat key={i} text={text.slice(piece.from, piece.to)} lit={lit} onTopic={onTopic} />
     // What is written inside a code mark is shown as it stands, never read for more marks.
     if (piece.kind === 'code') return <code key={i}>{text.slice(piece.open, piece.close)}</code>
+    // The name of another page, with its brackets gone. Pressing the card opens the note itself,
+    // and the page is one press further on, from the words on the sheet.
+    if (piece.kind === 'page') return <span key={i} className="nl-page">{text.slice(piece.open, piece.close)}</span>
     const inside = <Shapes list={piece.kids} text={text} lit={lit} onTopic={onTopic} />
     if (piece.kind === 'link')
       return (
