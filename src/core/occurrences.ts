@@ -2,7 +2,8 @@
 // expanded feed events, decorated with overlays, subject and category.
 
 import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './types'
-import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
+import { overlayOf } from './done'
+import { expandFeed, occurrenceKey, type RawOccurrence } from './feed'
 import { categorize, findSubject, labelFor } from './subjects'
 import { place, sameLecture } from './take-over'
 import { dayStart, isDayKey } from './time'
@@ -41,18 +42,27 @@ function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: 
   }
 }
 
-function decorateFeed(raw: RawOccurrence, cal: Calendar, alsoIn: string[], doc: Doc, byId: Map<string, Subject>): Occurrence {
-  const ov = doc.overlays[overlayKey(raw.uid, raw.rid)]
+/** A lecture as the first calendar has it, and its copies in others. */
+interface Found {
+  raw: RawOccurrence
+  cal: Calendar
+  twins: { raw: RawOccurrence; cal: Calendar }[]
+}
+
+function decorateFeed({ raw, cal, twins }: Found, doc: Doc, byId: Map<string, Subject>): Occurrence {
+  const copies = twins.map((x) => ({ calendarId: x.cal.id, key: occurrenceKey(x.raw.uid, x.raw.rid), title: x.raw.summary }))
+  const key = occurrenceKey(raw.uid, raw.rid)
+  const ov = overlayOf(doc.overlays, [key, ...copies.map((c) => c.key)])
   let subject: Subject | undefined
   if (ov?.subjectId === null) subject = undefined
   else if (ov?.subjectId) subject = byId.get(ov.subjectId)
   // A class may look in one calendar only, and that can be any that has it.
-  else for (const text of [raw.summary, raw.description ?? '']) for (const id of [cal.id, ...alsoIn]) subject ??= findSubject(doc.subjects, id, text)
+  else for (const text of [raw.summary, raw.description ?? '']) for (const id of [cal.id, ...copies.map((c) => c.calendarId)]) subject ??= findSubject(doc.subjects, id, text)
   return {
-    key: occurrenceKey(raw.uid, raw.rid),
+    key,
     source: 'feed',
     calendarId: cal.id,
-    ...(alsoIn.length ? { alsoIn } : {}),
+    ...(twins.length ? { copies } : {}),
     title: raw.summary,
     label: labelFor(raw.summary, subject),
     start: raw.start,
@@ -99,31 +109,32 @@ export function buildOccurrences(doc: Doc, feeds: Feeds, opts: BuildOptions): Oc
     if (o.end > opts.from && o.start < opts.to || (o.start === o.end && o.start >= opts.from && o.start < opts.to)) out.push(o)
   }
   // A lecture that two calendars have is one lecture. The school's own copy comes first, then the calendar added first.
-  const found: { raw: RawOccurrence; cal: Calendar; alsoIn: Calendar[] }[] = []
-  const at = new Map<string, typeof found>()
+  const found: Found[] = []
+  const at = new Map<string, Found[]>()
   const resting = (c: Calendar) => !c.visible && cals.has(c.replacedBy ?? '')
   const subscribed = doc.calendars.filter((c) => c.kind === 'subscribed' && feeds[c.id] && !resting(c))
   for (const cal of [...subscribed].sort((a, b) => Number(!!b.school) - Number(!!a.school))) {
     const feed = feeds[cal.id]
     const hidden = hiddenTitles(cal, feed)
-    for (const raw of expandCached(feed, opts.from, opts.to, tz)) {
-      if (hidden.has(raw.summary)) continue
-      const key = subscribed.length > 1 ? place(raw) : null
-      const here = key ? at.get(key) : undefined
-      const twin = here?.find((x) => x.cal !== cal && !x.alsoIn.includes(cal) && sameLecture(x.raw, raw))
-      if (twin) {
-        twin.alsoIn.push(cal)
-        // What the student ticked or wrote stays in sight, whichever copy it is on.
-        if (doc.overlays[overlayKey(raw.uid, raw.rid)] && !doc.overlays[overlayKey(twin.raw.uid, twin.raw.rid)]) twin.raw = raw
-        continue
-      }
-      const one = { raw, cal, alsoIn: [] }
+    const list = expandCached(feed, opts.from, opts.to, tz).filter((raw) => !hidden.has(raw.summary))
+    const left: RawOccurrence[] = []
+    const join = (raw: RawOccurrence, fits: (x: Found) => boolean): boolean => {
+      const twin = at.get(place(raw) ?? '')?.find((x) => x.cal !== cal && !x.twins.some((t) => t.cal === cal) && fits(x))
+      twin?.twins.push({ raw, cal })
+      return !!twin
+    }
+    // The same title goes first, so that "Lecture" does not take the place of "Lecture in English".
+    for (const raw of list) if (!at.size || !join(raw, (x) => x.raw.summary === raw.summary)) left.push(raw)
+    const alone = at.size ? left.filter((raw) => !join(raw, (x) => [x, ...x.twins].every((t) => sameLecture(t.raw, raw)))) : left
+    for (const raw of alone) {
+      const one: Found = { raw, cal, twins: [] }
       found.push(one)
-      if (here) here.push(one)
+      const key = subscribed.length > 1 ? place(raw) : null
+      if (key && at.has(key)) at.get(key)!.push(one)
       else if (key) at.set(key, [one])
     }
   }
-  for (const { raw, cal, alsoIn } of found) if (opts.includeHidden || cal.visible || alsoIn.some((c) => c.visible)) out.push(decorateFeed(raw, cal, alsoIn.map((c) => c.id), doc, byId))
+  for (const x of found) if (opts.includeHidden || [x, ...x.twins].some((t) => t.cal.visible)) out.push(decorateFeed(x, doc, byId))
   return out.sort((a, b) => a.start - b.start || a.end - b.end)
 }
 

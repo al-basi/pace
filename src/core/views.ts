@@ -4,7 +4,7 @@ import { zonedParts } from './time'
 import { isTopicOf } from './timetable'
 import type { Doc, LectureSlot, Occurrence, SavedView } from './types'
 
-type Shown = Pick<Occurrence, 'calendarId' | 'alsoIn' | 'category' | 'subjectId' | 'title' | 'start'>
+type Shown = Pick<Occurrence, 'calendarId' | 'copies' | 'category' | 'subjectId' | 'title' | 'start'>
 
 type Hour = Omit<LectureSlot, 'title' | 'kept'>
 
@@ -27,7 +27,7 @@ function isOff(title: string, hour: Hour, slots: LectureSlot[]): boolean {
 }
 
 /** Whether one of these calendars has it. */
-export const inAny = (calendars: Set<string>, o: Pick<Occurrence, 'calendarId' | 'alsoIn'>): boolean => calendars.has(o.calendarId) || !!o.alsoIn?.some((id) => calendars.has(id))
+export const inAny = (calendars: Set<string>, o: Pick<Occurrence, 'calendarId' | 'copies'>): boolean => calendars.has(o.calendarId) || !!o.copies?.some((c) => calendars.has(c.calendarId))
 
 /** Whether the view itself leaves something out. */
 export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o: Shown) => boolean {

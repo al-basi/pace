@@ -48,8 +48,8 @@ export function shiftDate(date: string, view: ViewKind, dir: 1 | -1): string {
   return addDays(date, 7 * dir)
 }
 
-export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key'>, done: boolean): void {
-  dispatch({ type: 'done/set', key: o.key, done, at: Date.now() })
+export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key' | 'copies'>, done: boolean): void {
+  dispatch({ type: 'done/set', key: o.key, also: o.copies?.map((c) => c.key), done, at: Date.now() })
 }
 
 const LAST_CALENDAR = 'pace.lastCalendar'

@@ -3,6 +3,7 @@
 // any other, so nothing is saved until the user accepts.
 
 import type { Change, Deadline, Doc, LocalEvent, Occurrence, Subject } from './types'
+import { keysOf } from './done'
 import { freeSlots } from './freetime'
 import { STUDY_PLAN, findCalendar } from './proposals'
 import { subjectStats, shortName } from './subjects'
@@ -111,7 +112,7 @@ export function backlogQueue(doc: Doc, occurrences: Occurrence[], now: number, s
   const subjects = doc.subjects
     .filter((s) => !s.archived && (!subjectIds || subjectIds.includes(s.id)))
     .sort((a, b) => (a.examAt ?? Infinity) - (b.examAt ?? Infinity))
-  const lists = subjects.map((s) => subjectStats(s, occurrences, now, termStart).backlog.filter((o) => !covered.has(o.key)).map((lecture) => ({ subject: s, lecture })))
+  const lists = subjects.map((s) => subjectStats(s, occurrences, now, termStart).backlog.filter((o) => !keysOf(o).some((k) => covered.has(k))).map((lecture) => ({ subject: s, lecture })))
   const out: Todo[] = []
   for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i])
   return out
@@ -178,7 +179,7 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
 /** Study sessions of the last week that are over, not ticked off and without a new time waiting for a yes, oldest first. */
 export function missedSessions(doc: Doc, occurrences: Occurrence[], now: number): LocalEvent[] {
   const study = new Map(occurrences.filter((o) => o.source === 'local' && o.category === 'study').map((o) => [o.eventId, o]))
-  const reviewed = new Set(occurrences.filter((o) => o.done).map((o) => o.key))
+  const reviewed = new Set(occurrences.filter((o) => o.done).flatMap(keysOf))
   const planned = plannedLectures(doc, now)
   const moving = new Set(doc.proposals.flatMap((p) => (p.status === 'pending' ? p.changes : [])).flatMap((c) => (c.op === 'update_event' && c.status === 'pending' && c.patch.start ? [c.eventId] : [])))
   return doc.events

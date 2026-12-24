@@ -1,5 +1,9 @@
+const { writeFileSync } = require('fs')
+const { tmpdir } = require('os')
+const { join } = require('path')
+
 // The places in the calendar where an event could end up somewhere the student did not put it, or out of sight.
-module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc, drag, app }) => {
+module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc, drag, files }) => {
   const at = (day, minute) =>
     js(`(() => {
       const [scroller, hours] = [document.querySelector('.tg-scroll'), [...document.querySelectorAll('.tg-hours > div')]]
@@ -90,4 +94,59 @@ module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc
   const row = await js(`document.querySelector('.agenda-row[data-key="l:late"] .agenda-time')?.textContent`)
   check('the list says only when last night ends', row === 'until 01:00', row)
   await shot('2-list')
+
+  // The last day cannot come before the first.
+  await act({ type: 'event/add', event: { id: 'days', calendarId: seen.calendarId, title: 'Cabin', start: Date.parse('2027-09-06T22:00Z'), end: Date.parse('2027-09-09T22:00Z'), allDay: true, date: '2027-09-07', endDate: '2027-09-10' } })
+  await go('week', '2027-09-06')
+  await press('[data-key="l:days"]')
+  await wait(300)
+  const lastDay = () => js(`document.querySelector('.panel input[aria-label="Last day"]')?.value`)
+  await press('.panel input[aria-label="Last day"]')
+  await key('a', 'control')
+  await type('1 sep')
+  await key('Enter')
+  await wait(400)
+  const first = await js(`[...document.querySelectorAll('.panel input.date-field')][0].value`)
+  check('a last day before the first becomes the first, also in the field', (await doc()).events.find((e) => e.id === 'days').endDate === '2027-09-08' && (await lastDay()) === first, `${await lastDay()} ${first}`)
+  await close()
+
+  // One lecture in two calendars: ticked before the second came, and one click takes the tick away from both.
+  const addFile = async (name) => {
+    files.open = join(tmpdir(), name)
+    writeFileSync(files.open, ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', `UID:${name}`, 'DTSTART:20270913T080000Z', 'DTEND:20270913T100000Z', 'SUMMARY:ABC1234 Lecture', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'))
+    if (!(await has('.side'))) (await key('b', 'control'), await wait(300))
+    await press('.side button[aria-label="Add a calendar"]')
+    await wait(400)
+    await press('.modal .segmented button', 'From a file')
+    await wait(200)
+    await press('.modal .btn.primary')
+    await wait(1200)
+    if (await has('.modal', 'Classes found')) (await press('.modal .btn', 'Skip'), await wait(300))
+    if (await has('.modal')) (await key('Escape'), await wait(300))
+  }
+  const lecture = (what) => js(`(() => { const all = [...document.querySelectorAll('.tg-col[data-day="2027-09-13"] .ev')].filter((e) => e.innerText.includes('ABC1234')); return ${what} })()`)
+  const tick = async () => {
+    await press('.tg-col[data-day="2027-09-13"] .ev')
+    await wait(300)
+    await press('.panel [role="checkbox"], .panel .check')
+    await wait(400)
+  }
+  await addFile('first.ics')
+  await go('week', '2027-09-13')
+  await tick()
+  await press('.panel textarea')
+  await type('Old note')
+  await close()
+  await addFile('second.ics')
+  await go('week', '2027-09-13')
+  check('the lecture stands there once', (await lecture('all.length')) === 1, await lecture('all.length'))
+  const said = async () => Object.entries((await doc()).overlays).filter(([k]) => /^(first|second)\.ics/.test(k)).map(([k, v]) => [k, !!v.done, v.note ?? ''])
+  await tick()
+  await press('.panel textarea')
+  await key('a', 'control')
+  await type('New note')
+  await close()
+  const on = await said()
+  check('one click takes the tick away, and the new note is on both', on.length === 2 && on.every(([, done, note]) => !done && note === 'New note'), JSON.stringify(on))
+  await shot('3-shared')
 }

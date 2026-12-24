@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type Re
 import { waitingFor } from '../../../core/moments'
 import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
+import { keysOf } from '../../../core/done'
 import { freeSlots } from '../../../core/freetime'
 import { leftToday, openDeadlines } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
@@ -16,6 +17,7 @@ import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDu
 import { type SubjectStats, shortName, fullName, shortLabel } from '../../../core/subjects'
 import type { WidgetInstance } from '../../../core/types'
 import { clamp } from '../../../core/util'
+import { inAny } from '../../../core/views'
 import { setDone, useUi } from '../app-context'
 import { DateField } from '../fields'
 import { plural, t } from '../i18n'
@@ -326,7 +328,7 @@ function Backlog() {
               <b className="if-wide">{fullName(s)}</b>
               <b className="if-narrow">{shortName(s)}</b>
             </button>
-            {open.has(o.key) && <span className="pill">{t('planned')}</span>}
+            {keysOf(o).some((k) => open.has(k)) && <span className="pill">{t('planned')}</span>}
             <em>{fmtDayShort(dayKey(o.start, tz))}</em>
           </li>
         ))}
@@ -355,7 +357,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
   const list = all.filter((o) => {
     if (o.start < from || o.start >= to) return false
     if (range === 'month' && dayKey(o.start, tz).slice(0, 7) !== today.slice(0, 7)) return false
-    if (kind === 'calendar') return o.calendarId === id || !!o.alsoIn?.includes(id)
+    if (kind === 'calendar') return inAny(new Set([id]), o)
     if (kind === 'subject') return o.subjectId === id
     if (kind === 'study') return o.category === 'study'
     return doc.calendars.find((c) => c.id === o.calendarId)?.kind === 'local'

@@ -95,13 +95,16 @@ function ownZones(lines: string[], home: string | undefined): Map<string, string
   const out = new Map<string, string>()
   let id = '', part = ''
   let rules: Record<string, { to: number; month: number }> = {}
+  const rule = () => (rules[part] ??= { to: NaN, month: 0 })
   for (const raw of lines) {
     if (/^BEGIN:VTIMEZONE/i.test(raw)) [id, part, rules] = ['', '', {}]
     else if (/^BEGIN:(STANDARD|DAYLIGHT)/i.test(raw)) part = raw.slice(6).trim().toUpperCase()
     else if (/^BEGIN:VEVENT/i.test(raw)) part = ''
     else if (/^TZID[:;]/i.test(raw)) id = parseLine(raw)?.value.trim() ?? ''
-    else if (part && /^TZOFFSETTO:[+-]\d{4}/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).to = minutesOff(raw.slice(11))
-    else if (part && /^RRULE:.*BYMONTH=(\d+)/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).month = Number(/BYMONTH=(\d+)/i.exec(raw)![1])
+    else if (part && /^TZOFFSETTO:[+-]\d{4}/i.test(raw)) rule().to = minutesOff(raw.slice(11))
+    // A file without a rule says the month in the date it begins.
+    else if (part && /^DTSTART[^:]*:\d{6}/i.test(raw)) rule().month ||= Number(raw.slice(raw.indexOf(':') + 5).slice(0, 2))
+    else if (part && /^RRULE:.*BYMONTH=(\d+)/i.test(raw)) rule().month = Number(/BYMONTH=(\d+)/i.exec(raw)![1])
     else if (/^END:VTIMEZONE/i.test(raw) && id && !normalizeZone(id) && rules.STANDARD?.to !== undefined) {
       const plain = rules.STANDARD.to
       const summer = rules.DAYLIGHT?.to ?? plain

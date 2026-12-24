@@ -3,7 +3,9 @@ import { readBackup, makeBackup } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { keepIds } from '../src/core/feed-ids'
 import { parseIcs } from '../src/core/ical'
+import { isMoment } from '../src/core/moments'
 import { buildOccurrences } from '../src/core/occurrences'
+import { backlogQueue } from '../src/core/planner'
 import { reduce } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
 import { giveBack, sameIn, takeOver } from '../src/core/take-over'
@@ -15,7 +17,7 @@ import { fetchSchool, normalizeUrl } from '../src/main/feeds'
 let asked = 0
 /** A file as TP writes it: other ids each time, and titles on two lines. */
 const tp = (events: [title: string, start: string, room?: string][]) =>
-  ['BEGIN:VCALENDAR', 'PRODID:-//UiO//TP', ...events.flatMap(([title, start, room], i) => ['BEGIN:VEVENT', `UID:${i}x${++asked}`, `DTSTART:${start}00Z`, `DTEND:${start.slice(0, 9)}${Number(start.slice(9, 11)) + 1}${start.slice(11)}00Z`, `LOCATION:${room ?? 'Hall A'}`, `SUMMARY:${title}`, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
+  ['BEGIN:VCALENDAR', 'PRODID:-//UiO//TP', ...events.flatMap(([title, start, room], i) => ['BEGIN:VEVENT', `UID:${i}x${++asked}`, `DTSTART:${start}00Z`, `DTEND:${start.slice(0, 9)}${String(Number(start.slice(9, 11)) + 1).padStart(2, '0')}${start.slice(11)}00Z`, `LOCATION:${room ?? 'Hall A'}`, `SUMMARY:${title}`, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n')
 const read = (events: Parameters<typeof tp>[0]) => ({ ...parseIcs(tp(events)), fetchedAt: 1 })
 
 const cal = (id: string, more: Partial<Calendar> = {}): Calendar => ({ id, name: id, color: '#64748B', visible: true, kind: 'subscribed', ...more })
@@ -189,7 +191,7 @@ describe('what the student goes to', () => {
 })
 
 describe('taking over from an older copy', () => {
-  const old = (title: string, start: string, uid: string) => `BEGIN:VEVENT\nUID:${uid}\nSUMMARY:${title}\nDTSTART:${start}00Z\nEND:VEVENT`
+  const old = (title: string, start: string, uid: string) => `BEGIN:VEVENT\nUID:${uid}\nSUMMARY:${title}\nDTSTART:${start}00Z\nDURATION:PT1H\nEND:VEVENT`
   const file = (...events: string[]) => ({ ...parseIcs(`BEGIN:VCALENDAR\n${events.join('\n')}\nEND:VCALENDAR`), fetchedAt: 1 })
   const now = Date.parse('2026-10-06')
   const feeds = {
@@ -272,11 +274,80 @@ describe('taking over from an older copy', () => {
       const seen = buildOccurrences(d, { a: one('a1'), b: one('b1'), c: one('c1') }, { from: now - 5e8, to: now + 5e8 })
       expect(seen).toHaveLength(1)
       // The tick is on the copy in the third.
-      expect(seen[0]).toMatchObject({ calendarId: 'a', alsoIn: ['b', 'c'], done: true, subjectId: d.subjects[0].id })
+      expect(seen[0]).toMatchObject({ calendarId: 'a', copies: [{ calendarId: 'b' }, { calendarId: 'c' }], done: true, subjectId: d.subjects[0].id })
     })
     it('all of it is back when the timetable is removed', () => {
       const back = reduce(next, { type: 'calendar/remove', id: 'new', back: giveBack(next, all, 'new', now) })
       expect(titles(back)).toEqual(['A100 Maths - Lecture', 'Choir', 'B200 Physics - Lecture'])
+    })
+  })
+  describe('a lecture that two calendars have', () => {
+    const at = '20261005T0800'
+    const one = (title: string, uid: string, room = '') => old(`A100 ${title}`, at, uid).replace('END:VEVENT', room ? `LOCATION:${room}\nEND:VEVENT` : 'END:VEVENT')
+    const range = { from: now - 5e8, to: now + 5e8 }
+    const two = { a: file(one('Lecture', 'a1')), b: file(one('Lecture', 'b1')) }
+    const has = (overlays: Doc['overlays'], more: Partial<Doc> = {}): Doc => ({ ...doc, views: [], calendars: [cal('a'), cal('b')], overlays, ...more })
+    const only = (d: Doc, f: Record<string, ReturnType<typeof file>> = two) => {
+      const seen = buildOccurrences(d, f, range)
+      expect(seen).toHaveLength(1)
+      return seen[0]
+    }
+    const remove = (d: Doc, id: string) => reduce(d, { type: 'calendar/remove', id, back: giveBack(d, two, id, now) })
+
+    it('is the same only when nothing says otherwise', () => {
+      const count = (x: string, y: string, rooms = ['', '']) => buildOccurrences(has({}), { a: file(one(x, 'a1', rooms[0])), b: file(one(y, 'b1', rooms[1])) }, range).length
+      for (const [x, y] of [['Lecture', 'Forelesning'], ['Lecture 4', 'Lecture'], ['Maths - Lab 2', 'Lab group 02']]) expect([x, y, count(x, y)]).toEqual([x, y, 1])
+      for (const [x, y] of [['Lecture', 'Lecture English'], ['Lab Section 003', 'Lab Section 004'], ['Lab group 101', 'Lab group 102'], ['Tutorial T1', 'Tutorial T2'], ['Lab 2a', 'Lab 2b'], ['Exam', 'Exam retake'], ['Lecture', 'Lab'], ['Lab', 'Lab 2'], ['Reading circle', 'Lecture']]) expect([x, y, count(x, y)]).toEqual([x, y, 2])
+      // The room settles it, when it is one.
+      expect(count('Lecture', 'Calculus', ['North building R7', 'R7'])).toBe(1)
+      expect(count('Lab', 'Lab 2', ['North building', 'North building R7'])).toBe(2)
+      expect(count('Lecture', 'Lecture English', ['Zoom', 'Zoom'])).toBe(2)
+      expect(count('Lab 1', 'Lab 2', ['R7', 'R7'])).toBe(2)
+    })
+    it('goes with the one of the same title, and three have to agree', () => {
+      const seen = buildOccurrences(has({}, { calendars: [cal('a', { visible: false }), cal('b')] }), { a: file(one('Lecture', 'a1'), one('Lecture English', 'a2')), b: file(one('Lecture English', 'b1')) }, range)
+      expect(seen.map((o) => o.title)).toEqual(['A100 Lecture English'])
+      const labs = { a: file(one('Lab', 'a1', 'R7')), b: file(one('Lab 2', 'b1', 'R7')), c: file(one('Lab 3', 'c1', 'R7')) }
+      expect(buildOccurrences(has({}, { calendars: [cal('a'), cal('b'), cal('c')] }), labs, range).map((o) => o.title)).toEqual(['A100 Lab', 'A100 Lab 3'])
+    })
+    it('shows what was put on any copy, and one click changes them all', () => {
+      const d = has({ 'a1::': { note: 'Bring the sheet' }, 'b1::': { done: true } })
+      const o = only(d)
+      expect(o).toMatchObject({ key: 'f:a1::', copies: [{ calendarId: 'b', key: 'f:b1::', title: 'A100 Lecture' }], done: true, notes: 'Bring the sheet' })
+      const open = reduce(d, { type: 'done/set', key: o.key, also: o.copies!.map((c) => c.key), done: false, at: now })
+      expect(only(open)).toMatchObject({ key: 'f:a1::', done: false, notes: 'Bring the sheet' })
+      const bare = reduce(open, { type: 'overlay/set', key: 'a1::', also: ['b1::'], patch: { note: undefined } })
+      expect(bare.overlays).toEqual({})
+    })
+    it('keeps the newest note when either calendar is removed', () => {
+      const d = reduce(has({ 'a1::': { note: 'Old', done: true }, 'b1::': { note: 'Old', done: true } }), { type: 'overlay/set', key: 'a1::', also: ['b1::'], patch: { note: 'New', done: false } })
+      for (const id of ['a', 'b']) expect(only(remove(d, id))).toMatchObject({ done: false, notes: 'New' })
+      // Notes from before calendars shared: the one that stays keeps its own, and gets what it lacks.
+      expect(only(remove(has({ 'a1::': { note: 'A' }, 'b1::': { note: 'B', done: true } }), 'b'))).toMatchObject({ done: true, notes: 'A' })
+    })
+    it('a backup brings nothing old back, and gets everything new', () => {
+      const d = has({ 'a1::': { note: 'Old', done: true }, 'b1::': { note: 'New' } }, { calendars: [cal('a', { visible: false, replacedBy: 'b' }), cal('b', { school: 'uio' })] })
+      expect(only(remove(d, 'a'))).toMatchObject({ done: false, notes: 'New' })
+      expect(only(remove(d, 'b'))).toMatchObject({ calendarId: 'a', done: false, notes: 'New' })
+    })
+    it('a session for one copy is a session for the lecture', () => {
+      const session = { id: 'e', calendarId: 'own', title: 'Review', start: now + 1, end: now + 2, linkedLectureKeys: ['f:b1::'] }
+      const d = has({}, { events: [session], subjects: [subject('A100')], settings: { ...doc.settings, termStart: '2026-08-01' } })
+      expect(backlogQueue(d, buildOccurrences(d, two, range), now)).toEqual([])
+      expect(backlogQueue({ ...d, events: [] }, buildOccurrences(d, two, range), now)).toHaveLength(1)
+    })
+    it('a to-do that waits for either copy finds it', () => {
+      const f = { a: file(one('Lecture', 'a1')), b: file(one('Maths - Lecture', 'b1')) }
+      const o = only(has({}), f)
+      expect(['a', 'b'].map((calendarId) => isMoment({ calendarId, title: calendarId === 'a' ? 'A100 Lecture' : 'A100 Maths - Lecture' }, o))).toEqual([true, true])
+      expect(isMoment({ calendarId: 'b', title: 'A100 Lecture' }, o)).toBe(false)
+    })
+    it('what waits for the next event of a calendar waits in the one that takes over', () => {
+      const todo = { id: 't', title: 'Ask', createdAt: 1, waits: { calendarId: 'link', title: 'A100 Maths - Lecture' } }
+      const d = { ...doc, todos: [todo] }
+      const next = reduce(d, { type: 'calendar/add', calendar: cal('new', { school: 'uio' }), instead: takeOver(d, feeds, fresh, now) })
+      expect(next.todos[0].waits).toEqual({ calendarId: 'new', title: 'A100 Lecture 1' })
+      expect(reduce(next, { type: 'calendar/remove', id: 'new', back: giveBack(next, { ...feeds, new: fresh }, 'new', now) }).todos[0].waits).toEqual({ calendarId: 'link', title: 'A100 Maths - Lecture' })
     })
   })
   it('a calendar added later knows the one that has its lectures', () => {

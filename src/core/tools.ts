@@ -6,6 +6,7 @@ import type { Doc, Feeds, Occurrence, Proposal } from './types'
 import { assistantReads, classOf, isUnread, type CanvasSnapshot } from './canvas'
 import { courseStates } from './canvas-courses'
 import { blocksToText } from './canvas-html'
+import { keysOf } from './done'
 import { freeSlots } from './freetime'
 import { buildOccurrences, termStartOf } from './occurrences'
 import { pageById, pagesOf } from './pages'
@@ -233,7 +234,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
           held: st.held,
           reviewed: st.reviewed,
           backlog: st.backlog.length,
-          unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...(planned.has(o.key) ? { already_planned_for: planned.get(o.key) } : {}) }))
+          unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...keysOf(o).filter((k) => planned.has(k)).slice(0, 1).reduce((_, k) => ({ already_planned_for: planned.get(k) }), {}) }))
         }
       })
     }

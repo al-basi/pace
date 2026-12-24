@@ -12,7 +12,7 @@ import { inAny } from './views'
 const sameTitle = (a: string, b: string) => fold(a).trim() === fold(b).trim()
 
 export const isMoment = (m: Moment, o: Occurrence): boolean =>
-  !o.allDay && ('subjectId' in m ? o.subjectId === m.subjectId && o.category === m.category : o.calendarId === m.calendarId && sameTitle(o.title, m.title))
+  !o.allDay && ('subjectId' in m ? o.subjectId === m.subjectId && o.category === m.category : [o, ...(o.copies ?? [])].some((c) => c.calendarId === m.calendarId && sameTitle(c.title, m.title)))
 
 /** The one that is on, or else the next. Nothing when the calendar holds no more of them. */
 export function nextOf(m: Moment, occurrences: Occurrence[], now: number): Occurrence | undefined {

@@ -495,8 +495,8 @@ export interface Occurrence {
   key: string
   source: 'local' | 'feed'
   calendarId: ID
-  /** Other calendars that have the same lecture. It stands there once, and shows when any of them does. */
-  alsoIn?: ID[]
+  /** The same lecture in other calendars. It stands there once, shows when any of them does, and what is ticked or written goes on all. */
+  copies?: { calendarId: ID; key: string; title: string }[]
   eventId?: ID
   /** As the calendar has it: what events are recognised by. */
   title: string

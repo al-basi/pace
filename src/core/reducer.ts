@@ -27,8 +27,8 @@ export type Action =
   | { type: 'event/addMany'; events: LocalEvent[]; series?: { eventId: string; seriesId: string } }
   /** Removes the events of a repeat series; with `from`, only that event and those after it. */
   | { type: 'event/removeSeries'; seriesId: string; from?: string }
-  | { type: 'done/set'; key: string; done: boolean; at: number }
-  | { type: 'overlay/set'; key: string; patch: Partial<Overlay> }
+  | { type: 'done/set'; key: string; also?: string[]; done: boolean; at: number }
+  | { type: 'overlay/set'; key: string; also?: string[]; patch: Partial<Overlay> }
   | { type: 'subject/add'; subject: Subject }
   | { type: 'subject/update'; id: string; patch: Partial<Omit<Subject, 'id' | 'deadlines'>> }
   | { type: 'subject/remove'; id: string }
@@ -103,6 +103,10 @@ export type Action =
   | { type: 'canvas/newSchool' }
 
 /** A study session goes with the same lecture when that has a new key. */
+/** What waits for the next event of a calendar waits in the one that takes its place. */
+const waitIn = (todos: Todo[], from: string[], to: string, titles: Record<string, string> = {}): Todo[] =>
+  todos.map((t) => (t.waits && 'calendarId' in t.waits && from.includes(t.waits.calendarId) ? { ...t, waits: { calendarId: to, title: titles[t.waits.title] ?? t.waits.title } } : t))
+
 const relink = (e: LocalEvent, keys: Record<string, string>): LocalEvent => (e.linkedLectureKeys?.some((k) => keys[k]) ? { ...e, linkedLectureKeys: e.linkedLectureKeys.map((k) => keys[k] ?? k) } : e)
 
 /** Label shown in the "Undo" toast, or null when the action is not undoable. */
@@ -192,6 +196,7 @@ export function reduce(doc: Doc, a: Action): Doc {
         calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : c)), a.calendar],
         events: doc.events.map((e) => relink(e, keys)),
         overlays: { ...overlays, ...doc.overlays },
+        todos: waitIn(doc.todos, calendars, a.calendar.id, a.instead.titles),
         views: doc.views.map((v) => (v.calendarIds ? { ...v, calendarIds: withNew(v.calendarIds).filter((id) => !calendars.includes(id)) } : v)),
         subjects: doc.subjects.map((s) => ({ ...s, rule: { ...s.rule, calendarIds: withNew(s.rule.calendarIds) } }))
       }
@@ -204,7 +209,9 @@ export function reduce(doc: Doc, a: Action): Doc {
         ...doc,
         calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c)),
         events: doc.events.filter((e) => e.calendarId !== a.id).map((e) => relink(e, a.back?.keys ?? {})),
-        overlays: a.back ? { ...doc.overlays, ...a.back.overlays } : doc.overlays,
+        // Nothing on it means that what was there is gone.
+        overlays: Object.entries(a.back?.overlays ?? {}).reduce((o, [key, v]) => { const { [key]: _, ...rest } = o; return Object.keys(v).length ? { ...rest, [key]: v } : rest }, doc.overlays),
+        todos: again.length ? waitIn(doc.todos, [a.id], again[0], a.back?.titles) : doc.todos,
         views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: [...new Set([...v.calendarIds.filter((c) => c !== a.id), ...again])] } : v)),
         subjects: doc.subjects.map((s) => (s.rule.calendarIds.includes(a.id) ? { ...s, rule: { ...s.rule, calendarIds: s.rule.calendarIds.filter((c) => c !== a.id) } } : s))
       }
@@ -238,9 +245,9 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, events: doc.events.filter((e) => e.seriesId !== a.seriesId || (from && localEventTimes(e, tz).start < localEventTimes(from, tz).start)) }
     }
     case 'done/set':
-      return setDone(doc, a.key, a.done, a.at, true)
+      return [a.key, ...(a.also ?? [])].reduce((d, key) => setDone(d, key, a.done, a.at, true), doc)
     case 'overlay/set':
-      return { ...doc, overlays: setOverlay(doc.overlays, a.key, a.patch) }
+      return { ...doc, overlays: [a.key, ...(a.also ?? [])].reduce((o, key) => setOverlay(o, key, a.patch), doc.overlays) }
     case 'subject/add':
       return { ...doc, subjects: [...doc.subjects, a.subject] }
     case 'subject/update':

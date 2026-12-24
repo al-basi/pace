@@ -128,13 +128,18 @@ export function TimeField({ value, onCommit, className, ...rest }: { value: stri
   )
 }
 
-/** A day as "YYYY-MM-DD", typed or picked from a small month. Empty is only possible with `clearable`. */
-export function DateField({ value, onCommit, clearable, className, ...rest }: { value: string; onCommit(v: string): void; clearable?: boolean } & InputProps) {
+/** A day as "YYYY-MM-DD", typed or picked from a small month. Empty is only possible with `clearable`, and nothing before `min`. */
+export function DateField({ value, onCommit, clearable, min = '', className, ...rest }: { value: string; onCommit(v: string): void; clearable?: boolean; min?: string } & InputProps) {
   const { today } = useStore()
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const pop = useRef<HTMLDivElement>(null)
-  const f = useReadable(value, showDay, (text) => (text.trim() ? readDay(text, value || today) : clearable ? '' : null), onCommit)
+  const read = (text: string) => {
+    if (!text.trim()) return clearable ? '' : null
+    const day = readDay(text, value || today)
+    return day && day < min ? min : day
+  }
+  const f = useReadable(value, showDay, read, onCommit)
 
   useLayoutEffect(() => {
     if (!open || !pop.current) return

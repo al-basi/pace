@@ -1,6 +1,7 @@
 // Details and editing for one event, shown next to it.
 
 import { moveSpan } from '../../core/calendar-layout'
+import { keysOf, overlayOf } from '../../core/done'
 import { shortName } from '../../core/subjects'
 import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -23,7 +24,7 @@ const MESSAGE_ROOM = 72
 
 export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor?: DOMRect; onClose(): void }) {
   const { visible, all } = useStore()
-  const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => o.key === occKey)
+  const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => keysOf(o).includes(occKey))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const seen = useRef(false)
@@ -148,8 +149,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const endMin = minutesOfDay(ev.end, tz)
   const lastDay = ev.allDay && ev.endDate ? addDays(ev.endDate, -1) : dayKey(ev.end, tz)
   const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
-  const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => o.key === k) }))
-  const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !ev.linkedLectureKeys?.includes(o.key)) : []
+  const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => keysOf(o).includes(k)) }))
+  const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !keysOf(o).some((k) => ev.linkedLectureKeys?.includes(k))) : []
 
   // Repeating makes real copies, so each one can be moved or ticked off on its own.
   const [repeating, setRepeating] = useState(false)
@@ -238,7 +239,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           {(ev.allDay || ev.end - ev.start > DAY) && (
             <>
               <span>{t('to')}</span>
-              <DateField value={lastDay} onCommit={setLastDay} aria-label={t('Last day')} />
+              <DateField value={lastDay} min={day} onCommit={setLastDay} aria-label={t('Last day')} />
             </>
           )}
         </div>
@@ -350,9 +351,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
 
 function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const { doc, feeds, tz, calendars, subjects, dispatch } = useStore()
-  const overlayKey = occ.key.slice(2)
-  const overlay = doc.overlays[overlayKey]
-  const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: overlayKey, patch })
+  const overlay = overlayOf(doc.overlays, keysOf(occ))
+  const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: occ.key.slice(2), also: occ.copies?.map((c) => c.key.slice(2)), patch })
   const subjectValue = overlay?.subjectId === null ? 'none' : (overlay?.subjectId ?? 'auto')
   const auto = overlay?.subjectId === undefined && occ.subjectId ? shortName(subjects.get(occ.subjectId)) : undefined
   const cal = calendars.get(occ.calendarId)
@@ -413,7 +413,7 @@ function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
     dispatch({ type: 'proposal/resolve', proposalId: g.proposalId, accept: accept ? [g.changeId] : [], reject: accept ? [] : [g.changeId], at: Date.now() })
     onClose()
   }
-  const linked = (occ.linkedLectureKeys ?? []).map((k) => all.find((o) => o.key === k)).filter(Boolean)
+  const linked = (occ.linkedLectureKeys ?? []).map((k) => all.find((o) => keysOf(o).includes(k))).filter(Boolean)
   return (
     <>
       <header className="panel-head">

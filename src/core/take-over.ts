@@ -2,7 +2,7 @@
 // same lecture would stand there twice and what was ticked or written would stay on the old one.
 
 import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
-import { classifyText } from './subjects'
+import { classifyText, isKindWord } from './subjects'
 import { DAY } from './time'
 import { codeIn } from './timetable'
 import type { Doc, FeedData, Feeds, ID } from './types'
@@ -15,12 +15,14 @@ export interface TakeOver {
   overlays: Doc['overlays']
   /** Old lecture to new, for the study sessions that go with one. */
   keys: Record<string, string>
+  /** Old title to new, for the to-dos that wait for the next of them. */
+  titles: Record<string, string>
 }
 
 /** The visible calendars that `feed` has classes of. One is hidden only when nothing else goes with it. */
 export function takeOver(doc: Doc, feeds: Feeds, feed: FeedData, now: number): TakeOver {
   const tz = doc.settings.timezone
-  const out: TakeOver = { calendars: [], partly: [], overlays: {}, keys: {} }
+  const out: TakeOver = { calendars: [], partly: [], overlays: {}, keys: {}, titles: {} }
   const fresh = lectures(feed, now, tz)
   const there = byPlace(fresh)
   const codeOf = (title: string) => codeIn(title).replace(/[ -]/g, '').toUpperCase()
@@ -40,9 +42,23 @@ export function takeOver(doc: Doc, feeds: Feeds, feed: FeedData, now: number): T
 /** The way back: the school's timetable is removed, and the copy it stood in for returns with what was put on it since. */
 export function giveBack(doc: Doc, feeds: Feeds, id: ID, now: number): TakeOver {
   const tz = doc.settings.timezone
-  const out: TakeOver = { calendars: doc.calendars.filter((c) => c.replacedBy === id).map((c) => c.id), partly: [], overlays: {}, keys: {} }
-  // Also to one that stayed, and had some of the same lectures.
-  if (feeds[id]) for (const c of doc.calendars.filter((x) => x.id !== id && x.kind === 'subscribed' && (x.visible || x.replacedBy === id)).map((x) => x.id)) if (feeds[c]) carry(doc, lectures(feeds[id], now, tz), lectures(feeds[c], now, tz), out)
+  const out: TakeOver = { calendars: doc.calendars.filter((c) => c.replacedBy === id).map((c) => c.id), partly: [], overlays: {}, keys: {}, titles: {} }
+  // A copy that was replaced itself knows nothing new.
+  if (!feeds[id] || doc.calendars.some((c) => c.id === id && !c.visible && c.replacedBy)) return out
+  const mine = lectures(feeds[id], now, tz)
+  for (const c of doc.calendars) {
+    if (c.id === id || c.kind !== 'subscribed' || !feeds[c.id]) continue
+    const back = c.replacedBy === id
+    if (!back && !c.visible && c.replacedBy) continue
+    const own: TakeOver = { ...out, overlays: {}, keys: {} }
+    carry(doc, mine, lectures(feeds[c.id], now, tz), own)
+    for (const [from, to] of Object.entries(own.keys)) {
+      out.keys[from] ??= to
+      const [was, is] = [from.slice(2), to.slice(2)]
+      // The one that comes back takes all of it, also that a tick is gone. The one that stayed keeps what it has.
+      out.overlays[is] = back ? { ...doc.overlays[was] } : { ...doc.overlays[was], ...doc.overlays[is] }
+    }
+  }
   return out
 }
 
@@ -60,21 +76,58 @@ export function place(o: RawOccurrence): string | null {
   return code && `${code}|${o.start}`
 }
 
-/** "2" in "Lab group 2". A number that belongs to the name of the class is none. */
-const groupIn = (title: string): string => [...title.matchAll(/(\p{L}{3,})\s+(\d{1,2}|\p{Lu})(?![\p{L}\p{N}])/gu)].filter((m) => classifyText(m[1]) !== 'other' || /^(part[iy]|parallell?|se[ck]\w+)$/i.test(m[1])).map((m) => m[2]).join()
+/** Any place online is no room: two groups can meet there at once. */
+const ONLINE = /zoom|teams|online|digital|nett|https?:/i
+const tokens = (text: string): string[] => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** What tells one of a kind from the next: "2", "003", "T1", "2a", "B". */
+const isMark = (word: string): boolean => /\d/.test(word) || /^\p{Lu}$/u.test(word)
+
+interface Said {
+  words: string
+  marks: string
+}
+
+/** What a title says besides the class and the kind: "English" and "2" in "MATH2100 Calculus - Lecture English 2". */
+const said = new Map<string, Said>()
+function saysMore(title: string): Said {
+  let out = said.get(title)
+  if (!out) {
+    const parts = title.replace(codeIn(title) || '\n', ' ').split(/\s[-–—|]\s|[:,()]/)
+    // What stands before the kind is the name of the class.
+    const from = parts.findIndex((p) => tokens(p).some(isKindWord))
+    const rest = parts.slice(Math.max(0, from)).flatMap(tokens).filter((w) => isMark(w) || !isKindWord(w))
+    const list = (words: string[]) => words.map((w) => w.toLowerCase().replace(/^0+(?=\d)/, '')).sort().join(' ')
+    out = { words: list(rest.filter((w) => !isMark(w))), marks: list(rest.filter(isMark)) }
+    if (said.size > 5000) said.clear()
+    said.set(title, out)
+  }
+  return out
+}
+
+/** "R7" and "Realfagbygget R7" are one room. "Realfagbygget" alone is only the building. */
+function sameRoom(a = '', b = ''): boolean {
+  if (!a || !b || ONLINE.test(a) || ONLINE.test(b)) return false
+  const [less, more] = [tokens(a), tokens(b)].sort((x, y) => x.length - y.length).map((l) => l.map((w) => w.toLowerCase()))
+  return less.length > 0 && less.every((w) => more.includes(w)) && (less.length === more.length || less.some((w) => /\d/.test(w) || w.length === 1))
+}
 
 /** Whether two calendars mean the same lecture. In doubt they do not: one twice is better than one gone. */
 export function sameLecture(a: RawOccurrence, b: RawOccurrence): boolean {
   if (place(a) !== place(b) || a.allDay !== b.allDay) return false
   if (a.summary === b.summary) return true
-  if (a.allDay) return false
+  // A hand-in that is due when the lecture begins takes no time.
+  if (a.allDay || a.end !== b.end || a.end === a.start) return false
   const [one, two] = [classifyText(a.summary), classifyText(b.summary)]
-  const [mine, yours] = [groupIn(a.summary), groupIn(b.summary)]
-  if (mine && yours && mine !== yours) return false
-  if (one === two) return one !== 'other'
-  // "MATH2100 Calculus" for as long as the lecture is the lecture. A hand-in that is due then takes no time.
-  return (one === 'other' || two === 'other') && a.end === b.end && a.end > a.start
+  if (one !== two && one !== 'other' && two !== 'other') return false
+  const [mine, yours] = [saysMore(a.summary), saysMore(b.summary)]
+  if (mine.marks && yours.marks && mine.marks !== yours.marks) return false
+  if (sameRoom(a.location, b.location)) return true
+  // Lectures are numbered as they come, labs by the group.
+  return mine.words === yours.words && (mine.marks === yours.marks || one === 'lecture')
 }
+
+/** Finds the event in `list` that is `o` in another calendar. One with the same title goes first. */
+const twinOf = (list: RawOccurrence[], o: RawOccurrence) => list.find((x) => x.summary === o.summary) ?? list.find((x) => sameLecture(x, o))
 
 /** The visible calendars that already have some of the lectures in `feed`. */
 export function sameIn(doc: Doc, feeds: Feeds, feed: FeedData, now: number): Doc['calendars'] {
@@ -98,9 +151,10 @@ function carry(doc: Doc, from: RawOccurrence[], to: RawOccurrence[], out: TakeOv
   const there = byPlace(to)
   for (const o of from) {
     const here = there.get(place(o)!) ?? []
-    const same = here.find((x) => x.summary === o.summary) ?? here.find((x) => sameLecture(x, o))
+    const same = twinOf(here, o)
     if (!same) continue
     out.keys[occurrenceKey(o.uid, o.rid)] = occurrenceKey(same.uid, same.rid)
+    out.titles[o.summary] ??= same.summary
     const overlay = doc.overlays[overlayKey(o.uid, o.rid)]
     if (overlay) out.overlays[overlayKey(same.uid, same.rid)] = overlay
   }

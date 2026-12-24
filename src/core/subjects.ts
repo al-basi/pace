@@ -188,7 +188,7 @@ export function findSubject(subjects: Subject[], calendarId: string, text: strin
  * that is a label, like "Type: Lecture". The rest is prose and rooms: a lecture in the exam hall is no exam.
  */
 function kindOf(title: string, description = ''): Category {
-  const labels = description.split(/[\n;|]/).filter((line) => !line.includes('://') && line.trim().split(/\s+/).length <= 3)
+  const labels = description.split(/[\n;|]|,(?=\s*\p{L}[\p{L} ]*:)/u).filter((line) => !line.includes('://') && line.trim().split(/\s+/).length <= 3)
   return [title, ...labels].map(classifyText).find((c) => c !== 'other') ?? 'other'
 }
 

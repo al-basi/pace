@@ -280,3 +280,8 @@ describe('calendars from other programs', () => {
     }
   })
 })
+
+it('reads summer time south of the equator from the dates, when the file has no rule', () => {
+  const file = ['BEGIN:VCALENDAR', 'X-WR-TIMEZONE:America/Santiago', 'BEGIN:VTIMEZONE', 'TZID:Campus', 'BEGIN:STANDARD', 'DTSTART:20260405T000000', 'TZOFFSETFROM:-0300', 'TZOFFSETTO:-0400', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:20260906T000000', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0300', 'END:DAYLIGHT', 'END:VTIMEZONE', 'BEGIN:VEVENT', 'UID:a', 'DTSTART;TZID=Campus:20260615T100000', 'SUMMARY:x', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  expect(parseIcs(file).events[0].start.tz).toBe('America/Santiago')
+})
