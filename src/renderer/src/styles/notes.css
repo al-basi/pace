@@ -472,17 +472,21 @@
 }
 
 /* ---- The piles along the foot ---- */
+/* Chips stand in a grid, so two rows come out even instead of one wide chip under seven narrow ones. */
 .piles {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
   flex: none;
 }
 
+.piles.tall {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .pile {
   --pile-ink: var(--ink);
-  flex: 1 1 130px;
-  min-width: 110px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -544,6 +548,8 @@
  * Two edges behind are what make it a pile and not a card.
  */
 .pile.tall {
+  flex: 1 1 130px;
+  min-width: 110px;
   --sheet: color-mix(in srgb, var(--c) 24%, var(--surface));
   --sheet-far: color-mix(in srgb, var(--c) 18%, var(--surface));
   /* Each sheet is narrower than the one in front and has its own edge: shade alone is too close to tell. */

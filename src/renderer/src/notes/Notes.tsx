@@ -161,7 +161,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           {rest.length > 0 && <Older notes={rest} byMonth={!found} lit={lit} onOpen={(id) => setOpen({ id })} />}
         </div>
 
-        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} />
+        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} width={room.width} />
 
         {openNote && (
           <Sheet
@@ -296,20 +296,41 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
 
 const name = (x: string) => (x === 'Everything else' ? t('Everything else') : x)
 
+const CHIP_GAP = 8
+/** Under this a chip cannot hold even a short code, so rows grow no wider than they must. */
+const CHIP_ROOM = 150
+
+/** Chips per row, so that both rows come out even and there are never more than two. */
+function chipsPerRow(count: number, width: number): number {
+  const fit = Math.max(1, Math.floor((width + CHIP_GAP) / (CHIP_ROOM + CHIP_GAP)))
+  return Math.ceil(count / Math.min(2, Math.max(1, Math.ceil(count / fit))))
+}
+
+/** The full name where it fits, else the class code. Neither: the mark and the hover still name it. */
+function chipLabel(full: string, code: string | undefined, room: number): string {
+  const wide = (s: string) => s.length * 6.6 + 4
+  if (room >= wide(full)) return full
+  return code && room >= wide(code) ? code : ''
+}
+
 /** One pile per class along the foot, and one for everything else. */
-function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean }) {
+function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean; width: number }) {
   const { doc, tz, today, dispatch } = useStore()
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
   // Past six, a pile card would be too narrow to say anything, so they all become chips.
   const big = tall && all.length <= 6
+  const perRow = chipsPerRow(all.length, width)
+  // What a chip has left for a name once the mark, the count and the padding have had their share.
+  const room = (width - (perRow - 1) * CHIP_GAP) / perRow - 76
   // With no classes there is only "Everything else", and one pile says nothing.
   if (!doc.subjects.some((s) => !s.archived)) return null
   return (
-    <div className="piles" role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
+    <div className={cx('piles', big && 'tall')} style={big ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
       {all.map((p) => {
         const exam = p.subject?.examAt ? dayKey(p.subject.examAt, tz) : undefined
         const count = found ? p.found! : p.notes.length
+        const label = chipLabel(name(p.name), p.subject?.code, room)
         return (
           <button
             key={p.id}
@@ -331,8 +352,8 @@ function Piles({ notes, found, chosen, onChoose, tall, inert }: { notes: Note[];
           >
             <span className="pile-head">
               {p.subject ? <ClassMark s={p.subject} size={big ? 24 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
-              {!big && <b>{name(p.name)}</b>}
-              <i>{count || ''}</i>
+              {!big && label && <b>{label}</b>}
+              <i>{count}</i>
             </span>
             {big && (
               <>
