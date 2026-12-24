@@ -4,10 +4,10 @@
 // A note whose first line is a heading is a page. Then the side holds its steps instead of the
 // notes that go with it, and what has been written about it stands under its own text.
 
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Milestone, Pin, PinOff, Plus, Presentation, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, Link2, ListTodo, Milestone, Pin, PinOff, Plus, Presentation, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, withEarlier, type Words as NoteWords } from '../../../core/desk'
-import { backDays, noteParts, readThought, thoughtAction, type BackOn } from '../../../core/notes'
+import { backDays, looseTodos, noteParts, readThought, thoughtAction, type BackOn } from '../../../core/notes'
 import { aboutPage, dayOfTodo, madeOf, pageName, pagesOf, setPage, stepsOf, type DayOf, type Page } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
@@ -155,7 +155,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   const name = pageName(draft)
   const page: Page | undefined = name === undefined ? undefined : { note, name }
   const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz, nextOf), [doc.events, today, tz, nextOf])
-  const steps = useMemo(() => (name === undefined ? [] : stepsOf(note.id, doc.todos, dayOf)), [name, note.id, doc.todos, dayOf])
+  const steps = useMemo(() => stepsOf(note.id, doc.todos, dayOf), [note.id, doc.todos, dayOf])
   // Every other page, for a note to belong to. A page never belongs to itself.
   const others = useMemo(() => pagesOf(doc.notes).filter((p) => p.note.id !== note.id), [doc.notes, note.id])
   const belongs = others.find((p) => p.note.id === note.pageId)
@@ -213,7 +213,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             <IconButton
               label={t('Make it a to-do')}
               onClick={() => {
-                leaveFor({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } })
+                leaveFor({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}), ...(note.pageId ? { pageId: note.pageId } : {}) } })
               }}
             >
               <ListTodo size={16} />
@@ -235,7 +235,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
       </div>
 
       <aside className="beside">
-        {page && <Steps page={page} steps={steps} dayOf={dayOf} />}
+        {page && <Steps note={note} isPage steps={steps} dayOf={dayOf} />}
         <Menu
           label={t('Class')}
           buttonClass="beside-class"
@@ -277,6 +277,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
               : `${dayText(dayKey(note.createdAt, tz), today)} ${fmtTime(note.createdAt, tz, doc.settings.hour12)}`}
           </span>
         </p>
+        {!page && <Steps note={note} steps={steps} dayOf={dayOf} />}
         <div className="beside-back">
           <h2>{t('Bring it back')}</h2>
           <div>
@@ -317,9 +318,10 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
 /**
  * The steps of a page, beside its text: with a day first, then as they were added, and the
  * finished ones folded at the foot. They are ordinary to-dos, so a step can be dragged into
- * the calendar, given a class or ticked anywhere else in the app.
+ * the calendar, given a class or ticked anywhere else in the app. An ordinary note has to-dos
+ * the same way. One that exists already is offered while its words are typed.
  */
-function Steps({ page, steps, dayOf }: { page: Page; steps: Todo[]; dayOf: DayOf }) {
+function Steps({ note, isPage, steps, dayOf }: { note: Note; isPage?: boolean; steps: Todo[]; dayOf: DayOf }) {
   const { doc, today, dispatch } = useStore()
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -328,13 +330,14 @@ function Steps({ page, steps, dayOf }: { page: Page; steps: Todo[]; dayOf: DayOf
   const read = readThought(text, 'todo', doc.subjects, today)
   const add = () => {
     if (!read) return
-    dispatch(thoughtAction({ ...read, pageId: page.note.id }, newId(), Date.now()))
+    dispatch(thoughtAction({ ...read, pageId: note.id }, newId(), Date.now()))
     setText('')
   }
+  const same = looseTodos(text, doc.todos, doc.notes)
   const row = (x: Todo) => <TaskRow key={x.id} task={{ kind: 'todo', id: x.id, todo: x, subject: doc.subjects.find((s) => s.id === x.subjectId), ...(dayOf(x) ? { day: dayOf(x) } : {}) }} markClass />
   return (
     <div className="beside-steps">
-      <h2>{t('Steps')}</h2>
+      <h2>{isPage ? t('Steps') : t('To-dos')}</h2>
       <ul className="task-group">
         {left.map(row)}
         {open && done.map(row)}
@@ -350,13 +353,19 @@ function Steps({ page, steps, dayOf }: { page: Page; steps: Todo[]; dayOf: DayOf
         <input
           type="text"
           value={text}
-          aria-label={t('New step')}
-          placeholder={t('A step, and a day if it has one')}
+          aria-label={isPage ? t('New step') : t('New to-do')}
+          placeholder={isPage ? t('A step, and a day if it has one') : t('Add a to-do')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
         />
         {read?.dueOn && <span className="desk-adder-read">{dayText(read.dueOn, today)}</span>}
       </label>
+      {same.map((x) => (
+        <button key={x.id} type="button" className="beside-same" title={t('Use the to-do you have')} onClick={() => (dispatch({ type: 'todo/update', id: x.id, patch: { pageId: note.id } }), setText(''))}>
+          <Link2 size={16} />
+          <span>{x.title}</span>
+        </button>
+      ))}
     </div>
   )
 }

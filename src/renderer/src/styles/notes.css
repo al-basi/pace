@@ -180,6 +180,13 @@
   color: var(--ink-2);
 }
 
+.desk-adder-moment .new-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .desk-adder-moment:not(:empty) {
   padding: 0 0 8px 24px;
 }
@@ -1152,6 +1159,34 @@ button.card-chip:hover {
   color: var(--ink);
 }
 
+/* A to-do that exists already, offered under the line it is being typed in. */
+.beside-same {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.beside-same:hover {
+  background: var(--sunken);
+}
+
+.beside-same > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.beside-same > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .beside-steps .desk-adder {
   margin: 2px 0 0;
 }
@@ -1361,6 +1396,34 @@ li.editing > .check {
   min-height: 28px;
   padding: 2px 8px;
   font-size: var(--text-sm);
+}
+
+/* The page or note it goes with, as wide as the class beside it. */
+.note-pick {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.note-pick > .btn {
+  width: 100%;
+  min-height: 28px;
+  justify-content: flex-start;
+}
+
+.note-pick > .btn > svg {
+  flex: none;
+}
+
+.note-pick > .btn > span,
+.note-pick .menu button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-pick .menu {
+  width: 280px;
 }
 
 .class-tag {

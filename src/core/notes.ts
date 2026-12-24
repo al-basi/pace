@@ -2,14 +2,14 @@
 // Nothing here has folders. A note belongs to a class or to none, any #word in it
 // is a topic it can be found by, and a to-do is sorted by the day it is due.
 
-import { dayOfTodo, pageById, pagesOf, waitingSteps, type Page } from './pages'
-import { TICK, TOPIC, URL, bare, bareLine, levelOf, numbers, readText, titleAt } from './paper'
+import { dayOfTodo, pageName, pagesOf, waitingSteps } from './pages'
+import { TICK, TOPIC, URL, bare, bareLine, fold, levelOf, numbers, readText, titleAt } from './paper'
 import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
 import { hasWord } from './subjects'
 import { addDays, dayKey, diffDays } from './time'
 import type { NextOf } from './moments'
-import type { Deadline, Doc, Moment, Note, Subject, Todo } from './types'
+import type { Deadline, Doc, ID, Moment, Note, Subject, Todo } from './types'
 
 export interface Thought {
   kind: 'note' | 'todo'
@@ -78,7 +78,7 @@ export function thoughtAction({ kind, text, subjectId, dueOn, pageId, waits }: T
 
 // ---- To-dos and hand-ins, by when they are due ----
 
-export type Task = { kind: 'todo'; id: string; todo: Todo; subject?: Subject; day?: string; page?: Page } | { kind: 'handIn'; id: string; deadline: Deadline; subject: Subject; day: string }
+export type Task = { kind: 'todo'; id: string; todo: Todo; subject?: Subject; day?: string; about?: { id: ID; name: string } } | { kind: 'handIn'; id: string; deadline: Deadline; subject: Subject; day: string }
 export type TaskGroupId = 'late' | 'today' | 'week' | 'later' | 'open' | 'done'
 export interface TaskGroup {
   id: TaskGroupId
@@ -105,13 +105,21 @@ export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'not
   for (const todo of doc.todos) {
     if ((subjectId && todo.subjectId !== subjectId) || waiting.has(todo.id)) continue
     // Set aside for a day, it is on that day's list. A plan that has passed did not happen, so it is open again.
-    const page = pageById(todo.pageId, pages)
-    const task: Task = { kind: 'todo', id: todo.id, todo, subject: doc.subjects.find((s) => s.id === todo.subjectId), day: dayOf(todo), ...(page ? { page } : {}) }
+    const about = todo.pageId ? doc.notes.find((n) => n.id === todo.pageId) : undefined
+    const task: Task = { kind: 'todo', id: todo.id, todo, subject: doc.subjects.find((s) => s.id === todo.subjectId), day: dayOf(todo), ...(about ? { about: { id: about.id, name: noteName(about.text) } } : {}) }
     if (!todo.doneAt) put(task)
     else if (dayKey(todo.doneAt, tz) === today) groups.done.push(task)
   }
   for (const id of ['late', 'today', 'week', 'later'] as const) groups[id].sort((a, b) => (a.day! < b.day! ? -1 : a.day! > b.day! ? 1 : 0))
   return (Object.keys(groups) as TaskGroupId[]).filter((id) => groups[id].length).map((id) => ({ id, tasks: groups[id] }))
+}
+
+/** Open to-dos that say what is typed and go with no note yet, for one to be taken instead of written twice. */
+export function looseTodos(text: string, todos: Todo[], notes: Note[], most = 3): Todo[] {
+  const words = fold(text).split(/\s+/).filter(Boolean)
+  if (words.join('').length < 3) return []
+  const known = new Set(notes.map((n) => n.id))
+  return todos.filter((x) => !x.doneAt && !(x.pageId && known.has(x.pageId)) && words.every((w) => fold(x.title).includes(w))).slice(0, most)
 }
 
 // ---- Notes, by class ----
@@ -139,6 +147,9 @@ export function noteGroups(all: Note[], subjects: Subject[], today: string): Not
     { id: 'loose', notes: rest.filter((n) => !n.subjectId || !known.has(n.subjectId)) }
   ].filter((g) => g.notes.length)
 }
+
+/** What a note is called where there is room for one line: the page's name, or its first words. */
+export const noteName = (text: string): string => pageName(text) ?? bareLine(text.split('\n').find((l) => l.trim())?.trim() ?? '')
 
 /** The first line is the title when there is more under it. `from` is the line of the note the body starts on. */
 export function noteParts(text: string): { title?: string; body: string; from: number } {

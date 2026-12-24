@@ -212,8 +212,11 @@ export interface MenuItem {
   checked?: boolean
 }
 
-export function Menu({ items, label, children, buttonClass, className }: { items: MenuItem[]; label: string; children?: ReactNode; buttonClass?: string; className?: string }) {
+/** With `find` there is a field on top, and `items` is asked for what answers to its words. */
+export function Menu({ items, find, label, children, buttonClass, className }: { label: string; children?: ReactNode; buttonClass?: string; className?: string } & ({ items: MenuItem[]; find?: undefined } | { items(words: string): MenuItem[]; find: string })) {
   const [open, setOpen] = useState(false)
+  const [words, setWords] = useState('')
+  const rows = !open ? [] : typeof items === 'function' ? items(words) : items
   const ref = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const button = () => ref.current?.querySelector('button')
@@ -224,9 +227,11 @@ export function Menu({ items, label, children, buttonClass, className }: { items
     ;(el as HTMLElement & { showPopover(): void }).showPopover()
     const at = button()!.getBoundingClientRect()
     const below = at.bottom + 4
-    el.style.left = `${Math.max(8, Math.min(at.right, window.innerWidth - 8) - el.offsetWidth)}px`
+    // In line with the right edge of its button. One with a field is wide, and lines up on the left.
+    const left = find ? Math.min(at.left, window.innerWidth - 8 - el.offsetWidth) : Math.min(at.right, window.innerWidth - 8) - el.offsetWidth
+    el.style.left = `${Math.max(8, left)}px`
     el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 ? Math.max(8, at.top - 4 - el.offsetHeight) : below}px`
-    el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+    el.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus({ preventScroll: true })
   }, [open])
   useEffect(() => {
     if (!open) return
@@ -243,12 +248,25 @@ export function Menu({ items, label, children, buttonClass, className }: { items
     setOpen(false)
     button()?.focus()
   }, open)
+  const pick = (it: MenuItem) => {
+    setOpen(false)
+    setWords('')
+    // The field that had the keyboard is gone with the menu.
+    if (find) button()?.focus()
+    it.onSelect()
+  }
   const arrows = (e: React.KeyboardEvent) => {
+    // While words are typed, Enter takes the first that answers.
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+      e.preventDefault()
+      const first = rows.find((it) => !it.disabled)
+      return words.trim() && first ? pick(first) : undefined
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (e.key === 'Tab') setOpen(false)
     if (!step) return
     e.preventDefault()
-    const all = [...menu.current!.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    const all = [...menu.current!.querySelectorAll<HTMLElement>('input, button:not(:disabled)')]
     all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus()
   }
   return (
@@ -264,21 +282,20 @@ export function Menu({ items, label, children, buttonClass, className }: { items
       )}
       {open && (
         <div ref={menu} className="menu" role="menu" onKeyDown={arrows} {...{ popover: 'manual' }}>
-          {items.map((it) => (
+          {find && <input type="text" value={words} placeholder={find} aria-label={find} onChange={(e) => setWords(e.target.value)} />}
+          {rows.map((it, i) => (
             <button
-              key={it.label}
+              key={find ? i : it.label}
               type="button"
               role="menuitem"
               disabled={it.disabled}
               className={cx(it.danger && 'danger', it.checked && 'checked')}
-              onClick={() => {
-                setOpen(false)
-                it.onSelect()
-              }}
+              onClick={() => pick(it)}
             >
               {it.label}
             </button>
           ))}
+          {find && !rows.length && <p>{t('Nothing by those words.')}</p>}
         </div>
       )}
     </div>

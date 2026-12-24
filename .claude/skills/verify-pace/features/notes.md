@@ -47,6 +47,7 @@ node .claude/skills/verify-pace/check.cjs notes
 - **Capture.** `key('5')` puts the keyboard in `.new-note .paper-write`. `.new-read` says how the line is understood.
 - **Open one.** Click a `.card`, or arrow to it and press Enter. `.sheet` appears over the desk; `Escape` puts it back. `Alt+Up` and `Alt+Down` step to the next.
 - **Tick.** The `.check` in a `.tick` row, on the card or on the sheet.
+- **To-dos and notes together.** `journeys/todos-and-notes.cjs`: a to-do is tied to a page or note from its own row (`.note-pick`), while it is typed (`.new-page`), and beside the open note (`.beside-steps`), where one that exists is offered (`.beside-same`).
 - **Crowded lines.** `journeys/desk-crowded.cjs --size=900x620`: the words keep their room and the tools cover only the time.
 - **Piles.** `.pile` in the right column (`.desk-side`), or at the foot of the desk where the window is too narrow for one. Press it again to see everything.
 - **Find.** `.finder input` in the header for notes; `key('k', 'control')` then `.find .quick-option` for everything.

@@ -2,11 +2,11 @@
 // to-dos on one side and your pages and classes on the other. One press opens a note into a
 // large sheet.
 
-import { Hash, Milestone, NotebookPen, Plus } from 'lucide-react'
+import { Hash, Milestone, NotebookPen, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LOOSE, findNotes, fold, lectureNow, listByDay, noteLectures, noteWords, pileOf, piles, withEarlier } from '../../../core/desk'
 import { hasTopic, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
-import { aboutPages, dayOfTodo, deskPages, madeOf, pagesOf, type DeskPage, type Page } from '../../../core/pages'
+import { aboutPages, dayOfTodo, deskPages, guessPage, madeOf, pagesOf, type DeskPage, type Page } from '../../../core/pages'
 import { MONTHS, dayKey, fmtDayShort, fmtTime } from '../../../core/time'
 import type { ID, Note } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -479,6 +479,9 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
   const named = read?.subjectId ?? subject?.id
   const guess = useMomentGuess(read, named)
   const { moment, again } = guess
+  const [noPage, setNoPage] = useState(false)
+  const pages = useMemo(() => pagesOf(doc.notes), [doc.notes])
+  const page = read && !noPage ? guessPage(read.text, pages) : undefined
   // Waiting for a class's own event says which class it is about.
   const s = doc.subjects.find((x) => x.id === (named ?? (moment && 'subjectId' in moment ? moment.subjectId : undefined)))
   const field = useRef<HTMLInputElement>(null)
@@ -494,13 +497,14 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
         placeholder={t('Add a to-do')}
         onChange={(e) => {
           setText(e.target.value)
-          if (!e.target.value.trim()) again()
+          if (!e.target.value.trim()) (again(), setNoPage(false))
         }}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !read) return
           e.preventDefault()
-          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}), waits: moment }, newId(), Date.now()))
+          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}), pageId: page?.note.id, waits: moment }, newId(), Date.now()))
           setText('')
+          setNoPage(false)
           again()
         }}
       />
@@ -511,6 +515,15 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
     </label>
     <div className="desk-adder-moment" aria-live="polite">
       <MomentGuess guess={guess} onDone={() => field.current?.focus()} />
+      {page && (
+        <span className="new-page">
+          <Milestone size={15} />
+          <span>{page.name}</span>
+          <IconButton label={t('Not about {name}', { name: page.name })} onClick={() => (setNoPage(true), field.current?.focus())}>
+            <X size={13} />
+          </IconButton>
+        </span>
+      )}
     </div>
     </>
   )

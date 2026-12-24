@@ -676,6 +676,19 @@ input.panel-title:hover {
   background: var(--sunken);
 }
 
+.menu input {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+.menu p {
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 .menu button.danger {
   color: var(--danger);
 }
