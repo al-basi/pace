@@ -49,7 +49,11 @@ export function momentName(m: Moment, next: Occurrence, subjects: Subject[]): st
 /** The same word, or with an ending on it: "lab" and "labben", "class" and "classes". */
 const same = (name: string, said: string) => said === name || stem(said) === stem(name) || (name.length > 2 && said.startsWith(name) && said.length - name.length <= 3)
 
-/** Words written with a capital inside the line, where only a name has one. */
+/**
+ * Words written with a capital inside the line, where only a name has one. The word a title
+ * begins with is none of them: German and its like give every noun a capital, so "Treffen mit
+ * Frau Weber" would lend its "Treffen" to every line that says the word.
+ */
 const namesIn = (text: string): Set<string> => new Set([...text.matchAll(/(?<=[\p{L}\p{N},;:)]\s+)\p{Lu}\p{L}{2,}/gu)].map((m) => fold(m[0])))
 
 /** An event as it is asked for: the words of its name, without its class. */
@@ -74,7 +78,8 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
       moment: s ? { subjectId: s.id, category: o.category } : { calendarId: o.calendarId, title: o.title },
       ...(s ? { subjectId: s.id } : {}),
       words,
-      names: s ? new Set() : namesIn(`x ${o.title}`)
+      // A title of one word stands for itself, so it counts as a name of its own.
+      names: s ? new Set() : namesIn(words.length === 1 ? `x ${o.title}` : o.title)
     })
   }
   return [...out.values()]

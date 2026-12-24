@@ -44,6 +44,14 @@ describe('the moment a line waits for', () => {
     expect(all('Ask what is on the exam at the lecture')).toEqual([{ subjectId: 'm', category: 'lecture' }, { subjectId: 'p', category: 'lecture' }])
     expect(all('Ask what is on the exam at the lecture', 'p')).toEqual([{ subjectId: 'p', category: 'lecture' }])
   })
+  it('reads a name in the middle of a title, never the word the event starts with', () => {
+    // German writes every noun with a capital, so the first word of a title is no name at all.
+    const own = [at('Treffen mit Frau Weber', 2), at('Chor', 3)]
+    const said = (text: string) => guessMoments(text, own, [], NOW)
+    expect(said('Das Treffen der Fachschaft vorbereiten')).toEqual([])
+    expect(said('Protokoll vom Treffen tippen')).toEqual([])
+    expect(said('Frau Weber nach dem Formular fragen')).toEqual([{ calendarId: 'life', title: 'Treffen mit Frau Weber' }])
+  })
   it('knows a language it was never told about', () => {
     const own = [at('Trening med laget', 1), at('Veiledning', 2)]
     expect(guessMoments('Ta med skjemaet til veiledningen', own, [], NOW)).toEqual([{ calendarId: 'life', title: 'Veiledning' }])
