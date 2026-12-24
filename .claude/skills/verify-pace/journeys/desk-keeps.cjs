@@ -73,12 +73,28 @@ module.exports = async (d) => {
   await js(`document.querySelector('.sheet .paper-write').focus()`)
   await key('End', ['control'])
   await write('\nlast words')
-  await wait(1500)
   await press('.sheet [aria-label="Delete"]')
   await wait(400)
   check('deleting a note from the sheet deletes it', !(await doc()).notes.some((n) => n.id === open.id))
   await js('window.pace.undo()')
   await wait(400)
   check('undoing the delete brings back the words of the sitting', (await doc()).notes.find((n) => n.id === open.id)?.text.includes('last words'), JSON.stringify((await doc()).notes.find((n) => n.id === open.id)?.text.slice(-20)))
+
+  // ---- 6. A note cleared to be written again is not taken away in the pause ----
+  await js(`[...document.querySelectorAll('.desk-grid .card')].find((c) => c.textContent.includes('written in the sitting')).click()`)
+  await wait(500)
+  await js(`document.querySelector('.sheet .paper-write').focus()`)
+  await js(`document.execCommand('selectAll')`)
+  await key('Backspace')
+  await wait(300)
+  check('the note is cleared', (await paperText('.sheet')).trim() === '', JSON.stringify(await paperText('.sheet')))
+  await wait(1700)
+  check('a cleared note stays open while you think', (await js(`!!document.querySelector('.sheet')`)) && (await doc()).notes.some((n) => n.id === open.id))
+  if (await js(`!!document.querySelector('.sheet')`)) {
+    await write('written again')
+    await key('Escape')
+    await wait(400)
+    check('what is written in its place is kept', (await doc()).notes.find((n) => n.id === open.id)?.text === 'written again', JSON.stringify((await doc()).notes.find((n) => n.id === open.id)?.text))
+  }
   await shot('desk-keeps')
 }

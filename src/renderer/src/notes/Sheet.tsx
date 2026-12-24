@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, type BackOn } from '../../../core/notes'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
+import type { Action } from '../../../core/reducer'
 import type { ID, Note } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { ClassMark } from '../ClassMark'
@@ -54,7 +55,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
     const { draft: text, note: n } = latest.current
     if (gone.current || text === saved.current) return
     saved.current = text
-    // Rubbed out to nothing, the note goes. That is one undoable step of its own.
+    // Left with nothing on it, the note goes. That is one undoable step of its own.
     if (!text.trim()) return dispatch({ type: 'note/remove', id: n.id })
     dispatch({ type: 'note/update', id: n.id, patch: { text }, sitting: sitting.current })
   }
@@ -69,7 +70,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // A pause in the writing is when it is worth saving: a key press never waits for it.
   useEffect(() => {
     if (draft === saved.current) return
-    const timer = window.setTimeout(() => save.current(), 1200)
+    // Cleared to be written again, a note waits: only leaving it empty takes it away.
+    const timer = window.setTimeout(() => latest.current.draft.trim() && save.current(), 1200)
     return () => window.clearTimeout(timer)
   }, [draft])
   // The note changed somewhere else: the assistant, an undo, another window. Words waiting
@@ -117,6 +119,13 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   const lecture = useMemo(() => lectureOf(note, all), [note, all])
   const related = useMemo(() => relatedNotes(note, doc.notes, words, lectures), [note, doc.notes, words, lectures])
   const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
+  /** Leaves the sheet for good. The last words are saved first, so that undo brings them back too. */
+  const leaveFor = (action: Action) => {
+    if (draft.trim()) save.current()
+    gone.current = true
+    onClose()
+    dispatch(action)
+  }
   const isBack = !!note.showOn && note.showOn <= today
 
   return (
@@ -151,10 +160,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             <IconButton
               label={t('Make it a to-do')}
               onClick={() => {
-                // The to-do carries the words, so the sitting has nothing left to write back.
-                gone.current = true
-                onClose()
-                dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } })
+                leaveFor({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: draft.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } })
               }}
             >
               <ListTodo size={16} />
@@ -162,10 +168,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             <IconButton
               label={t('Delete')}
               onClick={() => {
-                // Written back after this, the words would land on a note that is no longer there.
-                gone.current = true
-                onClose()
-                dispatch({ type: 'note/remove', id: note.id })
+                leaveFor({ type: 'note/remove', id: note.id })
               }}
             >
               <Trash2 size={16} />

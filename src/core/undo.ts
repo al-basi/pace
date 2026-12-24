@@ -1,7 +1,7 @@
 // Undo reverses what one action changed and leaves everything that happened since
 // alone: a suggestion that arrived later, a calendar hidden meanwhile, a new message.
 
-import type { Action } from './reducer'
+import { reduce, type Action } from './reducer'
 import type { Doc } from './types'
 
 /**
@@ -18,6 +18,28 @@ export const carriesOn = (last: Action | undefined, next: Action): boolean =>
   last.sitting === next.sitting &&
   Object.keys(last.patch).join() === 'text' &&
   Object.keys(next.patch).join() === 'text'
+
+/** One step back. */
+export interface UndoEntry {
+  label: string
+  before: Doc
+  after: Doc
+  /** What made it, so that a change carrying on from it folds into it. */
+  action: Action
+}
+
+/**
+ * Puts a step on the stack, or folds it into the one it carries on from. Folding adds that
+ * change alone: whatever else arrived between two saves of a sitting is not part of it.
+ */
+export function remember(stack: UndoEntry[], entry: UndoEntry): void {
+  const last = stack[stack.length - 1]
+  if (last && carriesOn(last.action, entry.action)) {
+    last.after = reduce(last.after, entry.action)
+    last.action = entry.action
+  } else stack.push(entry)
+  if (stack.length > 100) stack.shift()
+}
 
 type Item = { id: string }
 type Rec = Record<string, unknown>

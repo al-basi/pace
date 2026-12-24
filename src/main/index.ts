@@ -11,7 +11,7 @@ import { currentConversation } from '../core/conversations'
 import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
-import { carriesOn, travel } from '../core/undo'
+import { remember, travel, type UndoEntry } from '../core/undo'
 import { suggestSubjects } from '../core/subjects'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { runTool } from '../core/tools'
@@ -86,13 +86,6 @@ const today = () => dayKey(Date.now(), doc?.settings.timezone ?? 'Europe/Oslo')
 
 // ---- State, undo and broadcasting -------------------------------------------------
 
-interface UndoEntry {
-  label: string
-  before: Doc
-  after: Doc
-  /** What made it, so that a change carrying on from it folds into it. */
-  action: Action
-}
 const undoStack: UndoEntry[] = []
 const redoStack: UndoEntry[] = []
 
@@ -116,11 +109,7 @@ function dispatch(action: Action, internal = false): void {
   doc = next.subjects !== before.subjects || next.canvas !== before.canvas ? applyCanvas(next, canvasSnapshot) : next
   const label = internal ? null : undoLabel(action)
   if (label) {
-    const last = undoStack[undoStack.length - 1]
-    // A sitting at an open note is saved as it is written. All of it is one step back.
-    if (last && carriesOn(last.action, action)) (last.after = next), (last.action = action)
-    else undoStack.push({ label, before, after: next, action })
-    if (undoStack.length > 100) undoStack.shift()
+    remember(undoStack, { label, before, after: next, action })
     redoStack.length = 0
   }
   if (action.type === 'settings/update') applySettings()

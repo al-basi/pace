@@ -3,7 +3,7 @@ import { defaultDoc } from '../src/core/defaults'
 import { reduce, type Action } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
 import type { Doc, LocalEvent, Proposal } from '../src/core/types'
-import { carriesOn, travel } from '../src/core/undo'
+import { carriesOn, remember, travel, type UndoEntry } from '../src/core/undo'
 
 const start = (): Doc => {
   const d = defaultDoc('2026-12-22')
@@ -70,6 +70,25 @@ describe('undo', () => {
 })
 
 describe('one sitting at a note is one step back', () => {
+  it('leaves alone what arrived between two saves of it', () => {
+    const stack: UndoEntry[] = []
+    const act = (doc: Doc, action: Action) => {
+      const after = reduce(doc, action)
+      remember(stack, { label: 'Note changed', before: doc, after, action })
+      return after
+    }
+    const note = run(start(), { type: 'note/add', note: { id: 'n1', text: 'a', createdAt: 1 } })
+    const first = act(note, { type: 'note/update', id: 'n1', patch: { text: 'ab' }, sitting: 's1' })
+    // Canvas brings a hand-in, which is no step of its own.
+    const arrived = reduce(first, { type: 'event/add', event: event('new') })
+    const second = act(arrived, { type: 'note/update', id: 'n1', patch: { text: 'abc' }, sitting: 's1' })
+    expect(stack).toHaveLength(1)
+    const back = travel(second, stack[0].after, stack[0].before)
+    expect(back.notes[0].text).toBe('a')
+    expect(back.events.map((e) => e.id)).toEqual(['new'])
+    expect(travel(back, stack[0].before, stack[0].after).notes[0].text).toBe('abc')
+  })
+
   const write = (id: string, text: string, sitting?: string) => ({ type: 'note/update' as const, id, patch: { text }, ...(sitting ? { sitting } : {}) })
 
   it('carries on from the save before it in the same sitting', () => {
