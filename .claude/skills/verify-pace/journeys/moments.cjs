@@ -21,11 +21,13 @@ module.exports = async (d) => {
   const lab = await last()
   check('kept, it waits for the lab and belongs to the class', lab.waits?.category === 'lab' && lab.subjectId === lab.waits.subjectId && !lab.dueOn, lab)
   const row = () => js(`[...document.querySelectorAll('.task-group li')].find((x) => x.innerText.includes('goggles'))?.innerText ?? ''`)
-  check('the list says what it waits for, and the day', /Lab/.test(await row()) && /day|Tomorrow|\d/.test((await row()).split('Lab')[1]), await row())
+  check('the list gives it the day, and does not say again what the line says', /day|Tomorrow|\d/.test((await row()).split('lab')[1]) && !/Lab/.test(await row()), await row())
 
   await field('Ask about 3b in the exercise class')
   const choices = await js(`document.querySelectorAll('.new-moment.choice').length`)
   check('two classes that fit are a question', choices === 2, await under())
+  const said = (await under()).split('\n').filter(Boolean)
+  check('and each says its class in words', said.length === 2 && said.every((x) => /^[A-Z]{3,}\d+ /.test(x)) && said[0] !== said[1], said)
   await shot('2-which')
   await press('.new-moment.choice', 'Exercise class')
   await wait(300)
@@ -38,6 +40,8 @@ module.exports = async (d) => {
   await field('Pay the fee at football practice')
   await press('.new-moment button', 'Not for')
   await wait(200)
+  await type(' ')
+  await wait(150)
   check('a guess can be refused', !(await under()), await under())
   await key('Enter')
   await wait(400)
@@ -83,9 +87,14 @@ module.exports = async (d) => {
   check('Today says what was kept for the event', /Ask about 3b/.test(await js(`[...document.querySelectorAll('.row-kept')].map((x) => x.innerText).join()`)))
   await shot('5-home')
 
+  // With no more of them ahead it stays in the list, says so, and can still be set free.
+  await d.act({ type: 'todo/add', todo: { id: 'gone', title: 'Return the key', createdAt: Date.now(), waits: { calendarId: 'nowhere', title: 'Choir' } } })
+
   // Why it stands where it does can be taken away again.
   await press('.rail button', 'Notes')
   await wait(700)
+  const gone = await js(`[...document.querySelectorAll('.task-group li')].find((x) => x.innerText.includes('Return the key'))?.innerText ?? ''`)
+  check('one with nothing left to wait for says so', /Choir, none ahead/.test(gone), gone)
   await press('.task-group .row-title', 'Bring the goggles')
   await wait(300)
   await shot('4-edit')

@@ -16,6 +16,9 @@ export interface Reminder {
   day: string
 }
 
+/** A notification has room for a line or three under the time. */
+const few = (titles: string[]): string[] => (titles.length > 3 ? [...titles.slice(0, 2), `and ${titles.length - 2} more`] : titles)
+
 /** Long leads are rounded down to what people say: "in 2 days", "tomorrow", "in 3 hours". */
 function away(from: number, to: number, tz: string): string {
   const days = diffDays(dayKey(from, tz), dayKey(to, tz))
@@ -36,11 +39,11 @@ export const LONGEST_LEAD = 7 * DAY
 export function remindersDue(doc: Doc, occurrences: Occurrences, after: number, now: number): Reminder[] {
   const { timezone: tz, hour12, reminders } = doc.settings
   const out: (Reminder & { start: number })[] = []
-  const add = (lead: number | null, start: number, title: string, body: string[]) => {
+  const add = (lead: number | null, start: number, title: string, body: string[], bring: string[] = []) => {
     if (lead === null) return
     const at = start - lead * MIN
     if (at <= after || at > now || (start < now && lead > 0)) return
-    out.push({ at, start, title, body: body.filter(Boolean).join(', '), day: dayKey(start, tz) })
+    out.push({ at, start, title, body: [body.filter(Boolean).join(', '), ...bring].join('\n'), day: dayKey(start, tz) })
   }
   const shown = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
   const hidden = new Map(doc.subjects.map((s) => [s.id, s.hide ?? []]))
@@ -55,7 +58,7 @@ export function remindersDue(doc: Doc, occurrences: Occurrences, after: number, 
   }
   for (const o of occurrences) {
     if (o.allDay || o.done || !shown.has(o.calendarId) || (o.subjectId && hidden.get(o.subjectId)?.includes(o.category))) continue
-    add(reminders.events, o.start, o.title, [...waitingFor(o, doc.todos, upcoming).map((x) => x.title), `${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''])
+    add(reminders.events, o.start, o.title, [`${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''], few(waitingFor(o, doc.todos, upcoming).map((x) => x.title)))
   }
   for (const s of doc.subjects) {
     if (s.archived) continue

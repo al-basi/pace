@@ -6,7 +6,7 @@
 
 import { fold, stem, wordsIn } from './desk'
 import { shortTitle } from './subjects'
-import type { ID, Moment, Occurrence, Subject, Todo } from './types'
+import type { Category, ID, Moment, Occurrence, Subject, Todo } from './types'
 
 const sameTitle = (a: string, b: string) => fold(a).trim() === fold(b).trim()
 
@@ -36,6 +36,17 @@ export function attended(occurrences: Occurrence[], calendars: { id: ID; visible
   })
 }
 
+const KINDS: Record<Category, string> = { lecture: 'lecture', exercise: 'exercise class', lab: 'lab', seminar: 'seminar', exam: 'exam', study: 'study session', other: 'event' }
+
+/** What it was waiting for, when the calendar holds no more of them to take the name from. */
+export const goneName = (m: Moment): string => ('title' in m ? m.title : KINDS[m.category])
+
+/** The line says it already: "Ask about 3b in the exercise class" needs no "Exercise class" under it. */
+export const saysMoment = (line: string, name: string): boolean => {
+  const said = wordsIn(line)
+  return wordsIn(name).every((w) => said.some((x) => same(w, x)))
+}
+
 /** What the moment is called beside the mark of its class: "Exercise class", "Work at the café". */
 export function momentName(m: Moment, next: Occurrence, subjects: Subject[]): string {
   if ('title' in m) return m.title
@@ -54,7 +65,7 @@ const same = (name: string, said: string) => said === name || stem(said) === ste
  * begins with is none of them: German and its like give every noun a capital, so "Treffen mit
  * Frau Weber" would lend its "Treffen" to every line that says the word.
  */
-const namesIn = (text: string): Set<string> => new Set([...text.matchAll(/(?<=[\p{L}\p{N},;:)]\s+)\p{Lu}\p{L}{2,}/gu)].map((m) => fold(m[0])))
+const namesIn = (text: string): Set<string> => new Set([...text.matchAll(/(?<=[\p{L}\p{N},;:.)]\s+)\p{Lu}\p{L}{2,}/gu)].map((m) => fold(m[0])))
 
 /** An event as it is asked for: the words of its name, without its class. */
 interface Kind {
@@ -72,7 +83,8 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
     const key = s ? `${s.id} ${o.category} ${fold(o.title)}` : `${o.calendarId} ${fold(o.title)}`
     if (out.has(key)) continue
     const own = new Set(s ? wordsIn(`${s.code} ${s.name}`) : [])
-    const words = wordsIn(shortTitle(o.title, s)).filter((w) => !own.has(w) && !/^\d+$/.test(w))
+    // Groups, rooms and what stands in brackets are not what anybody calls it.
+    const words = wordsIn(shortTitle(o.title, s).replace(/\([^)]*\)/g, ' ')).filter((w) => !own.has(w) && !/\d/.test(w))
     if (!words.length) continue
     out.set(key, {
       moment: s ? { subjectId: s.id, category: o.category } : { calendarId: o.calendarId, title: o.title },

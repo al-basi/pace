@@ -3,7 +3,7 @@
 
 import { CalendarClock, X } from 'lucide-react'
 import { useState } from 'react'
-import { keyOf, momentName } from '../../../core/moments'
+import { goneName, keyOf, momentName } from '../../../core/moments'
 import type { Thought } from '../../../core/notes'
 import { dayKey } from '../../../core/time'
 import type { Moment } from '../../../core/types'
@@ -22,23 +22,36 @@ export function useMomentText() {
   }
 }
 
+/** Why a kept to-do stands where it does: the name, or that there is nothing left to wait for. */
+export function useWaits() {
+  const text = useMomentText()
+  return (m: Moment | undefined) => {
+    if (!m) return undefined
+    const said = text(m)
+    const name = said ? said.name : goneName(m)
+    return { name: name[0].toUpperCase() + name.slice(1), gone: !said }
+  }
+}
+
 /** More than this is not a question but a list, and the line could name the class instead. */
 const CHOICES = 3
 
 /** The guess for a line being written. A to-do with a day of its own waits for nothing. */
 export function useMomentGuess(read: Thought | null | undefined, subjectId?: string) {
   const { guessMoments } = useStore()
-  const [refused, setRefused] = useState(false)
+  /** What was said no to. Another line, another guess. */
+  const [refused, setRefused] = useState('')
   const [picked, setPicked] = useState('')
-  const found = !refused && read?.kind === 'todo' && !read.dueOn ? guessMoments(read.text, subjectId) : []
+  const all = read?.kind === 'todo' && !read.dueOn ? guessMoments(read.text, subjectId) : []
+  const found = all.map(keyOf).join() === refused ? [] : all
   // Several are only a question. Not answered, the to-do is kept like any other.
   const moment = found.length === 1 ? found[0] : found.find((m) => keyOf(m) === picked)
   return {
     moment,
     choices: !moment && found.length <= CHOICES ? found : [],
     pick: (m: Moment) => setPicked(keyOf(m)),
-    refuse: () => (setRefused(true), setPicked('')),
-    again: () => (setRefused(false), setPicked(''))
+    refuse: () => (setRefused(all.map(keyOf).join()), setPicked('')),
+    again: () => (setRefused(''), setPicked(''))
   }
 }
 
@@ -49,10 +62,8 @@ export function MomentGuess({ guess, onDone }: { guess: ReturnType<typeof useMom
     const said = text(m)
     return said && t('{name}, {day}', { name: said.name, day: said.day })
   }
-  const mark = (m: Moment) => {
-    const s = 'subjectId' in m ? subjects.get(m.subjectId) : undefined
-    return s && <ClassMark s={s} size={16} plain />
-  }
+  /** Two of them can have the same name on the same day, and a mark is not read aloud: the class is said in words. */
+  const which = (m: Moment) => ('subjectId' in m ? subjects.get(m.subjectId) : undefined)
   if (guess.moment)
     return (
       <span className="new-moment">
@@ -65,8 +76,8 @@ export function MomentGuess({ guess, onDone }: { guess: ReturnType<typeof useMom
     )
   return guess.choices.map((m) => (
     <button key={keyOf(m)} type="button" className="new-moment choice" onClick={() => (guess.pick(m), onDone())}>
-      {mark(m)}
-      <span>{line(m)}</span>
+      {which(m) && <ClassMark s={which(m)!} size={16} plain />}
+      <span>{[which(m)?.code || which(m)?.name, line(m)].filter(Boolean).join(' ')}</span>
     </button>
   ))
 }

@@ -1,8 +1,9 @@
 // One line of a to-do list. Clicking its text opens it for editing: words, class, day, and time set aside.
 
-import { CalendarPlus, FileUp, X } from 'lucide-react'
+import { CalendarClock, CalendarPlus, FileUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openTime } from '../../../core/freetime'
+import { saysMoment } from '../../../core/moments'
 import type { Task } from '../../../core/notes'
 import type { Page } from '../../../core/pages'
 import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
@@ -14,7 +15,7 @@ import { t } from '../i18n'
 import { usePlanner } from '../planning'
 import { useStore } from '../store'
 import { Check, IconButton, Menu, colorVar, cx } from '../ui'
-import { useMomentText } from './moment'
+import { useWaits } from './moment'
 
 const QUARTER = 15 * MIN
 
@@ -136,7 +137,7 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
   const { doc, tz, today, dispatch } = useStore()
   const ui = useUi()
   const findTime = useFindTime()
-  const momentText = useMomentText()
+  const waitsFor = useWaits()
   const [editing, setEditing] = useState(!!open)
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -149,7 +150,7 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
     if (editing) row.current?.scrollIntoView({ block: 'nearest' })
   }, [editing])
   const event = doc.events.find((e) => e.id === todo.eventId)
-  const waits = todo.waits && !todo.dueOn && !todo.doneAt ? momentText(todo.waits) : undefined
+  const waits = todo.dueOn || todo.doneAt ? undefined : waitsFor(todo.waits)
   const planned = event && !event.allDay ? event : null
   const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'waits'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
   const check = <Check small checked={!!todo.doneAt} onChange={(done) => dispatch({ type: 'todo/done', id: todo.id, done, at: Date.now() })} />
@@ -197,8 +198,13 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
             {page.name}
           </button>
         )}
-        {/* And one that waits for an event says which, or nobody knows why it stands on that day. */}
-        {waits && <span className="row-page">{waits.name}</span>}
+        {/* One that waits for an event says which, unless its own words do, or nobody knows why it stands there. */}
+        {waits && (waits.gone || !saysMoment(todo.title, waits.name)) && (
+          <span className="row-page row-waits">
+            <CalendarClock size={12} />
+            {waits.gone ? t('{name}, none ahead', { name: waits.name }) : waits.name}
+          </span>
+        )}
       </div>
       {!hideClass && subject && <ClassTag s={subject} mark={markClass} />}
       {planned && !(todo.dueOn && planned.end < Date.now()) ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attended, guessMoments, momentName, nextOf, waitingFor } from '../src/core/moments'
+import { attended, guessMoments, momentName, nextOf, saysMoment, waitingFor } from '../src/core/moments'
 import { makeBackup, readBackup } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { dayOfTodo } from '../src/core/pages'
@@ -95,6 +95,15 @@ describe('a to-do that waits', () => {
     const left = attended(events, cals, [{ ...subjects[0], hide: ['exercise'] }, { ...subjects[1], archived: true }])
     expect(left.map((o) => o.title)).toEqual(['MATH2100 Calculus 3 - Lecture'])
   })
+  it('is not said again under a line that says it', () => {
+    expect(saysMoment('Ask about 3b in the exercise class', 'Exercise class')).toBe(true)
+    expect(saysMoment('Ask Nguyen about the form', 'Supervision with Nguyen')).toBe(false)
+  })
+  it('is found by its name when the title is full of rooms and groups', () => {
+    const own = [at('PHYS1250 Lab 3 (Room B214, Hassan)', 1, 'lab', 'p'), at('Samtale med Dr. Osei', 2)]
+    expect(guessMoments('Bring the goggles to the lab', own, subjects, NOW)).toEqual([{ subjectId: 'p', category: 'lab' }])
+    expect(guessMoments('Ask Dr. Osei for a letter', own, subjects, NOW)).toEqual([{ calendarId: 'life', title: 'Samtale med Dr. Osei' }])
+  })
   it('is named without its class, which has a mark beside it', () => {
     const m = events[1]
     expect(momentName(waits, m, subjects)).toBe('Exercise class')
@@ -104,7 +113,9 @@ describe('a to-do that waits', () => {
     const doc = { ...defaultDoc('2027-02-01'), subjects, todos: [todo()], calendars: [{ id: 'school', name: 'S', color: '#888', visible: true }] } as unknown as Doc
     doc.settings = { ...doc.settings, timezone: 'UTC', reminders: { events: 10, exams: null, handIns: null } }
     const at = NOW + 2 * DAY - 10 * MIN
-    expect(remindersDue(doc, events, at - MIN, at).map((r) => r.body)).toEqual(['Ask about 3b, 09:00 to 11:00, in 10 minutes'])
+    expect(remindersDue(doc, events, at - MIN, at).map((r) => r.body)).toEqual(['09:00 to 11:00, in 10 minutes\nAsk about 3b'])
+    doc.todos = Array.from({ length: 5 }, (_, i) => ({ ...todo(), id: `${i}`, title: `Thing ${i + 1}` })) as Doc['todos']
+    expect(remindersDue(doc, events, at - MIN, at)[0].body.split('\n').slice(1)).toEqual(['Thing 1', 'Thing 2', 'and 3 more'])
   })
   it('is said in the reminder without reading the year again for each one', () => {
     // A year of events and two hundred waiting to-dos: the clock looks every fifteen seconds.

@@ -1218,6 +1218,16 @@
   color: var(--muted);
 }
 
+.row-waits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-waits > svg {
+  flex: none;
+}
+
 button.row-page:hover,
 button.row-page:focus-visible {
   color: var(--ink);

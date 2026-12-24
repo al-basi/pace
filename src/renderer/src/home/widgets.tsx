@@ -90,7 +90,7 @@ function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
           {sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}
         </span>
         {/* What was kept for it. It is ticked in the event itself, one press away. */}
-        {kept.length > 0 && <span className="row-kept">{kept.map((x) => x.title).join(', ')}</span>}
+        {kept.length > 0 && <span className="row-kept">{kept.length > 1 ? t('{title} and {n} more', { title: kept[0].title, n: kept.length - 1 }) : kept[0].title}</span>}
       </button>
       <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
     </li>
