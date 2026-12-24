@@ -156,4 +156,20 @@ module.exports = async (d) => {
   check('the words that were marked bold are bold on the card', (await js(`!!${card}.querySelector('strong')`)) === true)
   check('the title of the pile under it says the words alone', (await js(`[...document.querySelectorAll('.pile')].some((e) => e.textContent.includes('## '))`)) === false)
   await shot('markdown-card')
+
+  // A web address dropped over words that are picked out makes those words the link.
+  await js(`document.querySelector('${sheet}').focus()`)
+  await wait(150)
+  await chars('the plan')
+  await js(`(() => { const s = getSelection(); const n = s.focusNode; s.setBaseAndExtent(n, s.focusOffset - 8, n, s.focusOffset) })()`)
+  await js(`(() => {
+    const held = new DataTransfer()
+    held.setData('text/plain', 'https://x.no/plan')
+    document.querySelector('${sheet}').dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', dataTransfer: held, bubbles: true, cancelable: true }))
+  })()`)
+  await wait(200)
+  check('a web address put over words that are picked out makes them the link', (await words()) === '[the plan](https://x.no/plan)' && (await js(`!!document.querySelector('${sheet} .pl-link')`)), await words())
+  await key('Z', 'control')
+  check('and one Ctrl+Z takes the link back off', (await words()) === 'the plan', await words())
+
 }
