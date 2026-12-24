@@ -1,10 +1,11 @@
 // The sheet of paper at the top of the desk: always there, always ready.
 // It says how it understood the line before it is kept, and a guess can be refused.
 
-import { CornerDownLeft, ListTodo, Maximize2, X } from 'lucide-react'
+import { CornerDownLeft, ListTodo, Maximize2, Milestone, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { guessClass, noteWords, type Lecture } from '../../../core/desk'
 import { hasTopic, readThought, thoughtAction } from '../../../core/notes'
+import { guessPage, type Page } from '../../../core/pages'
 import { fmtTime } from '../../../core/time'
 import type { ID, Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -44,6 +45,8 @@ interface Props {
   topic?: string
   /** A lecture on right now. A note written in it belongs to that class. */
   lecture?: Lecture
+  /** The pages a line may be about. Left out, nothing is guessed. */
+  pages?: Page[]
   autoFocus?: boolean
   /** Beside a class, where the paper is one panel among several and must not shout. */
   small?: boolean
@@ -51,7 +54,7 @@ interface Props {
   onOpen(id: ID): void
 }
 
-export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onOpen }: Props) {
+export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
   // Beside a class the paper is that class's own; on the desk there is one.
   const where = small ? `class.${subject?.id ?? ''}` : 'desk'
@@ -61,6 +64,7 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
     holdDraft(where, v)
   }
   const [refused, setRefused] = useState(false)
+  const [noPage, setNoPage] = useState(false)
   const paper = useRef<PaperHandle>(null)
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
 
@@ -69,6 +73,8 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
   const onLecture = read?.kind === 'note' && !read.subjectId && !subject && !guessed ? lecture?.subjectId : undefined
   const id = refused ? undefined : (read?.subjectId ?? subject?.id ?? guessed ?? onLecture)
   const target = doc.subjects.find((s) => s.id === id && !s.archived)
+  // The page is guessed from the words as the class is, and shown before anything is kept.
+  const page = !noPage && read ? guessPage(read.text, pages) : undefined
   const has = !!text.trim()
 
   const keep = (large = false) => {
@@ -76,9 +82,10 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
     if (!read) return
     const noteId = newId()
     const whole = { ...read, text: large ? text.trim() : read.text, kind: (large ? 'note' : read.kind) as 'note' | 'todo' }
-    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id }, noteId, Date.now()))
+    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id, pageId: page?.note.id }, noteId, Date.now()))
     setText('')
     setRefused(false)
+    setNoPage(false)
     if (whole.kind === 'note') onKept(noteId)
     if (large) onOpen(noteId)
     else paper.current?.focus()
@@ -101,7 +108,10 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
         placeholder={t('What do you want to remember?')}
         onChange={(v) => {
           setText(v)
-          if (!v.trim()) setRefused(false)
+          if (!v.trim()) {
+            setRefused(false)
+            setNoPage(false)
+          }
         }}
         onSubmit={() => keep()}
         onLeave={() => (document.activeElement as HTMLElement | null)?.blur()}
@@ -129,6 +139,21 @@ export function NewNote({ subject, topic, lecture, autoFocus, small, onKept, onO
                   <X size={13} />
                 </IconButton>
               )}
+            </span>
+          )}
+          {page && has && (
+            <span className="new-page">
+              <Milestone size={15} />
+              <span>{page.name}</span>
+              <IconButton
+                label={t('Not about {name}', { name: page.name })}
+                onClick={() => {
+                  setNoPage(true)
+                  paper.current?.focus()
+                }}
+              >
+                <X size={13} />
+              </IconButton>
             </span>
           )}
         </div>

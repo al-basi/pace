@@ -6,6 +6,7 @@
 // its class, when it was written and the calendar.
 
 import { noteParts } from './notes'
+import { pageName } from './pages'
 import { fold } from './paper'
 import type { ID, Note, Occurrence, Subject } from './types'
 
@@ -270,7 +271,7 @@ export function findNotes(query: string, notes: Note[], subjects: Subject[], now
       for (const w of around) best = Math.max(best, wordHit(q, w) * 0.8)
       return best
     })
-    return { note: n, hits, per, title: wordsIn(noteParts(n.text).title ?? n.text) }
+    return { note: n, hits, per, title: wordsIn(noteParts(n.text).title ?? n.text), page: pageName(n.text) !== undefined }
   })
 
   // A word that nearly every note has tells you little about which one you want.
@@ -283,6 +284,8 @@ export function findNotes(query: string, notes: Note[], subjects: Subject[], now
     r.per.forEach((p, i) => p && (score += p * Math.log(1 + notes.length / common[i])))
     score *= (got / asked.length) ** 1.5
     if (r.title.some((w) => asked.some((q) => wordHit(q, w) > 0.5))) score *= 1.25
+    // A page is a thing the student built and keeps coming back to, so it answers before a passing note.
+    if (r.page) score *= 1.4
     // Between two equal answers, the one written lately is more likely the one meant.
     score *= 1 + 0.1 / (1 + (now - r.note.createdAt) / (30 * 86_400_000))
     out.push({ note: r.note, hits: r.hits, score })

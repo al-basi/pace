@@ -2,6 +2,7 @@
 // Nothing here has folders. A note belongs to a class or to none, any #word in it
 // is a topic it can be found by, and a to-do is sorted by the day it is due.
 
+import { pageById, pagesOf, waitingSteps, type Page } from './pages'
 import { TICK, TOPIC, URL, bare, bareLine, levelOf, numbers, readText, titleAt } from './paper'
 import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
@@ -69,16 +70,22 @@ export function thoughtAction({ kind, text, subjectId, dueOn, pageId }: Thought,
 
 // ---- To-dos and hand-ins, by when they are due ----
 
-export type Task = { kind: 'todo'; id: string; todo: Todo; subject?: Subject; day?: string } | { kind: 'handIn'; id: string; deadline: Deadline; subject: Subject; day: string }
+export type Task = { kind: 'todo'; id: string; todo: Todo; subject?: Subject; day?: string; page?: Page } | { kind: 'handIn'; id: string; deadline: Deadline; subject: Subject; day: string }
 export type TaskGroupId = 'late' | 'today' | 'week' | 'later' | 'open' | 'done'
 export interface TaskGroup {
   id: TaskGroupId
   tasks: Task[]
 }
 
-/** Everything open, plus the to-dos finished today. `subjectId` keeps to one class. */
-export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events'>, today: string, tz: string, subjectId?: string): TaskGroup[] {
+/**
+ * Everything open, plus the to-dos finished today. `subjectId` keeps to one class.
+ * The steps of a page with no day wait on their page, all but the first, so a plan of forty
+ * steps never becomes the list.
+ */
+export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, today: string, tz: string, subjectId?: string): TaskGroup[] {
   const subjects = doc.subjects.filter((s) => !s.archived && (!subjectId || s.id === subjectId))
+  const pages = pagesOf(doc.notes)
+  const waiting = waitingSteps(doc.todos, pages)
   const groups: Record<TaskGroupId, Task[]> = { late: [], today: [], week: [], later: [], open: [], done: [] }
   const put = (task: Task) => {
     const { day } = task
@@ -87,11 +94,12 @@ export function taskGroups(doc: Pick<Doc, 'todos' | 'subjects' | 'events'>, toda
   }
   for (const s of subjects) for (const d of s.deadlines) if (!d.done) put({ kind: 'handIn', id: d.id, deadline: d, subject: s, day: dayKey(d.dueAt, tz) })
   for (const todo of doc.todos) {
-    if (subjectId && todo.subjectId !== subjectId) continue
+    if ((subjectId && todo.subjectId !== subjectId) || waiting.has(todo.id)) continue
     const event = doc.events.find((e) => e.id === todo.eventId)
     // Set aside for a day, it is on that day's list. A plan that has passed did not happen, so it is open again.
     const planned = event && (event.date ?? dayKey(event.start, tz))
-    const task: Task = { kind: 'todo', id: todo.id, todo, subject: doc.subjects.find((s) => s.id === todo.subjectId), day: todo.dueOn ?? (planned && planned >= today ? planned : undefined) }
+    const page = pageById(todo.pageId, pages)
+    const task: Task = { kind: 'todo', id: todo.id, todo, subject: doc.subjects.find((s) => s.id === todo.subjectId), day: todo.dueOn ?? (planned && planned >= today ? planned : undefined), ...(page ? { page } : {}) }
     if (!todo.doneAt) put(task)
     else if (dayKey(todo.doneAt, tz) === today) groups.done.push(task)
   }

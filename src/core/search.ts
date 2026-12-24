@@ -2,6 +2,7 @@
 // events and announcements. Every word has to match, in any order.
 
 import { fold, joinedHit, wordHit, wordsIn } from './desk'
+import { pageName } from './pages'
 import { bareLine } from './paper'
 import type { CanvasAnnouncement } from './canvas'
 import type { Doc, Occurrence } from './types'
@@ -70,8 +71,10 @@ export function search(query: string, { doc, occurrences, announcements = [], no
     const [first, ...rest] = n.text.trim().split('\n')
     const score = rate(words, first, `${rest.join('\n')} ${className.get(n.subjectId ?? '') ?? ''}`)
     const line = score ? lineWith(rest.join('\n'), words) : undefined
+    // A page is a thing the student built and keeps coming back to, so it answers before a passing note.
+    const lead = pageName(n.text) === undefined ? 0.4 : 1.2
     // Shown as words alone: a mark the student wrote is never read out as characters here.
-    add({ kind: 'note', id: n.id, title: bareLine(first), ...(line ? { text: bareLine(line) } : {}), subjectId: n.subjectId, score: score && score + 0.4 })
+    add({ kind: 'note', id: n.id, title: bareLine(first), ...(line ? { text: bareLine(line) } : {}), subjectId: n.subjectId, score: score && score + lead })
   }
   for (const x of doc.todos) add({ kind: 'todo', id: x.id, title: x.title, subjectId: x.subjectId, done: !!x.doneAt, score: rate(words, x.title, className.get(x.subjectId ?? '')) - (x.doneAt ? 0.5 : 0) })
   for (const a of announcements) add({ kind: 'news', id: a.id, title: a.title, subjectId: a.subjectId, at: a.postedAt, score: rate(words, a.title, className.get(a.subjectId ?? '')) - 0.3 })

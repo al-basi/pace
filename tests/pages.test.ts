@@ -3,8 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
+import { findNotes } from '../src/core/desk'
+import { taskGroups } from '../src/core/notes'
 import { aboutPage, deskPages, guessPage, isPage, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
 import { reduce, type Action } from '../src/core/reducer'
+import { search } from '../src/core/search'
 import { runTool } from '../src/core/tools'
 import { travel } from '../src/core/undo'
 import type { Doc, Note, Todo } from '../src/core/types'
@@ -198,5 +201,35 @@ describe('the two fields a page is tied with', () => {
     const orphan = { ...doc, notes: doc.notes.filter((n) => n.id !== 'p') }
     const after = runTool('get_notes', {}, { doc: orphan, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[] }
     expect(after.todos[0]).not.toHaveProperty('page')
+  })
+})
+
+describe('a page on the desk and in the to-do list', () => {
+  const TODAY = '2026-12-22'
+  const notes = [note('p', '# Exchange to Lisbon\nAutumn next year.'), note('n', 'A plain note about nothing')]
+  const todos = [
+    todo('dated', 'Send the health form', { pageId: 'p', dueOn: '2026-12-23' }),
+    todo('first', 'Read both course lists', { pageId: 'p', createdAt: 10 }),
+    todo('second', 'Ask about the housing queue', { pageId: 'p', createdAt: 20 }),
+    todo('mine', 'Return the library books')
+  ]
+  const doc = { ...defaultDoc(TODAY), notes, todos }
+  const shape = () => Object.fromEntries(taskGroups(doc, TODAY, 'Europe/Oslo').map((g) => [g.id, g.tasks.map((x) => x.id)]))
+
+  it('stands in the list with a day, and otherwise one step at a time', () => {
+    expect(shape()).toEqual({ week: ['dated'], open: ['first', 'mine'] })
+  })
+
+  it('names its page in the list, and an ordinary to-do names none', () => {
+    const open = taskGroups(doc, TODAY, 'Europe/Oslo').flatMap((g) => g.tasks)
+    const page = (id: string) => open.flatMap((x) => (x.kind === 'todo' && x.id === id ? [x.page] : []))
+    expect(page('dated')).toEqual([expect.objectContaining({ name: 'Exchange to Lisbon' })])
+    expect(page('mine')).toEqual([undefined])
+  })
+
+  it('answers before a passing note that says the same words', () => {
+    const said = [note('p', '# Exchange to Lisbon'), note('a', 'the exchange to Lisbon is expensive', { createdAt: 9 })]
+    expect(findNotes('exchange lisbon', said, [], 10)[0].note.id).toBe('p')
+    expect(search('exchange lisbon', { doc: { notes: said, todos: [], subjects: [] }, occurrences: [], now: 10 })[0].id).toBe('p')
   })
 })

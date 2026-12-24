@@ -224,6 +224,150 @@
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
+/* ---- The plans that are running, at the top of the right column ---- */
+.pages {
+  border-radius: var(--r-lg);
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  animation: view-in var(--med) var(--ease);
+}
+
+.pages h2 {
+  min-height: 20px;
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.page-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  margin-inline: -8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+
+.page-row:hover,
+.page-row:focus-visible {
+  background: var(--sunken);
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.page-head b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+/* How far it has come, and the day its next step falls on: thin, so the name leads. */
+.page-head i,
+.page-next > span {
+  flex: none;
+  font-style: normal;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.page-next {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.page-next em {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: normal;
+}
+
+.pages > .btn.small {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+/* Without a column to stand in, the same thing is a row of chips over the cards. */
+.page-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 260px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  transition: box-shadow var(--fast), color var(--fast);
+}
+
+.page-chip:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.page-chip > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.page-chip b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.page-chip i {
+  flex: none;
+  font-style: normal;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.page-chip.more {
+  color: var(--muted);
+}
+
+/* The page a line is about, beside the class it is about: the same chip, refused the same way. */
+.new-page > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-page > svg {
+  flex: none;
+  color: var(--muted);
+}
+
 /* ---- A note on the desk ---- */
 .card {
   position: relative;
@@ -1006,6 +1150,27 @@
   padding-block: 4px;
 }
 
+.row-title {
+  max-width: 100%;
+}
+
+/* The plan a step belongs to, under its words: quiet until it is wanted, and then the way there. */
+.row-page {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.row-page:hover,
+.row-page:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .row-main b > svg {
   margin-right: 6px;
   vertical-align: -2px;
@@ -1178,6 +1343,11 @@ li.editing > .check {
   .beside {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Side by side in a grid, the two no longer stand one under the other. */
+  .beside-tied {
+    margin-top: 0;
   }
 
   .sheet-scroll {

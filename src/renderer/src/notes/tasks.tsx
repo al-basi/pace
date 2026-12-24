@@ -4,6 +4,7 @@ import { CalendarPlus, FileUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openTime } from '../../../core/freetime'
 import type { Task } from '../../../core/notes'
+import type { Page } from '../../../core/pages'
 import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import type { Deadline, Subject, Todo } from '../../../core/types'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
@@ -77,7 +78,7 @@ interface RowProps {
   open?: boolean
 }
 
-export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} {...rest} /> : <HandInRow task={task} {...rest} />)
+export const TaskRow = ({ task, ...rest }: RowProps) => (task.kind === 'todo' ? <TodoRow todo={task.todo} subject={task.subject} day={task.day} page={task.page} {...rest} /> : <HandInRow task={task} {...rest} />)
 
 function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClass }: { task: Task & { kind: 'handIn' } } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
@@ -127,7 +128,7 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClas
   )
 }
 
-function TodoRow({ todo, subject, day, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string } & Omit<RowProps, 'task'>) {
+function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string; page?: Page } & Omit<RowProps, 'task'>) {
   const { doc, tz, today, dispatch } = useStore()
   const ui = useUi()
   const findTime = useFindTime()
@@ -170,9 +171,17 @@ function TodoRow({ todo, subject, day, hideClass, markClass, hideDay, open }: { 
   return (
     <li ref={row} className={cx(!!todo.doneAt && 'done')}>
       {check}
-      <button type="button" className="row-main" title={todo.title} onClick={() => setEditing(true)}>
-        <b>{todo.title}</b>
-      </button>
+      <div className="row-main">
+        <button type="button" className="row-title" title={todo.title} onClick={() => setEditing(true)}>
+          <b>{todo.title}</b>
+        </button>
+        {/* A step says which plan it is part of, and that name is the way to the plan. */}
+        {page && (
+          <button type="button" className="row-page" title={t('Open {name}', { name: page.name })} onClick={() => ui.openNotes(page.note.id)}>
+            {page.name}
+          </button>
+        )}
+      </div>
       {!hideClass && subject && <ClassTag s={subject} mark={markClass} />}
       {planned && !(todo.dueOn && planned.end < Date.now()) ? (
         <button type="button" className="todo-when" title={t('Time set aside')} onClick={(e) => ui.openEvent(`l:${planned.id}`, e.currentTarget.getBoundingClientRect())}>
