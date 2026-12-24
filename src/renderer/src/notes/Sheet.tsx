@@ -8,7 +8,7 @@ import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, L
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, withEarlier, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, readThought, thoughtAction, type BackOn } from '../../../core/notes'
-import { aboutPage, dayOfTodo, pageName, pagesOf, setPage, stepsOf, type DayOf, type Page } from '../../../core/pages'
+import { aboutPage, dayOfTodo, madeOf, pageName, pagesOf, setPage, stepsOf, type DayOf, type Page } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
 import type { Action } from '../../../core/reducer'
@@ -134,6 +134,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // Every other page, for a note to belong to. A page never belongs to itself.
   const others = useMemo(() => pagesOf(doc.notes).filter((p) => p.note.id !== note.id), [doc.notes, note.id])
   const belongs = others.find((p) => p.note.id === note.pageId)
+  const made = useMemo(() => madeOf(others, tz, doc.settings.hour12), [others, tz, doc.settings.hour12])
+  const called = (p: Page) => [p.name, made.get(p.note.id)].filter(Boolean).join(', ')
   const about = useMemo(() => (name === undefined ? [] : aboutPage({ note, name }, doc.notes)), [name, note, doc.notes])
   /** Leaves the sheet for good. The last words are saved first, so that undo brings them back too. */
   const leaveFor = (action: Action) => {
@@ -233,12 +235,12 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             className="beside-tied"
             buttonClass="beside-tie"
             items={[
-              ...others.map((p) => ({ label: p.name, checked: p.note.id === note.pageId, onSelect: () => update({ pageId: p.note.id }) })),
+              ...others.map((p) => ({ label: called(p), checked: p.note.id === note.pageId, onSelect: () => update({ pageId: p.note.id }) })),
               { label: t('No page'), checked: !belongs, onSelect: () => update({ pageId: undefined }) }
             ]}
           >
             <Milestone size={15} />
-            <span title={t('Belongs to')}>{belongs ? belongs.name : t('No page')}</span>
+            <span title={t('Belongs to')}>{belongs ? called(belongs) : t('No page')}</span>
             <ChevronDown size={14} />
           </Menu>
         )}

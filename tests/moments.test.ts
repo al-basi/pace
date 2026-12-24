@@ -95,6 +95,15 @@ describe('a to-do that waits', () => {
     const left = attended(events, cals, [{ ...subjects[0], hide: ['exercise'] }, { ...subjects[1], archived: true }])
     expect(left.map((o) => o.title)).toEqual(['MATH2100 Calculus 3 - Lecture'])
   })
+  it('is found before a verb that comes last, as in German and Dutch', () => {
+    const uni = [at('MATH2100 Übung', 2, 'exercise', 'm'), at('PHYS1250 Practicum', 3, 'lab', 'p'), at('Chor', 4)]
+    const said = (text: string) => guessMoments(text, uni, subjects, NOW)
+    expect(said('Aufgabe 3b in der Übung fragen')).toEqual([{ subjectId: 'm', category: 'exercise' }])
+    expect(said('Noten beim Chor verteilen')).toEqual([{ calendarId: 'life', title: 'Chor' }])
+    expect(said('Opgave 3 in het practicum vragen')).toEqual([{ subjectId: 'p', category: 'lab' }])
+    for (const text of ['Bericht zur Übung schreiben', 'Übungsblatt in der Mensa abgeben']) expect(said(text)).toEqual([])
+    expect(all('Fix the error in the lab report')).toEqual([])
+  })
   it('is not said again under a line that says it', () => {
     expect(saysMoment('Ask about 3b in the exercise class', 'Exercise class')).toBe(true)
     expect(saysMoment('Ask Nguyen about the form', 'Supervision with Nguyen')).toBe(false)

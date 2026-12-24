@@ -45,6 +45,23 @@ module.exports = async ({ doc, key, type, press, check, shot, js, wait, has, act
   check('a plan with every step done stands last', (await names()).at(-1) === 'Move to Lisbon', await names())
   await shot('2-over')
 
+  // Two plans of one name are told apart by when they were made.
+  await act({ type: 'note/add', note: { id: 'twin', createdAt: Date.now() - 40 * 864e5, text: '# Move to Lisbon' } })
+  await wait(300)
+  const more = await js(`[...document.querySelectorAll('.pages > .btn')].map((b) => (b.click(), 1)).length`)
+  await wait(300)
+  const twins = await js(`[...document.querySelectorAll('.page-row')].filter((e) => e.querySelector('b').textContent === 'Move to Lisbon').map((e) => e.querySelector('small')?.textContent ?? '')`)
+  check('two pages of one name say when they were made', twins.length === 2 && twins.every((x) => /^\d+ [A-Z][a-z]{2}/.test(x)) && twins[0] !== twins[1], { twins, more })
+  check('and no other page does', (await js(`document.querySelectorAll('.page-row small').length`)) === 2)
+  await shot('4-twins')
+  await js(`document.querySelector('${paper}').focus()`)
+  await type('The key for the move to lisbon is with Mira')
+  await wait(300)
+  const chip = await js(`document.querySelector('.new-page')?.innerText ?? ''`)
+  check('the guess says which of them', /Move to Lisbon, \d+ [A-Z][a-z]{2}/.test(chip), chip)
+  await key('Enter')
+  await wait(400)
+
   // A long plan opens at its name.
   const long = '# The long plan\n' + Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join('\n')
   await act({ type: 'note/add', note: { id: 'long', createdAt: Date.now(), text: long } })

@@ -6,7 +6,7 @@
 // its class, when it was written and the calendar.
 
 import { noteParts } from './notes'
-import { pageName } from './pages'
+import { isPage, pageName } from './pages'
 import { fold } from './paper'
 import { categorize, findSubject } from './subjects'
 import type { ID, Note, Occurrence, Subject } from './types'
@@ -412,7 +412,8 @@ export const pileOf = (note: Note, subjects: Subject[]): string => {
 export function piles(notes: Note[], subjects: Subject[], found?: Note[]): Pile[] {
   const where = new Map(notes.map((n) => [n.id, pileOf(n, subjects)]))
   const mine = (id: string) => (n: Note) => where.get(n.id) === id
-  const newest = (a: Note, b: Note) => b.createdAt - a.createdAt
+  // Pages have a block of their own, so the lines a pile shows are for the other notes first.
+  const newest = (a: Note, b: Note) => Number(isPage(a)) - Number(isPage(b)) || b.createdAt - a.createdAt
   return [
     ...subjects.filter((s) => !s.archived).map((s) => ({ id: s.id, subject: s, name: s.name || s.code })),
     { id: 'loose', name: LOOSE.loose },

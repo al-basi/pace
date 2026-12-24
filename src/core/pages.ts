@@ -5,7 +5,7 @@
 // with `pageId` is written about it. Both hold a note's id, so renaming breaks nothing, and a
 // pointer to a note that is gone, or is no longer a page, is simply not a tie any more.
 
-import { dayKey } from './time'
+import { MONTHS, dayKey, fmtTime, parseDayKey } from './time'
 import { bare, fold, readLine, TOPIC } from './paper'
 import type { NextOf } from './moments'
 import type { ID, LocalEvent, Note, Todo } from './types'
@@ -44,6 +44,29 @@ export function pagesOf(notes: Note[]): Page[] {
 }
 
 export const pageById = (id: ID | undefined, pages: Page[]): Page | undefined => (id ? pages.find((p) => p.note.id === id) : undefined)
+
+/**
+ * What tells pages of the same name apart, for those that have one: the day each was made, and
+ * the time where that is the same too. Nobody is asked to think of another name.
+ */
+export function madeOf(pages: Page[], tz: string, hour12 = false): Map<ID, string> {
+  const by = (key: (p: Page) => string, list: Page[]) => {
+    const out = new Map<string, Page[]>()
+    for (const p of list) out.set(key(p), [...(out.get(key(p)) ?? []), p])
+    return [...out.values()].filter((same) => same.length > 1)
+  }
+  const out = new Map<ID, string>()
+  const day = (p: Page) => dayKey(p.note.createdAt, tz)
+  for (const same of by((p) => fold(p.name), pages)) {
+    const years = new Set(same.map((p) => day(p).slice(0, 4))).size > 1
+    for (const p of same) {
+      const { y, m, d } = parseDayKey(day(p))
+      out.set(p.note.id, `${d} ${MONTHS[m - 1].slice(0, 3)}${years ? ` ${y}` : ''}`)
+    }
+    for (const twins of by(day, same)) for (const p of twins) out.set(p.note.id, `${out.get(p.note.id)} ${fmtTime(p.note.createdAt, tz, hour12)}`)
+  }
+  return out
+}
 
 /** Puts "# " on the first line with words, or takes the heading off again. Everything else stays. */
 export function setPage(text: string, on: boolean): string {

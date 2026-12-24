@@ -100,6 +100,13 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
 export const keyOf = (m: Moment) => ('subjectId' in m ? `${m.subjectId} ${m.category}` : `${m.calendarId} ${fold(m.title)}`)
 
 /**
+ * German and Dutch put the verb last: "3b in der Übung fragen", "3b in het college vragen". Both
+ * write compounds as one word, so what stands between "in the" and that verb is a place and never
+ * half of another thing, as it would be in "in the lab report".
+ */
+const VERB_LAST = /(?<!\p{L})(?:im|beim|in (?:der|dem|den|het)|bei (?:der|dem|den)|bij (?:de|het))\s+(\p{L}+)\s+\p{L}+\s*[.!?]?\s*$/iu
+
+/**
  * The moments a line may wait for. One is a guess to show, several are a question: two classes
  * have a lab, and only the student knows which. A wrong one costs more than none, since the thing
  * would lie under an event it has nothing to do with. So the line has to say the event's whole
@@ -113,10 +120,12 @@ export function guessMoments(text: string, occurrences: Occurrence[], subjects: 
     const mine = subjectId ? list.filter((k) => k.subjectId === subjectId) : []
     return [...new Map((mine.length ? mine : list).map((k) => [keyOf(k.moment), k.moment])).values()]
   }
+  const last = VERB_LAST.exec(text)
+  const places = [said[said.length - 1], ...(last ? wordsIn(last[1]) : [])]
   const whole = all.filter((k) =>
     // One word alone is as often about the thing as about the event: "lab report 4" is not for
     // the lab. At the end of the line it is where you will be: "bring the goggles to the lab".
-    k.words.length === 1 ? same(k.words[0], said[said.length - 1]) : k.words.every((w) => said.some((x) => same(w, x)))
+    k.words.length === 1 ? places.some((w) => same(k.words[0], w)) : k.words.every((w) => said.some((x) => same(w, x)))
   )
   if (whole.length) return each(whole)
   const named = namesIn(text)

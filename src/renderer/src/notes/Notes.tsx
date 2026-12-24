@@ -5,7 +5,7 @@ import { Milestone, NotebookPen, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LOOSE, deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, pileOf, piles, withEarlier, type DeskNote } from '../../../core/desk'
 import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
-import { dayOfTodo, deskPages, pagesOf, type DeskPage } from '../../../core/pages'
+import { dayOfTodo, deskPages, madeOf, pagesOf, type DeskPage } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
 import type { ID, Note } from '../../../core/types'
@@ -91,6 +91,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const pages = useMemo(() => pagesOf(doc.notes), [doc.notes])
   /** Counts the presses on "New page", each of which readies the paper for one. */
   const [newPage, setNewPage] = useState(0)
+  const made = useMemo(() => madeOf(pages, tz, doc.settings.hour12), [pages, tz, doc.settings.hour12])
   const isPage = useMemo(() => new Set(pages.map((p) => p.note.id)), [pages])
 
   const about = (text: string) => !topic || hasTopic(text, topic)
@@ -168,7 +169,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           <div className={cx('desk-grid', `c${columns}`)}>
             <div className="desk-main">
               {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} newPage={newPage} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
-              {columns < 3 && <Pages rows={shownPages} wide={false} onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />}
+              {columns < 3 && <Pages rows={shownPages} made={made} wide={false} onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />}
               {grand && lies[0] && card(lies[0], 'L')}
               {columns > 1 ? (
                 <div className="desk-subs">
@@ -186,7 +187,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
             </div>
             {columns === 3 && (
               <div className="desk-col desk-side">
-                <Pages rows={shownPages} wide onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />
+                <Pages rows={shownPages} made={made} wide onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />
                 {spread[0]?.map((x) => card(x, 'M'))}
               </div>
             )}
@@ -359,7 +360,7 @@ function pagesTall(rows: DeskPage[]): number {
  * and the one step that comes next. With no pages there is no block. Where there is no right
  * column the same thing is a row of chips over the cards.
  */
-function Pages({ rows, wide, onOpen, onNew }: { rows: DeskPage[]; wide: boolean; onOpen(id: ID): void; onNew(): void }) {
+function Pages({ rows, made, wide, onOpen, onNew }: { rows: DeskPage[]; made: Map<ID, string>; wide: boolean; onOpen(id: ID): void; onNew(): void }) {
   const { today } = useStore()
   const [all, setAll] = useState(false)
   if (!rows.length) return null
@@ -374,9 +375,10 @@ function Pages({ rows, wide, onOpen, onNew }: { rows: DeskPage[]; wide: boolean;
     return (
       <div className="page-chips" role="group" aria-label={t('Pages')}>
         {shown.map((r) => (
-          <button key={r.page.note.id} type="button" className="page-chip" data-nav data-id={r.page.note.id} title={r.page.name} onClick={() => onOpen(r.page.note.id)}>
+          <button key={r.page.note.id} type="button" className="page-chip" data-nav data-id={r.page.note.id} title={[r.page.name, made.get(r.page.note.id)].filter(Boolean).join(', ')} onClick={() => onOpen(r.page.note.id)}>
             <Milestone size={14} />
             <b>{r.page.name}</b>
+            {made.has(r.page.note.id) && <small>{made.get(r.page.note.id)}</small>}
             {r.total > 0 && <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i>}
           </button>
         ))}
@@ -395,6 +397,7 @@ function Pages({ rows, wide, onOpen, onNew }: { rows: DeskPage[]; wide: boolean;
         <button key={r.page.note.id} type="button" className="page-row" data-nav data-id={r.page.note.id} onClick={() => onOpen(r.page.note.id)}>
           <span className="page-head">
             <b>{r.page.name}</b>
+            {made.has(r.page.note.id) && <small>{made.get(r.page.note.id)}</small>}
             {r.total > 0 && <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i>}
           </span>
           {r.next && (

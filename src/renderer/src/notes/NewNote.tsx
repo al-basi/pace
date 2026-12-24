@@ -5,7 +5,7 @@ import { CornerDownLeft, ListTodo, Maximize2, Milestone, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { guessClass, noteWords, type Lecture } from '../../../core/desk'
 import { hasTopic, readThought, thoughtAction } from '../../../core/notes'
-import { guessPage, pageName, setPage, type Page } from '../../../core/pages'
+import { guessPage, madeOf, pageName, setPage, type Page } from '../../../core/pages'
 import { fmtTime } from '../../../core/time'
 import type { ID, Subject } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -170,7 +170,7 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
           {page && has && (
             <span className="new-page">
               <Milestone size={15} />
-              <span>{page.name}</span>
+              <span>{[page.name, madeOf(pages, tz, doc.settings.hour12).get(page.note.id)].filter(Boolean).join(', ')}</span>
               <IconButton
                 label={t('Not about {name}', { name: page.name })}
                 onClick={() => {

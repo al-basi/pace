@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
-import { findNotes } from '../src/core/desk'
+import { findNotes, piles } from '../src/core/desk'
 import { taskGroups } from '../src/core/notes'
-import { aboutPage, dayOfTodo, deskPages, guessPage, isPage, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
+import { aboutPage, dayOfTodo, deskPages, guessPage, isPage, madeOf, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
 import { reduce, type Action } from '../src/core/reducer'
 import { search } from '../src/core/search'
 import { runTool } from '../src/core/tools'
@@ -276,6 +276,20 @@ describe('the two fields a page is tied with', () => {
     const orphan = { ...doc, notes: doc.notes.filter((n) => n.id !== 'p') }
     const after = runTool('get_notes', {}, { doc: orphan, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[] }
     expect(after.todos[0]).not.toHaveProperty('page')
+  })
+})
+
+describe('pages of the same name', () => {
+  it('are told apart by when they were made, and by the year or the time where it takes that', () => {
+    const on = (iso: string) => ({ createdAt: Date.parse(iso) })
+    const made = (...list: ReturnType<typeof note>[]) => Object.fromEntries(madeOf(pagesOf(list), 'UTC'))
+    expect(made(note('a', '# Flat', on('2026-11-03T10:00Z')), note('b', '# flat', on('2026-12-20T10:00Z')), note('c', '# Exchange'))).toEqual({ a: '3 Nov', b: '20 Dec' })
+    expect(made(note('a', '# Exam', on('2025-11-03T10:00Z')), note('b', '# Exam', on('2026-11-03T10:00Z')))).toEqual({ a: '3 Nov 2025', b: '3 Nov 2026' })
+    expect(made(note('a', '# Flat', on('2026-11-03T10:00Z')), note('b', '# Flat', on('2026-11-03T12:30Z')))).toEqual({ a: '3 Nov 10:00', b: '3 Nov 12:30' })
+  })
+  it('leave the lines of a pile to the other notes', () => {
+    const [loose] = piles([note('p', '# Flat', { createdAt: 9 }), note('n', 'Milk', { createdAt: 1 })], [])
+    expect(loose.notes.map((n) => n.id)).toEqual(['n', 'p'])
   })
 })
 
