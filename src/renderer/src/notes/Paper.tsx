@@ -114,6 +114,8 @@ class Sheet {
   private open: Spot | null = null
   /** The words and the shown marks each line was last drawn with. */
   private drawn = new WeakMap<Element, string>()
+  /** True while an input method is still writing a word. Nothing is drawn under it. */
+  private writing = false
   private scroller: HTMLElement | null | undefined
   private soon = 0
   private off: (() => void)[] = []
@@ -128,7 +130,13 @@ class Sheet {
     }
     on('beforeinput', (e) => this.before(e))
     on('keydown', (e) => this.keys(e))
-    on('compositionend', () => this.readBack())
+    on('compositionstart', () => {
+      this.writing = true
+    })
+    on('compositionend', () => {
+      this.writing = false
+      this.readBack()
+    })
     on('input', (e) => {
       if (!(e as InputEvent).isComposing) this.readBack()
     })
@@ -359,7 +367,7 @@ class Sheet {
 
   /** The caret moved on its own: the piece it left folds its marks away, the one it entered shows them. */
   private caretMoved(): void {
-    if (document.activeElement !== this.root) return
+    if (this.writing || document.activeElement !== this.root) return
     const sel = getSelection()
     // While words are being picked out nothing folds, or the text would shift under the pointer.
     if (!sel?.isCollapsed) return
