@@ -32,7 +32,7 @@ export function TodoList() {
     <div className="todo">
       <ul className="rows" ref={list}>
         {tasks.map((task) => (
-          <TaskRow key={task.id} task={task} />
+          <TaskRow key={task.id} task={task} markClass />
         ))}
       </ul>
       <form

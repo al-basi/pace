@@ -104,7 +104,7 @@ export interface Todo {
   subjectId?: ID
   /** The day it has to be done, YYYY-MM-DD. */
   dueOn?: string
-  /** The note it is a step of. That note is a page while its first line is a heading. */
+  /** The note it goes with. While that note's first line is a heading, it is a page and this is one of its steps. */
   pageId?: ID
   /** The event it waits for. Which day that is gets worked out each time, so a moved event moves it along. */
   waits?: Moment

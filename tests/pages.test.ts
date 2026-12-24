@@ -377,7 +377,7 @@ describe('a page on the desk and in the to-do list', () => {
 
   it('names its page in the list, and an ordinary to-do names none', () => {
     const open = taskGroups(doc, TODAY, 'Europe/Oslo').flatMap((g) => g.tasks)
-    const page = (id: string) => open.flatMap((x) => (x.kind === 'todo' && x.id === id ? [x.page] : []))
+    const page = (id: string) => open.flatMap((x) => (x.kind === 'todo' && x.id === id ? [x.about] : []))
     expect(page('dated')).toEqual([expect.objectContaining({ name: 'Exchange to Lisbon' })])
     expect(page('mine')).toEqual([undefined])
   })

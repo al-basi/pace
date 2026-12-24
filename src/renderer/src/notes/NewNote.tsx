@@ -15,7 +15,7 @@ import { useStore } from '../store'
 import { IconButton, colorVar, cx } from '../ui'
 import { MomentGuess, useMomentGuess } from './moment'
 import { Paper, type PaperHandle } from './Paper'
-import { dayInLine } from './tasks'
+import { dayInLine, useStepNews } from './tasks'
 
 /** What a first day looks like: three lines, and what each becomes. */
 const TRIES = ['# Exchange next autumn', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
@@ -59,6 +59,7 @@ interface Props {
 
 export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, autoFocus, small, onKept, onOpen }: Props) {
   const { doc, tz, today, dispatch } = useStore()
+  const stepNews = useStepNews()
   // Beside a class the paper is that class's own; on the desk there is one.
   const where = small ? `class.${subject?.id ?? ''}` : 'desk'
   const [text, setTextNow] = useState(() => readDraft(where))
@@ -99,7 +100,9 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
     if (!read) return
     const noteId = newId()
     const whole = { ...read, text: large ? text.trim() : read.text, kind: (large ? 'note' : read.kind) as 'note' | 'todo' }
-    dispatch(thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id, pageId: page?.note.id, waits: whole.kind === 'todo' ? moment : undefined }, noteId, Date.now()))
+    const add = thoughtAction({ ...whole, text: topic && !hasTopic(whole.text, topic) ? `${whole.text} #${topic}` : whole.text, subjectId: target?.id, pageId: page?.note.id, waits: whole.kind === 'todo' ? moment : undefined }, noteId, Date.now())
+    dispatch(add)
+    if (add.type === 'todo/add') stepNews(add.todo)
     setText('')
     setRefused(false)
     setNoPage(false)
