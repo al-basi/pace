@@ -20,7 +20,7 @@ module.exports = async (d) => {
     check(`${name}: the last to-do can be reached`, list)
     await shot(`${name}-to-dos`)
     await js(`(document.querySelector('.desk').scrollTo(0, 0), document.querySelector('.desk-tasks-list').scrollTo(0, 0))`)
-    await js(`document.querySelector('.desk-grid .card').click()`)
+    await js(`document.querySelector('.desk-list .card').click()`)
     await wait(500)
     const [main, beside] = [await box('.sheet-main'), await box('.beside')]
     check(`${name}: the note has room, and what is about it is there`, main.w >= 300 && main.h >= 160 && beside?.h >= 60 && beside.bottom <= (await js('innerHeight')), JSON.stringify({ main, beside }))

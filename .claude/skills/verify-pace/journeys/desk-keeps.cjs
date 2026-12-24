@@ -20,7 +20,7 @@ module.exports = async (d) => {
   check('an unsaved line is still there after leaving the desk and coming back', (await paperText('.new-note')).includes('half a thought'), JSON.stringify(await paperText('.new-note')))
 
   // ---- 2. A sitting on the sheet is saved while it is written, not only at the end ----
-  await js(`[...document.querySelectorAll('.desk-grid .card')][0].click()`)
+  await js(`[...document.querySelectorAll('.desk-list .card')][0].click()`)
   await wait(500)
   if (!(await js(`!!document.querySelector('.sheet')`))) return check('a note opens on the sheet', false, 'no .sheet')
   await js(`document.querySelector('.sheet .paper-write').focus()`)
@@ -52,7 +52,7 @@ module.exports = async (d) => {
   await key('Escape')
   await wait(400)
   const was = (await doc()).notes.find((n) => n.id === open.id).text
-  await js(`[...document.querySelectorAll('.desk-grid .card')].find((c) => c.textContent.includes('and more by hand')).click()`)
+  await js(`[...document.querySelectorAll('.desk-list .card')].find((c) => c.textContent.includes('and more by hand')).click()`)
   await wait(500)
   await js(`document.querySelector('.sheet .paper-write').focus()`)
   await key('End', 'control')
@@ -68,7 +68,7 @@ module.exports = async (d) => {
   await wait(400)
   check('one undo takes the whole sitting back, not one burst', (await doc()).notes.find((n) => n.id === open.id)?.text === was, JSON.stringify((await doc()).notes.find((n) => n.id === open.id)?.text.slice(-20)))
 
-  await js(`[...document.querySelectorAll('.desk-grid .card')].find((c) => c.textContent.includes('written in the sitting')).click()`)
+  await js(`[...document.querySelectorAll('.desk-list .card')].find((c) => c.textContent.includes('written in the sitting')).click()`)
   await wait(500)
   await js(`document.querySelector('.sheet .paper-write').focus()`)
   await key('End', 'control')
@@ -81,7 +81,7 @@ module.exports = async (d) => {
   check('undoing the delete brings back the words of the sitting', (await doc()).notes.find((n) => n.id === open.id)?.text.includes('last words'), JSON.stringify((await doc()).notes.find((n) => n.id === open.id)?.text.slice(-20)))
 
   // ---- 6. A note cleared to be written again is not taken away in the pause ----
-  await js(`[...document.querySelectorAll('.desk-grid .card')].find((c) => c.textContent.includes('written in the sitting')).click()`)
+  await js(`[...document.querySelectorAll('.desk-list .card')].find((c) => c.textContent.includes('written in the sitting')).click()`)
   await wait(500)
   await js(`document.querySelector('.sheet .paper-write').focus()`)
   await key('a', 'control')

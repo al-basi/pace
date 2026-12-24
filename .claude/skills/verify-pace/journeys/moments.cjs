@@ -1,3 +1,4 @@
+// Run it as in the morning, before the exercise class it waits for: --demo --now=2026-12-24T10:00
 // A to-do can wait for an event instead of a date. It says so while it is written, stands on the
 // day of the next one, lies in that event, and can be refused or changed.
 //   npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/moments.cjs --demo

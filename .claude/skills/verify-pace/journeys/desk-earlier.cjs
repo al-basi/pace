@@ -2,10 +2,10 @@
 // lie in a pile of their own, and leave "Everything else" as it was.
 //   npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/desk-earlier.cjs --demo
 module.exports = async (d) => {
-  const { js, check, wait, press, shot } = d
+  const { js, check, wait, press, doc, shot } = d
   await press('.rail button', 'Notes')
   await wait(900)
-  const piles = () => js(`Object.fromEntries([...document.querySelectorAll('.pile')].map((p) => [p.title, +p.querySelector('i').textContent]))`)
+  const piles = () => js(`Object.fromEntries([...document.querySelectorAll('.pile')].map((p) => [p.title, +(p.querySelector('i')?.textContent ?? 0)]))`)
   const before = await piles()
   await js(`(async () => { const s = await window.pace.getState(); for (const x of s.doc.subjects.slice(0, 3)) window.pace.dispatch({ type: 'subject/update', id: x.id, patch: { archived: true } }); return 1 })()`)
   await wait(1200)
@@ -19,7 +19,7 @@ module.exports = async (d) => {
   const head = await js(`document.querySelector('.desk').closest('body').innerText.match(/Earlier classes\\.[^\\n]*/)?.[0] ?? ''`)
   check('the headline names the pile and counts it', /24 notes|Twenty-four/i.test(head), head)
   await shot('earlier-pile')
-  await js(`document.querySelector('.desk-grid .card').click()`)
+  await js(`document.querySelector('.desk-list .card').click()`)
   await wait(800)
   const about = await js(`document.querySelector('.sheet').innerText`)
   check('an open one still names its class', !/No class/.test(about), about.slice(0, 80).replace(/\n/g, ' | '))
@@ -36,5 +36,9 @@ module.exports = async (d) => {
   await wait(700)
   const front = await plans()
   check('and not among the ones that are running', front.join() === 'Exchange next autumn', front)
+  // Out of the column it has to be somewhere, or a whole plan is gone from the open desk.
+  const plan = (await doc()).notes.find((n) => n.text.startsWith('# Flat with Jonas'))
+  const seen = await js(`[...new Set([...document.querySelectorAll('.desk-board [data-id]')].map((e) => e.dataset.id))]`)
+  check('but it still stands under its day, like the other notes of that class', seen.includes(plan.id), `${seen.length} on the desk, not this one`)
   await shot('earlier-plan')
 }

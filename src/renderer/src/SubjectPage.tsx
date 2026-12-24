@@ -215,7 +215,7 @@ function Side({ s }: { s: Subject }) {
         <div className="sp-notes">
           <h3>{t('Notes')}</h3>
           {notes.map((n) => (
-            <DeskCard key={n.id} note={n} size="M" act={act} />
+            <DeskCard key={n.id} note={n} act={act} />
           ))}
         </div>
       )}

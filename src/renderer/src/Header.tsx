@@ -7,7 +7,7 @@ import { LOOSE, findNotes, pileOf } from '../../core/desk'
 import { classesHeadline, findHeadline, homeHeadline, notesHeadline, pileHeadline } from '../../core/headline'
 import { MONTHS, addDays, fmtDayLong, isoWeek, parseDayKey, startOfWeek } from '../../core/time'
 import { hasTopic } from '../../core/notes'
-import type { Doc, ViewKind } from '../../core/types'
+import type { Doc, Note, ViewKind } from '../../core/types'
 import { useMemo } from 'react'
 import { shiftDate, useUi } from './app-context'
 import { CanvasUpdate } from './canvas/CanvasStatus'
@@ -43,7 +43,10 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { 
   const { screen, view, date, dockOpen } = doc.ui
   // The same words the desk works from, so the headline says what is on it.
   const looking = screen === 'notes' && !!find.trim()
-  const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).length : 0), [looking, find, doc.notes, doc.subjects, now])
+  // A chosen class narrows the desk, so it narrows the count as well: a headline that says
+  // two notes over a desk that says it found none is worse than no headline at all.
+  const inPile = (n: Note) => !pile || pile.startsWith('#') || pileOf(n, doc.subjects) === pile
+  const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).filter((f) => inPile(f.note)).length : 0), [looking, find, doc.notes, doc.subjects, now, pile])
   const openPile = screen === 'notes' && !looking && pile ? deskHeadline(doc, pile, now, tz) : null
   const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz)))
 

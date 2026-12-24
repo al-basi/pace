@@ -6,7 +6,7 @@ module.exports = async ({ doc, key, type, press, check, shot, js, wait, has }) =
   await wait(300)
   check('the plans that are running stand at the top of the right column', await has('.pages .page-row', 'Exchange next autumn'))
   check('each says how far it has come and what comes next', (await has('.page-head i', 'of')) && (await has('.page-next em', 'Read both course lists')))
-  check('a page is not also one of the cards', !(await has('.desk-main > .card', 'Exchange next autumn')))
+  check('a page is not also one of the cards', !(await has('.desk-list .card h3', 'Exchange next autumn')))
   await shot('1-desk')
 
   await press('.page-row', 'Exchange next autumn')
@@ -68,6 +68,6 @@ module.exports = async ({ doc, key, type, press, check, shot, js, wait, has }) =
   await js(`document.querySelector('.finder input').focus()`)
   await type('exchange')
   await wait(400)
-  check('finding brings the page back first', await has('.desk-main > .card:first-of-type', 'Exchange next autumn'))
+  check('finding brings the page back first', await has('.day:first-child .card:first-child', 'Exchange next autumn'))
   await shot('6-found')
 }
