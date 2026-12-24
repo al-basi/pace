@@ -230,8 +230,16 @@ class Sheet {
     const el = this.root.children[line]
     if (!el) return [this.root, 0]
     // The first piece of text the place falls in that a reader can see: never a mark that is folded away.
-    for (const run of this.runs(el)) if (!run.hidden && run.from <= at && at <= run.from + run.node.length) return [run.node, at - run.from]
-    return [el, 0]
+    // A place inside a folded mark stands against the words beside it, on the side the place is on,
+    // so the end of a line that ends with a link is the end of that line and not the start of it.
+    let near: [Node, number] | null = null
+    for (const run of this.runs(el)) {
+      if (run.hidden) continue
+      if (run.from <= at && at <= run.from + run.node.length) return [run.node, at - run.from]
+      if (run.from <= at) near = [run.node, run.node.length]
+      else near ??= [run.node, 0]
+    }
+    return near ?? [el, 0]
   }
 
   private point(from: Spot, to = from): void {
@@ -636,7 +644,9 @@ class Sheet {
   focus(at: 'start' | 'end' = 'end'): void {
     this.root.focus({ preventScroll: true })
     const line = at === 'start' ? 0 : this.lines.length - 1
-    this.point(spotAt(line, at === 'start' ? 0 : this.lines[line].text.length))
+    // Drawn, not only pointed at: the piece the caret is asked for shows its marks first, so the
+    // end of a line that ends with a link is the end of that line.
+    this.draw(spotAt(line, at === 'start' ? 0 : this.lines[line].text.length))
   }
 
   toggle(kind: 'tick' | 'list'): void {
