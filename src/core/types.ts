@@ -187,6 +187,8 @@ export interface LectureSlot {
   category: Category
   /** Only when several run in that hour, to tell the groups apart. */
   title?: string
+  /** A group in that hour that stays, so that its topics do too. */
+  kept?: true
   /** Sunday is 0. */
   weekday: number
   /** "12:15" */

@@ -431,7 +431,7 @@ function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         <p className="panel-meta">{g.kind === 'create' ? t('Proposed new event in {name}.', { name: calendars.get(occ.calendarId)?.name ?? occ.calendarName ?? '' }) : t('Proposed new time for an existing event.')}</p>
         {linked.length > 0 && (
           <p className="panel-meta">
-            <Link2 size={13} /> {t('Covers')}: {linked.map((l) => `${l!.title}, ${fmtDayShort(dayKey(l!.start, tz))}`).join('; ')}
+            <Link2 size={13} /> {t('Covers')}: {linked.map((l) => `${l!.label}, ${fmtDayShort(dayKey(l!.start, tz))}`).join('; ')}
           </p>
         )}
         {proposal?.rationale && <p className="panel-desc">{proposal.rationale}</p>}

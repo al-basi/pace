@@ -13,7 +13,12 @@ import { cx } from './ui'
 
 function useDraft(value: string, onCommit: (v: string) => void, required = false) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  // What came from outside replaces what is there, but never what is being written.
+  const seen = useRef(value)
+  useEffect(() => {
+    setDraft((d) => (d === seen.current ? value : d))
+    seen.current = value
+  }, [value])
   const latest = useRef({ draft, value, onCommit })
   latest.current = { draft, value, onCommit }
   const commit = (next = latest.current.draft) => {
@@ -21,6 +26,7 @@ function useDraft(value: string, onCommit: (v: string) => void, required = false
     if (next !== latest.current.value) latest.current.onCommit(next)
     // A second commit of the same text (blur, then unmount) must do nothing.
     latest.current = { ...latest.current, draft: next, value: next }
+    seen.current = next
   }
   useEffect(() => () => commit(), [])
   return { draft, setDraft, commit, reset: () => setDraft(value) }

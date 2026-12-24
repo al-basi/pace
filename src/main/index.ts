@@ -419,7 +419,7 @@ async function runChatGpt(command: ChatGptCommand): Promise<void> {
 function chatPrompt(text: string): string {
   const tz = doc.settings.timezone
   const now = Date.now()
-  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.alias ? `the student calls it ${s.alias}, use that name, ` : ''}${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
+  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.name}${s.alias ? `, which the student calls "${s.alias}": always write that instead` : ''}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
   const history = (currentConversation(doc)?.messages ?? [])
     .filter((m) => !m.pending && !m.error && m.text.trim())
     .slice(-12)

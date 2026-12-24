@@ -1,11 +1,12 @@
 // What a saved view shows, and the lectures there are to choose from.
 
 import { zonedParts } from './time'
+import { isTopicOf } from './timetable'
 import type { Doc, LectureSlot, Occurrence, SavedView } from './types'
 
 type Shown = Pick<Occurrence, 'calendarId' | 'category' | 'subjectId' | 'title' | 'start'>
 
-type Hour = Omit<LectureSlot, 'title'>
+type Hour = Omit<LectureSlot, 'title' | 'kept'>
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -17,6 +18,14 @@ function hourOf(o: Pick<Occurrence, 'subjectId' | 'category' | 'start'>, tz: str
 
 const sameHour = (a: Hour, b: Hour) => a.subjectId === b.subjectId && a.category === b.category && a.weekday === b.weekday && a.time === b.time
 
+/** Whether what is in an hour is hidden. A topic the school adds later goes with its group, "Lab 1 Heat" with "Lab 1". */
+function isOff(title: string, hour: Hour, slots: LectureSlot[]): boolean {
+  const here = slots.filter((l) => sameHour(l, hour))
+  if (here.some((l) => l.title === undefined)) return true
+  const mine = here.filter((l) => l.title === title || isTopicOf(title, l.title!)).sort((a, b) => b.title!.length - a.title!.length)[0]
+  return !!mine && !mine.kept
+}
+
 /** Whether the view itself leaves something out. */
 export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o: Shown) => boolean {
   const [calendars, types, classes] = [view.calendarIds && new Set(view.calendarIds), view.categories && new Set(view.categories), new Set(view.hideClasses)]
@@ -26,9 +35,7 @@ export function leavesOut(view: Omit<SavedView, 'id' | 'name'>, tz: string): (o:
     if ((calendars && !calendars.has(o.calendarId)) || (types && !types.has(o.category))) return true
     if (!o.subjectId) return false
     if (classes.has(o.subjectId)) return true
-    if (!some.has(o.subjectId)) return false
-    const hour = hourOf(o, tz)
-    return lectures.some((l) => sameHour(l, hour) && (l.title === undefined || l.title === o.title))
+    return some.has(o.subjectId) && isOff(o.title, hourOf(o, tz), lectures)
   }
 }
 
@@ -82,7 +89,8 @@ export function lectureRows(list: Occurrence[], now: number, tz: string): Map<st
     for (const { hour, titles } of hours.values()) {
       const here: Occurrence[][] = []
       for (const own of [...titles.values()].sort((a, b) => b.length - a.length)) {
-        const same = here.find((row) => !row.some((o) => own.some((x) => x.start === o.start)))
+        const free = here.filter((row) => !row.some((o) => own.some((x) => x.start === o.start)))
+        const same = free.find((row) => row.some((o) => isTopicOf(own[0].title, o.title))) ?? free[0]
         if (same) same.push(...own)
         else here.push([...own])
       }
@@ -97,10 +105,7 @@ export function lectureRows(list: Occurrence[], now: number, tz: string): Map<st
 }
 
 /** Whether a line is left out, all of it. */
-export const rowHidden = (row: LectureRow, hidden: LectureSlot[]): boolean => {
-  const here = hidden.filter((h) => sameHour(h, row))
-  return here.some((h) => h.title === undefined) || row.titles.every((x) => here.some((h) => h.title === x))
-}
+export const rowHidden = (row: LectureRow, hidden: LectureSlot[]): boolean => row.titles.every((title) => isOff(title, row, hidden))
 
 /** Hides a line or shows it again, and keeps the others in its hour as they were. */
 export function flipRow(row: LectureRow, rows: LectureRow[], hidden: LectureSlot[]): LectureSlot[] {
@@ -108,6 +113,7 @@ export function flipRow(row: LectureRow, rows: LectureRow[], hidden: LectureSlot
   const hour = { subjectId, category, weekday, time }
   const together = rows.filter((r) => sameHour(r, hour))
   const off = together.filter((r) => (r === row) !== rowHidden(r, hidden))
-  const now: LectureSlot[] = together.length === 1 ? off.map(() => hour) : off.flatMap((r) => r.titles.map((title) => ({ ...hour, title })))
+  const named = () => together.flatMap((r) => r.titles.map((title) => ({ ...hour, title, ...(off.includes(r) ? {} : { kept: true as const }) })))
+  const now: LectureSlot[] = !off.length ? [] : together.length === 1 ? [hour] : named()
   return [...hidden.filter((h) => !sameHour(h, hour)), ...now]
 }

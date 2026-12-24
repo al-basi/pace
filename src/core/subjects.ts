@@ -78,16 +78,17 @@ export function shortName(s: Named | null | undefined): string | undefined {
 /** What a class is called where there is room. */
 export const fullName = (s: Named): string => s.alias || s.name || s.code
 
+const wholeWord = (word: string, flags = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])${word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, flags)
+
 /** The title as it is shown: "MATH2100 Calculus 3 - Lecture" is "Calc - Lecture" to a student who calls it that. */
 export function labelFor(title: string, s: (Named & Pick<Subject, 'rule'>) | undefined): string {
   if (!s?.alias) return title
   const short = shortTitle(title, s)
-  for (const word of [s.code, ...s.rule.match, s.name]) {
-    if (!word.trim()) continue
-    const found = new RegExp(`(?<![\\p{L}\\p{N}])${word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu')
-    if (found.test(short)) return short.replace(found, () => s.alias!)
-  }
-  return title
+  const word = [s.code, ...s.rule.match, s.name].find((w) => w.trim() && wholeWord(w).test(short))
+  if (!word) return title
+  // "MATH2100 Calculus 3" is "Calc", not "Calc Calculus 3".
+  const rest = word === s.name || !s.name.trim() ? short : short.replace(wholeWord(s.name), '').replace(/\(\s*\)/, '').replace(/\s{2,}/g, ' ').replace(/[\s\-–—:,|·]+$/, '')
+  return (wholeWord(word).test(rest) ? rest : short).replace(wholeWord(word), () => s.alias!)
 }
 
 /** The label where room is short. */
@@ -106,12 +107,23 @@ export function matchesSubject(subject: Subject, calendarId: string, text: strin
   return terms.some((m) => hasWord(text, m))
 }
 
-/** "Calc with Sam" is about the class called Calc, unless it names the code of another one. */
-const byAlias = (subjects: Subject[], calendarId: string, text: string): Subject | undefined =>
-  subjects.find((s) => s.alias && !s.archived && (!s.rule.calendarIds.length || s.rule.calendarIds.includes(calendarId)) && hasWord(text, s.alias) && !findCourseCodes(text).length)
+/** "Lab" or "Class" as an alias also says what kind of event something is, in any class. */
+export const isKindWord = (word: string): boolean => classifyText(word) !== 'other' || /^(class(es)?|course|study|school)$/i.test(word.trim())
 
-export function findSubject(subjects: Subject[], calendarId: string, text: string): Subject | undefined {
-  return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? byAlias(subjects, calendarId, text)
+/**
+ * Whether something the student wrote names a class by its alias: "Calc with Sam". A written code
+ * counts for more. A short alias has to be written the same way, since "IT" is not "it".
+ */
+export function saysAlias(text: string, s: Pick<Subject, 'alias'>): boolean {
+  const alias = s.alias?.trim() ?? ''
+  if (alias.length < 2 || isKindWord(alias) || (alias.length < 4 && alias === alias.toLowerCase())) return false
+  return wholeWord(alias, alias.length < 4 ? 'u' : 'iu').test(text) && !findCourseCodes(text).length
+}
+
+/** The class a title is about. `own` is for what the student wrote: nobody else knows the alias. */
+export function findSubject(subjects: Subject[], calendarId: string, text: string, own = false): Subject | undefined {
+  const fits = (s: Subject) => !s.archived && (!s.rule.calendarIds.length || s.rule.calendarIds.includes(calendarId))
+  return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? (own ? subjects.find((s) => fits(s) && saysAlias(text, s)) : undefined)
 }
 
 /**

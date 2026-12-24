@@ -286,7 +286,7 @@ function takeWidgetNotes(widgets: WidgetInstance[], notes: Note[]): { widgets: W
 
 const lectureSlot = (v: unknown): LectureSlot | null =>
   isObj(v) && optStr(v.subjectId) && CATEGORIES.includes(v.category as Category) && [0, 1, 2, 3, 4, 5, 6].includes(v.weekday as number) && /^\d\d:\d\d$/.test(str(v.time))
-    ? compact({ subjectId: str(v.subjectId), category: v.category as Category, title: optStr(v.title), weekday: v.weekday as number, time: str(v.time) })
+    ? compact({ subjectId: str(v.subjectId), category: v.category as Category, title: optStr(v.title), kept: v.kept === true || undefined, weekday: v.weekday as number, time: str(v.time) })
     : null
 
 function savedView(v: unknown, calendarIds: Set<string>): SavedView | null {

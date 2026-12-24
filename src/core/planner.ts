@@ -5,7 +5,7 @@
 import type { Change, Deadline, Doc, LocalEvent, Occurrence, Subject } from './types'
 import { freeSlots } from './freetime'
 import { STUDY_PLAN, findCalendar } from './proposals'
-import { subjectStats } from './subjects'
+import { subjectStats, shortName } from './subjects'
 import { termStartOf } from './occurrences'
 import { DAY, MIN, WEEKDAYS, dayKey, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from './time'
 import { newId } from './util'
@@ -122,8 +122,8 @@ export function planStudySessions(input: PlanInput): PlanResult {
   const plan = openPlan(input, minutes)
   const queue = backlogQueue(doc, occurrences, now, input.subjectIds).slice(0, input.limit === undefined ? undefined : Math.max(0, input.limit))
   const made = queue.flatMap(({ subject, lecture }) => {
-    const time = plan.place(minutes, subject.code)
-    return time ? [{ title: `Review ${subject.code} lecture from ${fmtDayShort(dayKey(lecture.start, doc.settings.timezone))}`, ...time, subjectId: subject.id, linkedLectureKeys: [lecture.key] }] : []
+    const time = plan.place(minutes, shortName(subject))
+    return time ? [{ title: `Review ${shortName(subject)} lecture from ${fmtDayShort(dayKey(lecture.start, doc.settings.timezone))}`, ...time, subjectId: subject.id, linkedLectureKeys: [lecture.key] }] : []
   })
   const placed = made.length
   const unplaced = queue.length - placed
@@ -159,14 +159,14 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
   const plan = openPlan({ ...input, from: now, to: deadline.dueAt }, SHORTEST)
   const made = parts.flatMap((minutes) => {
     const time = plan.place(minutes, fmtDuration(minutes))
-    return time ? [{ title: `Work on ${subject.code} ${deadline.title}`, ...time, subjectId: subject.id }] : []
+    return time ? [{ title: `Work on ${shortName(subject)} ${deadline.title}`, ...time, subjectId: subject.id }] : []
   })
   const placed = made.length
   const unplaced = parts.length - placed
   const missing = total - made.reduce((sum, s) => sum + (s.end - s.start) / MIN, 0)
   const rationale = !placed
     ? `There is no free time for ${deadline.title} before it is due under your planning rules.`
-    : `Planned ${fmtDuration(total - missing)} for ${subject.code} ${deadline.title} in ${sessions(placed)} before it is due. ${plan.summary()}${missing ? ` ${fmtDuration(missing)} did not fit.` : ''}`
+    : `Planned ${fmtDuration(total - missing)} for ${shortName(subject)} ${deadline.title} in ${sessions(placed)} before it is due. ${plan.summary()}${missing ? ` ${fmtDuration(missing)} did not fit.` : ''}`
   return { changes: session(doc, made), rationale, placed, unplaced }
 }
 
