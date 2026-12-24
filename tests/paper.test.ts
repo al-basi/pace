@@ -400,6 +400,10 @@ describe('marks a line can wear', () => {
     expect(setMark(readLine('  hello'), 'list')).toEqual({ line: { kind: 'list', mark: '  - ', done: false, text: 'hello' }, shift: -2 })
     expect(setMark(readLine('  - hello'), 'plain')).toEqual({ line: { kind: 'plain', mark: '', done: false, text: '  hello' }, shift: 2 })
     expect(setMark(readLine('[x] a'), 'list').line).toEqual({ kind: 'list', mark: '- ', done: false, text: 'a' })
+    // A mark the words then take over is the mark the line wears, at once and not only once it is opened again.
+    expect(setMark(readLine('1. [x] milk'), 'list').line).toEqual(readLine('- [x] milk'))
+    expect(setMark(readLine('> - milk'), 'plain').line).toEqual(readLine('- milk'))
+    expect(replace(readText('- one'), span(0, 0, 0, 0), ['[x] a', 'b']).lines[0]).toEqual(readLine('- [x] a'))
     expect(setMark(readLine('- a'), 'list').shift).toBe(0)
   })
 })

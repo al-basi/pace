@@ -97,7 +97,10 @@ export function setMark(line: Line, kind: 'plain' | 'list' | 'tick'): { line: Li
   const text = kind === 'plain' ? lead + words : words
   const done = kind === 'tick' && line.done
   const mark = kind === 'plain' ? '' : kind === 'list' ? `${lead}- ` : `${lead}[${done ? 'x' : ' '}] `
-  return { line: { kind, mark, done, text }, shift: text.length - line.text.length }
+  // A line is what its characters say it is: "- [x] milk" is a box, not a dash, and taking the
+  // quote off "> - milk" leaves a dash. It must stand so at once, not only when the note is opened again.
+  const read = readLine(mark + text)
+  return { line: read, shift: read.text.length - line.text.length }
 }
 
 /** The text a selection covers. A line taken whole brings its mark along. */
@@ -123,6 +126,9 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
   // over keeps the mark it was given: that mark was never picked out, so it stays.
   else if (!head && insert[0] && to.line > from.line && to.at >= lines[to.line].text.length) fresh[0] = readLine(insert[0])
   const last = fresh.length - 1
+  // A line the caret leaves behind is read again, so it wears the mark its characters ask for.
+  // The line the caret lands on is left to `shape`, which can move the caret with the mark.
+  if (last > 0 && first.mark) fresh[0] = readLine(writeLine(fresh[0]))
   const at = fresh[last].text.length
   fresh[last] = { ...fresh[last], text: fresh[last].text + tail }
   return { lines: [...lines.slice(0, from.line), ...fresh, ...lines.slice(to.line + 1)], caret: { line: from.line + last, at } }
