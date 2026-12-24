@@ -140,7 +140,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const openNote = open && doc.notes.find((n) => n.id === open.id)
   /** While the sheet is up, the desk under it is out of the way. */
   const away = openNote ? { inert: '' } : {}
-  const classes = (inColumn: boolean) => <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} inColumn={inColumn} inert={!!openNote} width={width} />
+  const classes = (inColumn: boolean) => <Piles notes={found ? doc.notes : doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} inColumn={inColumn} inert={!!openNote} width={width} />
   const back = openNote && focus?.id === openNote.id ? focus : { label: t('Desk'), go: () => setOpen(null) }
 
   return (
@@ -289,6 +289,7 @@ const PAGES_SHOWN = 8
 const CHIPS_SHOWN = 4
 /** Most students have four classes and some eight. Past that the topics under them would be out of sight. */
 const CLASSES_SHOWN = 8
+const CLASSES_FOLD = 10
 
 /**
  * What lasts: plans, people, places, anything with a name. A plan says how far it has come and
@@ -416,7 +417,7 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
   const [over, setOver] = useState('')
   const [every, setEvery] = useState(false)
   // Folded, a class still shows when it is the chosen one or has an answer, and so do the loose piles.
-  const shown = inColumn && !every && all.length > CLASSES_SHOWN + 2 ? all.filter((p, i) => i < CLASSES_SHOWN || !p.subject || p.id === chosen || !!p.found) : all
+  const shown = inColumn && !every && all.filter((p) => p.subject).length > CLASSES_FOLD ? all.filter((p, i) => i < CLASSES_SHOWN || !p.subject || p.id === chosen || !!p.found) : all
   const perRow = chipsPerRow(all.length, width)
   const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
   // The name goes beside the mark where every one of them fits. Once one does not, they all drop

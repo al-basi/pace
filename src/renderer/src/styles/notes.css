@@ -95,26 +95,26 @@
 }
 
 /* ---- The list: a day is one sheet of glass, with its heading on it as in the to-do column ---- */
-.day {
+.desk-list > .day {
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(var(--blur)) saturate(1.25);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
-.day + .day,
-.day + .desk-more {
+.desk-list > .day + .day,
+.desk-list > .day + .desk-more {
   margin-top: 16px;
 }
 
-.day h2 {
+.desk-list > .day h2 {
   padding: 10px 14px 6px;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
 }
 
-.day h2 + .day-rows {
+.desk-list > .day h2 + .day-rows {
   border-top: 1px solid var(--line);
 }
 
@@ -661,7 +661,7 @@
 }
 
 /* Under a heading only the last row has corners of its own. */
-.day h2 + .day-rows > .card.row:not(:focus-visible) {
+.desk-list > .day h2 + .day-rows > .card.row:not(:focus-visible) {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
