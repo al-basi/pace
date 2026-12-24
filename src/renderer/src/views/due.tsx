@@ -37,9 +37,10 @@ export function useDues(): Due[] {
     // The timetable may already have the exam as an event. Then that is the one to show.
     const booked = new Set(visible.filter((o) => o.category === 'exam' && o.subjectId).map((o) => `${o.subjectId} ${dayKey(o.start, tz)}`))
     const showExams = !activeView?.categories || activeView.categories.includes('exam')
+    const left = new Set(activeView?.hideClasses)
     const out: Due[] = []
     for (const s of doc.subjects) {
-      if (s.archived) continue
+      if (s.archived || left.has(s.id)) continue
       if (s.examAt !== undefined && showExams && !s.hide?.includes('exam')) {
         const day = dayKey(s.examAt, tz)
         if (!booked.has(`${s.id} ${day}`)) out.push({ key: `x:${s.id}`, kind: 'exam', title: t('{code} exam', { code: s.code }), at: s.examAt, day, done: false, subject: s })
@@ -47,7 +48,7 @@ export function useDues(): Due[] {
       for (const d of s.deadlines) out.push({ key: `d:${d.id}`, kind: 'handin', id: d.id, title: d.title, at: d.dueAt, day: dayKey(d.dueAt, tz), done: !!d.done, subject: s })
     }
     for (const x of doc.todos) {
-      if (!x.dueOn) continue
+      if (!x.dueOn || (x.subjectId && left.has(x.subjectId))) continue
       // With time set aside for it, the event is there already, on whichever day.
       if (visible.some((o) => o.eventId && o.eventId === x.eventId && standsFor(x, o, now, tz))) continue
       out.push({ key: `t:${x.id}`, kind: 'todo', id: x.id, title: x.title, at: dayStart(x.dueOn, tz), day: x.dueOn, done: !!x.doneAt, subject: doc.subjects.find((s) => s.id === x.subjectId) })

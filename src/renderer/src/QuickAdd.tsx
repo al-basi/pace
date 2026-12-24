@@ -6,6 +6,7 @@ import { buildOccurrences } from '../../core/occurrences'
 import { eventsFrom, findCalendar, parseQuickAdd, type QuickAddResult, type QuickRepeat } from '../../core/quickadd'
 import { WEEKDAYS, addDays, dayKey, diffDays, fmtDayLong, fmtDayShort, fmtTime, minutesOfDay, weekdayOf } from '../../core/time'
 import type { Calendar, LocalEvent, Occurrence } from '../../core/types'
+import { leavesOut } from '../../core/views'
 import { defaultCalendarId, useUi } from './app-context'
 import { ClassMark } from './ClassMark'
 import { t } from './i18n'
@@ -42,7 +43,7 @@ export function useQuickAdd(text: string, day?: string): { draft: Draft | null; 
       return diffDays(from, last) < 2 && [from, last].every((d) => [0, 6].includes(weekdayOf(d)))
     }
     let hidden: string | undefined
-    if (activeView && (activeView.calendarIds?.includes(calendar.id) === false || activeView.categories?.includes(first.category) === false)) hidden = t('Hidden by the view "{name}"', { name: activeView.name })
+    if (activeView && leavesOut(activeView, tz)(first)) hidden = t('Hidden by the view "{name}"', { name: activeView.name })
     else if (!activeView?.calendarIds && !calendar.visible) hidden = t('{name} is hidden', { name: calendar.name })
     else if (subject?.hide?.includes(first.category)) hidden = t('{code} hides this type of event', { code: subject.code })
     // The day panel shows its own day, weekend or not. So do day view and the list.

@@ -114,6 +114,8 @@ export function undoLabel(a: Action): string | null {
     case 'event/remove': return 'Event deleted'
     case 'event/addMany': return a.events.length === 1 ? 'Event added' : 'Events added'
     case 'event/removeSeries': return 'Repeating events deleted'
+    // From its dialog. A calendar shown or hidden in it is one click to take back.
+    case 'view/update': return 'name' in a.patch ? 'View changed' : null
     case 'view/remove': return 'View deleted'
     case 'done/set': return a.done ? 'Marked as done' : 'Marked as not done'
     case 'overlay/set': return 'Event changed'
@@ -253,6 +255,7 @@ export function reduce(doc: Doc, a: Action): Doc {
         events: doc.events.map((e) => (e.subjectId === a.id ? { ...e, subjectId: undefined } : e)),
         todos: doc.todos.map((t) => (t.subjectId === a.id ? { ...t, subjectId: undefined } : t)),
         notes: doc.notes.map((n) => (n.subjectId === a.id ? { ...n, subjectId: undefined } : n)),
+        views: doc.views.map((v) => ({ ...v, hideClasses: v.hideClasses?.filter((id) => id !== a.id), hideLectures: v.hideLectures?.filter((l) => l.subjectId !== a.id) })),
         overlays
       }
     }
