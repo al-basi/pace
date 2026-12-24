@@ -181,7 +181,33 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
   // so the desk has a big one to lead with and small ones to fill the corners.
   const note = (text: string, hoursAgo: number, more: Partial<Note> = {}): Note => ({ id: newId(), text, createdAt: now - hoursAgo * HOUR, ...more })
   const inLecture = (s: Subject, back: number, text: string, more: Partial<Note> = {}): Note => ({ id: newId(), text, subjectId: s.id, createdAt: lectureBack(s.code, back, today, now, tz), ...more })
+
+  // Two plans the student keeps: a note whose first line is a heading is a page. The to-dos that
+  // point at one are its steps, and the notes that point at one are what has been written about it.
+  // One plan is months off and one is this month, so the desk shows both kinds of distance.
+  const exchange = note(
+    '# Exchange next autumn\nLisbon or Vienna. The point is the lab, not the weather.\n\n## What decides it\n- Lisbon: Nora\u2019s sister is there, cheap, the course list is thin\n- Vienna: better for the project line, dearer, and a flat is hard to find\n- Either way their term starts two weeks before ours, so the summer is short\n\n## Money\nThe grant covers about half. Flights are the cheap part. The deposit is not.',
+    30 * 24
+  )
+  const flat = note('# Flat with Jonas\nFrom August, two rooms, under 9000 together, and close enough to walk.\nJonas writes to the ones on Hallvard Street, I take the rest.', 11 * 24)
+  doc.todos.push(
+    { id: newId(), title: 'Talk to the adviser', createdAt: now - 34 * DAY, doneAt: now - 12 * DAY, pageId: exchange.id },
+    { id: newId(), title: 'Read both course lists properly', createdAt: now - 20 * DAY, dueOn: addDays(today, 5), pageId: exchange.id },
+    { id: newId(), title: 'Ask whether the language test is needed', createdAt: now - 18 * DAY, pageId: exchange.id },
+    { id: newId(), title: 'Renew the passport', createdAt: now - 17 * DAY, pageId: exchange.id },
+    { id: newId(), title: 'Hand in the application', createdAt: now - 16 * DAY, dueOn: addDays(today, 40), pageId: exchange.id },
+    { id: newId(), title: 'Write to the three on Birch Street', createdAt: now - 10 * DAY, doneAt: now - 6 * DAY, pageId: flat.id },
+    { id: newId(), title: 'Viewing on Hallvard Street, 17:30', createdAt: now - 4 * DAY, dueOn: addDays(today, 1), pageId: flat.id },
+    { id: newId(), title: 'Ask what the deposit is', createdAt: now - 3 * DAY, pageId: flat.id },
+    { id: newId(), title: 'Set aside 6000 before June', createdAt: now - 3 * DAY, dueOn: addDays(today, 160), pageId: flat.id }
+  )
   doc.notes = [
+    exchange,
+    flat,
+    note('Holm will be one of the two names from the department. Mira did Porto last year.', 50, { pageId: exchange.id }),
+    note('The board meets in February and applications close on the first.', 8 * 24, { pageId: exchange.id }),
+    note('Rent is about 450 a month there, flights 1400 if they are booked in March.', 20 * 24, { pageId: exchange.id }),
+    note('Jonas can pay his half from May. Before that it is on me.', 2 * 24, { pageId: flat.id }),
     note(
       'Exam: what he said to look at\nDahl went through it at the end of the lecture. All printed and handwritten aids are allowed, and he will not ask for proofs.\n- Stokes and the divergence theorem, always one of each\n- One Laplace task with a step function\n- Lagrange multipliers, most people forget the case where the gradient is zero\nBring the formula sheet, the yellow one. #exam',
       60,

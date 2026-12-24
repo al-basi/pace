@@ -24,4 +24,17 @@ module.exports = async (d) => {
   const about = await js(`document.querySelector('.sheet').innerText`)
   check('an open one still names its class', !/No class/.test(about), about.slice(0, 80).replace(/\n/g, ' | '))
   await shot('earlier-note')
+  // A plan that belonged to one of those classes goes with it.
+  await press('.sheet button', 'Desk')
+  await wait(500)
+  await js(`(async () => { const { doc } = await window.pace.getState(); const plan = doc.notes.find((n) => n.text.startsWith('# Flat with Jonas')); window.pace.dispatch({ type: 'note/update', id: plan.id, patch: { subjectId: doc.subjects[0].id } }); return 1 })()`)
+  await wait(700)
+  const plans = () => js(`[...document.querySelectorAll('.page-row, .page-chip')].map((x) => x.querySelector('b').textContent)`)
+  const inPile = await plans()
+  check('a plan of a class that is over lies in that pile', inPile.join() === 'Flat with Jonas', inPile)
+  await press('.pile', 'Earlier classes')
+  await wait(700)
+  const front = await plans()
+  check('and not among the ones that are running', front.join() === 'Exchange next autumn', front)
+  await shot('earlier-plan')
 }

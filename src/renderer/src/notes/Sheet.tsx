@@ -1,21 +1,25 @@
-// One note on a large sheet, with everything about it down the side: its class, the lecture
-// it was written in, the days it can come back, and the notes that go with it.
+// One note on a large sheet, with everything about it down the side: its class, the page it
+// belongs to, the lecture it was written in, the days it can come back, and what goes with it.
+//
+// A note whose first line is a heading is a page. Then the side holds its steps instead of the
+// notes that go with it, and what has been written about it stands under its own text.
 
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Pin, PinOff, Presentation, Trash2 } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Milestone, Pin, PinOff, Plus, Presentation, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, withEarlier, type Words as NoteWords } from '../../../core/desk'
-import { backDays, noteParts, type BackOn } from '../../../core/notes'
+import { backDays, noteParts, readThought, thoughtAction, type BackOn } from '../../../core/notes'
+import { aboutPage, dayOfTodo, pageName, pagesOf, setPage, stepsOf, type DayOf, type Page } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
 import type { Action } from '../../../core/reducer'
-import type { ID, Note } from '../../../core/types'
+import type { ID, Note, Todo } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import { IconButton, Menu, colorVar, cx, useEscape } from '../ui'
 import { Paper, type PaperHandle } from './Paper'
-import { dayText } from './tasks'
+import { TaskRow, dayText } from './tasks'
 
 const BACK: Record<BackOn, string> = { tomorrow: 'Tomorrow', week: 'In a week', exam: 'Before the exam' }
 
@@ -38,7 +42,7 @@ export interface SheetProps {
 
 export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, onClose, onTopic }: SheetProps) {
   const { doc, all, tz, today, dispatch } = useStore()
-  const page = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const paper = useRef<PaperHandle>(null)
   const [draft, setDraft] = useState(note.text)
 
@@ -85,11 +89,11 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
 
   // The sheet grows out of the card it was opened from.
   useLayoutEffect(() => {
-    if (!from || !page.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const p = page.current.getBoundingClientRect()
+    if (!from || !box.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const p = box.current.getBoundingClientRect()
     const cut = `inset(${Math.max(0, from.top - p.top)}px ${Math.max(0, p.right - from.right)}px ${Math.max(0, p.bottom - from.bottom)}px ${Math.max(0, from.left - p.left)}px round 12px)`
-    const round = getComputedStyle(page.current).borderRadius
-    page.current.animate([{ clipPath: cut }, { clipPath: `inset(0 round ${round})` }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
+    const round = getComputedStyle(box.current).borderRadius
+    box.current.animate([{ clipPath: cut }, { clipPath: `inset(0 round ${round})` }], { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id])
   useEffect(() => paper.current?.focus('end'), [note.id])
@@ -119,7 +123,17 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // again on each key press they would be most of what a key press costs.
   const lecture = useMemo(() => lectureOf(note, withEarlier(all, doc.subjects)), [note, all, doc.subjects])
   const related = useMemo(() => relatedNotes(note, doc.notes, words, lectures), [note, doc.notes, words, lectures])
-  const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
+  const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn' | 'pageId'>>) => dispatch({ type: 'note/update', id: note.id, patch })
+
+  // The heading is read from what is on the sheet, so the page takes shape as "# " is typed.
+  const name = pageName(draft)
+  const page: Page | undefined = name === undefined ? undefined : { note, name }
+  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz), [doc.events, today, tz])
+  const steps = useMemo(() => (name === undefined ? [] : stepsOf(note.id, doc.todos, dayOf)), [name, note.id, doc.todos, dayOf])
+  // Every other page, for a note to belong to. A page never belongs to itself.
+  const others = useMemo(() => pagesOf(doc.notes).filter((p) => p.note.id !== note.id), [doc.notes, note.id])
+  const belongs = others.find((p) => p.note.id === note.pageId)
+  const about = useMemo(() => (name === undefined ? [] : aboutPage({ note, name }, doc.notes)), [name, note, doc.notes])
   /** Leaves the sheet for good. The last words are saved first, so that undo brings them back too. */
   const leaveFor = (action: Action) => {
     if (draft.trim()) save.current()
@@ -130,7 +144,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   const isBack = !!note.showOn && note.showOn <= today
 
   return (
-    <div className="sheet" ref={page} style={subject ? colorVar(subject.color) : undefined} role="dialog" aria-label={noteParts(note.text).title || t('Note')}>
+    <div className="sheet" ref={box} style={subject ? colorVar(subject.color) : undefined} role="dialog" aria-label={noteParts(note.text).title || t('Note')}>
       <div className="sheet-main">
         <div className="sheet-top">
           <button type="button" className="btn small" onClick={back.go}>
@@ -155,6 +169,16 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
               <List size={16} />
             </IconButton>
             <i />
+            <IconButton
+              label={page ? t('Make it an ordinary note') : t('Make it a page')}
+              active={!!page}
+              onClick={() => {
+                setDraft(setPage(draft, !page))
+                paper.current?.focus('end')
+              }}
+            >
+              <Milestone size={16} />
+            </IconButton>
             <IconButton label={note.pinned ? t('Unpin') : t('Pin to the top')} active={note.pinned} onClick={() => update({ pinned: note.pinned ? undefined : true })}>
               {note.pinned ? <PinOff size={16} /> : <Pin size={16} />}
             </IconButton>
@@ -178,10 +202,12 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
         </div>
         <div className="sheet-scroll" onMouseDown={(e) => e.target === e.currentTarget && paper.current?.focus('end')}>
           <Paper ref={paper} titled text={draft} lit={lit} label={t('Note')} placeholder={t('Write')} onChange={setDraft} onLeave={onClose} onTopic={onTopic} />
+          {page && <Written page={page} notes={about} onOpen={onOpen} />}
         </div>
       </div>
 
       <aside className="beside">
+        {page && <Steps page={page} steps={steps} dayOf={dayOf} />}
         <Menu
           label={t('Class')}
           buttonClass="beside-class"
@@ -199,6 +225,22 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           </span>
           <ChevronDown size={14} />
         </Menu>
+        {/* A page does not belong to a page: what is written about it stands under its own text. */}
+        {!page && others.length > 0 && (
+          <Menu
+            label={t('Belongs to')}
+            className="beside-tied"
+            buttonClass="beside-tie"
+            items={[
+              ...others.map((p) => ({ label: p.name, checked: p.note.id === note.pageId, onSelect: () => update({ pageId: p.note.id }) })),
+              { label: t('No page'), checked: !belongs, onSelect: () => update({ pageId: undefined }) }
+            ]}
+          >
+            <Milestone size={15} />
+            <span title={t('Belongs to')}>{belongs ? belongs.name : t('No page')}</span>
+            <ChevronDown size={14} />
+          </Menu>
+        )}
         <p className="beside-from">
           {lecture ? <Presentation size={15} /> : <CalendarDays size={15} />}
           <span>
@@ -223,7 +265,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
             )}
           </div>
         </div>
-        {related.length > 0 && (
+        {/* On a page, what is written about it stands under its text: the same notes twice would only be noise. */}
+        {!page && related.length > 0 && (
           <div className="beside-goes">
             <h2>{t('Goes with this')}</h2>
             {related.map(({ note: n, why }) => {
@@ -240,5 +283,95 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
         )}
       </aside>
     </div>
+  )
+}
+
+/**
+ * The steps of a page, beside its text: with a day first, then as they were added, and the
+ * finished ones folded at the foot. They are ordinary to-dos, so a step can be dragged into
+ * the calendar, given a class or ticked anywhere else in the app.
+ */
+function Steps({ page, steps, dayOf }: { page: Page; steps: Todo[]; dayOf: DayOf }) {
+  const { doc, today, dispatch } = useStore()
+  const [text, setText] = useState('')
+  const [open, setOpen] = useState(false)
+  const done = steps.filter((x) => x.doneAt)
+  const left = steps.filter((x) => !x.doneAt)
+  const read = readThought(text, 'todo', doc.subjects, today)
+  const add = () => {
+    if (!read) return
+    dispatch(thoughtAction({ ...read, pageId: page.note.id }, newId(), Date.now()))
+    setText('')
+  }
+  const row = (x: Todo) => <TaskRow key={x.id} task={{ kind: 'todo', id: x.id, todo: x, subject: doc.subjects.find((s) => s.id === x.subjectId), ...(dayOf(x) ? { day: dayOf(x) } : {}) }} markClass />
+  return (
+    <div className="beside-steps">
+      <h2>{t('Steps')}</h2>
+      <ul className="task-group">
+        {left.map(row)}
+        {open && done.map(row)}
+      </ul>
+      {done.length > 0 && (
+        <button type="button" className="beside-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {t('{n} done', { n: done.length })}
+        </button>
+      )}
+      <label className="desk-adder">
+        <Plus size={16} />
+        <input
+          type="text"
+          value={text}
+          aria-label={t('New step')}
+          placeholder={t('A step, and a day if it has one')}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
+        />
+        {read?.dueOn && <span className="desk-adder-read">{dayText(read.dueOn, today)}</span>}
+      </label>
+    </div>
+  )
+}
+
+/** What has been written about a page, under its text: one line each, and a line to write one more. */
+function Written({ page, notes, onOpen }: { page: Page; notes: Note[]; onOpen(id: ID): void }) {
+  const { doc, tz, today, dispatch } = useStore()
+  const [text, setText] = useState('')
+  const read = readThought(text, 'note', doc.subjects, today)
+  const add = () => {
+    if (!read) return
+    dispatch(thoughtAction({ ...read, pageId: page.note.id }, newId(), Date.now()))
+    setText('')
+  }
+  return (
+    <section className="sheet-about" aria-label={t('Written about it')}>
+      <h2>
+        {t('Written about it')}
+        {notes.length > 0 && <i>{notes.length}</i>}
+      </h2>
+      <div className="desk-lines">
+        {notes.map((n) => {
+          const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
+          return (
+            <button key={n.id} type="button" className="desk-line" onClick={() => onOpen(n.id)}>
+              {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
+              <b>{noteParts(n.text).title || bareLine(n.text.split('\n')[0])}</b>
+              <span>{dayText(dayKey(n.createdAt, tz), today)}</span>
+            </button>
+          )
+        })}
+      </div>
+      <label className="desk-adder">
+        <Plus size={16} />
+        <input
+          type="text"
+          value={text}
+          aria-label={t('Write about {name}', { name: page.name })}
+          placeholder={t('Write about it')}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
+        />
+      </label>
+    </section>
   )
 }
