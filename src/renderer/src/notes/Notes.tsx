@@ -52,6 +52,17 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
     if (focus && doc.notes.some((n) => n.id === focus.id)) setOpen({ id: focus.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  // Closing a note puts the keyboard back on the card it was opened from, not on nothing at all.
+  const was = useRef<ID | null>(null)
+  useEffect(() => {
+    if (open) {
+      was.current = open.id
+      return
+    }
+    const card = was.current && scroll.current?.querySelector<HTMLElement>(`[data-nav][data-id="${was.current}"]`)
+    was.current = null
+    if (card && document.activeElement === document.body) card.focus()
+  }, [open])
 
   const known = topics(doc)
   const topic = known.find((x) => `#${x}` === chosen)
