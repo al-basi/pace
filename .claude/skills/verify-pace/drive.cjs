@@ -187,7 +187,7 @@ async function driver(win, main = true) {
       key: async (key, ...modifiers) => {
         const own = modifiers.length === 1 && modifiers[0] === 'control' && { c: 'copy', x: 'cut', v: 'paste' }[key.toLowerCase()]
         if (own) return void (await clip(own), await sleep(200))
-        const held = (modifiers.includes('control') ? 2 : 0) | (modifiers.includes('shift') ? 8 : 0)
+        const held = (modifiers.includes('alt') ? 1 : 0) | (modifiers.includes('control') ? 2 : 0) | (modifiers.includes('shift') ? 8 : 0)
         const text = key === 'Enter' ? '\r' : key === 'Space' ? ' ' : key.length === 1 && !(held & 2) ? key : undefined
         const event = { key: key === 'Space' ? ' ' : key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers: held }
         await cdp('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...event, ...(text ? { text } : {}) })

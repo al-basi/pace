@@ -876,14 +876,22 @@ export const Paper = forwardRef<PaperHandle, PaperProps>(function Paper(props, r
 
   // Opening a name: the page it points at, or a new page of that name. `only` makes it and
   // leaves the writing alone, which is what choosing "New page" while writing asks for.
+  const born = useRef<string | null>(null)
   const open = useRef<(name: string, only?: boolean) => void>(() => {})
   open.current = (name, only = false) => {
     const page = pageByName(name, live.current.pages)
     if (page) return only ? undefined : ui.openNotes(page.note.id)
     const id = newId()
     dispatch({ type: 'note/add', note: { id, text: `# ${name.trim()}`, createdAt: Date.now() } })
-    if (!only) ui.openNotes(id)
+    // A page is kept by the main process, so it can only be opened once it is really there.
+    if (!only) born.current = id
   }
+  useEffect(() => {
+    if (!born.current || !doc.notes.some((n) => n.id === born.current)) return
+    const id = born.current
+    born.current = null
+    ui.openNotes(id)
+  }, [doc.notes])
 
   useEffect(() => {
     const made = new Sheet(root.current!, {
