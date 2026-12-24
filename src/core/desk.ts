@@ -41,23 +41,27 @@ export const keyWords = (text: string): Set<string> => new Set(wordsIn(text.repl
 export type Words = Map<ID, Set<string>>
 export const noteWords = (notes: Note[]): Words => new Map(notes.map((n) => [n.id, keyWords(n.text)]))
 
+// Three rows of the count, used again for every pair of words: a search compares tens of thousands.
+let prev: number[] = []
+let back: number[] = []
+let row: number[] = []
+
 /** Within `max` edits, where two letters swapped round count as one. */
 function near(a: string, b: string, max: number): boolean {
   if (Math.abs(a.length - b.length) > max) return false
-  let prev = [...Array(b.length + 1).keys()]
-  let back: number[] = []
+  for (let j = 0; j <= b.length; j++) prev[j] = j
   for (let i = 1; i <= a.length; i++) {
-    const row = [i]
+    row[0] = i
     let least = i
     for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], back[j - 2] + 1)
-      least = Math.min(least, row[j])
+      let n = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) n = Math.min(n, back[j - 2] + 1)
+      row[j] = n
+      if (n < least) least = n
     }
     // A row can only grow from here, so once all of it is too far there is nothing left to count.
     if (least > max) return false
-    back = prev
-    prev = row
+    ;[back, prev, row] = [prev, row, back]
   }
   return prev[b.length] <= max
 }

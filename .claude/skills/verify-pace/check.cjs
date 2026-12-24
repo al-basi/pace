@@ -54,7 +54,9 @@ async function main() {
     for (let part = queue.shift(); part; part = queue.shift()) good = (await run(part, `npx electron . --selftest --part=${part}`)) && good
     return good
   }
-  const all = await Promise.all([run('types', 'npx tsc --noEmit -p tsconfig.json'), run('unit', 'npx vitest run'), ...Array.from({ length: AT_ONCE }, lane)])
+  const all = await Promise.all([run('types', 'npx tsc --noEmit -p tsconfig.json'), run('unit', 'npx vitest run --exclude **/*-speed.test.ts'), ...Array.from({ length: AT_ONCE }, lane)])
+  // Timings say something about the app only once everything above is out of the way.
+  all.push(await run('speed', 'npx vitest run speed'))
   return all.every(Boolean)
 }
 main().then((good) => {

@@ -68,7 +68,7 @@ export function search(query: string, { doc, occurrences, announcements = [], no
   for (const n of doc.notes) {
     const [first, ...rest] = n.text.trim().split('\n')
     const score = rate(words, first, `${rest.join('\n')} ${className.get(n.subjectId ?? '') ?? ''}`)
-    const line = lineWith(rest.join('\n'), words)
+    const line = score ? lineWith(rest.join('\n'), words) : undefined
     add({ kind: 'note', id: n.id, title: first, ...(line ? { text: line } : {}), subjectId: n.subjectId, score: score && score + 0.4 })
   }
   for (const x of doc.todos) add({ kind: 'todo', id: x.id, title: x.title, subjectId: x.subjectId, done: !!x.doneAt, score: rate(words, x.title, className.get(x.subjectId ?? '')) - (x.doneAt ? 0.5 : 0) })

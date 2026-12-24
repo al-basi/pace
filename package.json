@@ -9,7 +9,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "test": "vitest run",
+    "test": "vitest run --exclude **/*-speed.test.ts && vitest run speed",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "screenshots": "electron-vite build && electron . --screenshots",
