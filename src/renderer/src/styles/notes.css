@@ -1088,17 +1088,11 @@ li.editing > .check {
   }
 }
 
+/* No room side by side: the notes fill the page, and the to-dos start at its foot. */
 @container stage (max-width: 760px) {
   .desk {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-}
-
-/* No room side by side: the notes fill the page, and the to-dos start at its foot. */
-@container stage (max-width: 600px) {
-  .desk {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: calc(100% - 52px - var(--gap)) auto;
+    grid-template-rows: calc(100% - 52px - var(--gap)) max-content;
     overflow-y: auto;
     scrollbar-width: none;
   }
