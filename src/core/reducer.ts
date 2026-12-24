@@ -47,7 +47,7 @@ export type Action =
   | { type: 'todo/update'; id: string; patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'pageId' | 'waits'>> }
   /** Gives open to-dos a new day, all in one undo step. */
   | { type: 'todo/moveMany'; ids: string[]; dueOn: string }
-  | { type: 'todo/done'; id: string; done: boolean; at: number }
+  | { type: 'todo/done'; id: string; also?: string[]; done: boolean; at: number }
   | { type: 'todo/remove'; id: string }
   /** Sets time aside: adds the event and ties the two together. */
   | { type: 'todo/plan'; id: string; event: LocalEvent }
@@ -307,7 +307,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       return doc.todos.some(moves) ? { ...doc, todos: doc.todos.map((t) => (moves(t) ? { ...t, dueOn: a.dueOn } : t)) } : doc
     }
     case 'todo/done':
-      return setTodoDone(doc, a.id, a.done, a.at)
+      return (a.also ?? []).reduce((d, key) => setDone(d, key, a.done, a.at, false), setTodoDone(doc, a.id, a.done, a.at))
     case 'todo/remove':
       return { ...doc, todos: doc.todos.filter((t) => t.id !== a.id) }
     case 'todo/plan': {

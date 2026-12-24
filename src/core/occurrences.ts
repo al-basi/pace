@@ -2,11 +2,11 @@
 // expanded feed events, decorated with overlays, subject and category.
 
 import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './types'
-import { overlayOf } from './done'
+import { keysOf, overlayOf } from './done'
 import { expandFeed, occurrenceKey, type RawOccurrence } from './feed'
 import { categorize, findSubject, labelFor } from './subjects'
-import { place, sameLecture } from './take-over'
-import { dayStart, isDayKey } from './time'
+import { classWords, place, sameLecture } from './take-over'
+import { DAY, dayStart, isDayKey } from './time'
 import { hiddenTitles } from './timetable'
 
 export const localKey = (id: string) => `l:${id}`
@@ -58,6 +58,9 @@ function decorateFeed({ raw, cal, twins }: Found, doc: Doc, byId: Map<string, Su
   else if (ov?.subjectId) subject = byId.get(ov.subjectId)
   // A class may look in one calendar only, and that can be any that has it.
   else for (const text of [raw.summary, raw.description ?? '']) for (const id of [cal.id, ...copies.map((c) => c.calendarId)]) subject ??= findSubject(doc.subjects, id, text)
+  // "MATH2100 Calculus" in one calendar can be "MATH2100 Lecture" in the other.
+  let kind = categorize(raw.summary, subject, raw.description)
+  for (const { raw: r } of twins) if (kind === 'other') kind = categorize(r.summary, subject, r.description)
   return {
     key,
     source: 'feed',
@@ -74,7 +77,7 @@ function decorateFeed({ raw, cal, twins }: Found, doc: Doc, byId: Map<string, Su
     done: !!ov?.done,
     doneAt: ov?.doneAt,
     subjectId: subject?.id,
-    category: ov?.category ?? categorize(raw.summary, subject, raw.description),
+    category: ov?.category ?? kind,
     color: subject?.color ?? cal.color
   }
 }
@@ -125,7 +128,7 @@ export function buildOccurrences(doc: Doc, feeds: Feeds, opts: BuildOptions): Oc
     }
     // The same title goes first, so that "Lecture" does not take the place of "Lecture in English".
     for (const raw of list) if (!at.size || !join(raw, (x) => x.raw.summary === raw.summary)) left.push(raw)
-    const alone = at.size ? left.filter((raw) => !join(raw, (x) => [x, ...x.twins].every((t) => sameLecture(t.raw, raw)))) : left
+    const alone = at.size ? left.filter((raw) => !join(raw, (x) => [x, ...x.twins].every((t) => sameLecture(t.raw, raw, classWords(doc))))) : left
     for (const raw of alone) {
       const one: Found = { raw, cal, twins: [] }
       found.push(one)
@@ -145,4 +148,13 @@ export function inRange(list: Occurrence[], from: number, to: number): Occurrenc
 /** Start of the term as an instant, if the user has set one. */
 export function termStartOf(doc: Doc): number | undefined {
   return isDayKey(doc.settings.termStart) ? dayStart(doc.settings.termStart, doc.settings.timezone) : undefined
+}
+
+/** The keys that `keys` have in every calendar, for what is ticked by way of something else. */
+export function allCopies(doc: Doc, feeds: Feeds, keys: string[], now: number): string[] {
+  if (!keys.length) return []
+  return buildOccurrences(doc, feeds, { from: now - 300 * DAY, to: now + 300 * DAY, includeHidden: true })
+    .map(keysOf)
+    .filter((all) => all.length > 1 && all.some((k) => keys.includes(k)))
+    .flat()
 }

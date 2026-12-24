@@ -4,7 +4,7 @@ import { defaultDoc } from '../src/core/defaults'
 import { keepIds } from '../src/core/feed-ids'
 import { parseIcs } from '../src/core/ical'
 import { isMoment } from '../src/core/moments'
-import { buildOccurrences } from '../src/core/occurrences'
+import { allCopies, buildOccurrences } from '../src/core/occurrences'
 import { backlogQueue } from '../src/core/planner'
 import { reduce } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
@@ -303,6 +303,25 @@ describe('taking over from an older copy', () => {
       expect(count('Lab', 'Lab 2', ['North building', 'North building R7'])).toBe(2)
       expect(count('Lecture', 'Lecture English', ['Zoom', 'Zoom'])).toBe(2)
       expect(count('Lab 1', 'Lab 2', ['R7', 'R7'])).toBe(2)
+      expect(count('Lab GroupA', 'Lab GroupB')).toBe(2)
+      for (const [x, y] of [['TBA', 'TBA'], ['Webex', 'Webex'], ['Building 2', 'Building 2'], ['Building 2', 'Building 2 Room 104']]) expect([x, y, count('Lecture', 'Lecture English', [x, y])]).toEqual([x, y, 2])
+    })
+    it('knows the name of the class wherever it stands', () => {
+      const count = (x: string, y: string) => buildOccurrences(has({}, { subjects: [subject('A100', { name: 'Calculus 3' })] }), { a: file(one(x, 'a1')), b: file(one(y, 'b1')) }, range).length
+      for (const x of ['Calculus 3 Lecture', 'Lecture Calculus 3', 'Calculus 3: Lecture']) expect([x, count(x, 'Lecture')]).toEqual([x, 1])
+      expect(count('Calculus 3 Lab 3', 'Lab 4')).toBe(2)
+    })
+    it('has the kind that any copy says', () => {
+      const f = { a: file(one('Digital assessment', 'a1', 'R7')), b: file(one('Final exam', 'b1', 'R7')) }
+      expect(only(has({}), f)).toMatchObject({ title: 'A100 Digital assessment', category: 'exam' })
+    })
+    it('a session unticks its lecture in both', () => {
+      const session = { id: 'e', calendarId: 'own', title: 'Review', start: now, end: now + 1, done: true, linkedLectureKeys: ['f:b1::'] }
+      const d = has({ 'a1::': { done: true }, 'b1::': { done: true } }, { events: [session], todos: [{ id: 't', title: 'Review', createdAt: 1, doneAt: 1, eventId: 'e' }] })
+      const also = allCopies(d, two, ['f:b1::'], now)
+      expect(also).toEqual(['f:a1::', 'f:b1::'])
+      expect(only(reduce(d, { type: 'done/set', key: 'l:e', also, done: false, at: now })).done).toBe(false)
+      expect(only(reduce(d, { type: 'todo/done', id: 't', also, done: false, at: now })).done).toBe(false)
     })
     it('goes with the one of the same title, and three have to agree', () => {
       const seen = buildOccurrences(has({}, { calendars: [cal('a', { visible: false }), cal('b')] }), { a: file(one('Lecture', 'a1'), one('Lecture English', 'a2')), b: file(one('Lecture English', 'b1')) }, range)

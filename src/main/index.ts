@@ -13,6 +13,7 @@ import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
 import { remember, travel, type UndoEntry } from '../core/undo'
 import { defaultRule, hasWord, suggestSubjects } from '../core/subjects'
+import { allCopies } from '../core/occurrences'
 import { giveBack, sameIn, takeOver } from '../core/take-over'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { SCHOOLS, codesOf, linksOf, readCodes, unchosen } from '../core/timetable'
@@ -117,6 +118,13 @@ function broadcastFeeds(): void {
 /** `internal` marks bookkeeping changes (fetch status and the like) that the user should not be able to undo. */
 function dispatch(action: Action, internal = false): void {
   if (action.type === 'calendar/remove') action = { ...action, back: giveBack(doc, feeds, action.id, Date.now()) }
+  if (action.type === 'done/set' || action.type === 'todo/done') {
+    // A session ticks its lectures, in every calendar that has them.
+    const what = action
+    const id = what.type === 'done/set' ? what.key.slice(2) : doc.todos.find((x) => x.id === what.id)?.eventId
+    const lectures = doc.events.find((e) => e.id === id)?.linkedLectureKeys
+    if (lectures) action = { ...action, also: allCopies(doc, feeds, lectures, Date.now()) }
+  }
   const before = doc
   const next = reduce(doc, action)
   if (next === before) return

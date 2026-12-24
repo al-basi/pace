@@ -148,5 +148,13 @@ module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc
   await close()
   const on = await said()
   check('one click takes the tick away, and the new note is on both', on.length === 2 && on.every(([, done, note]) => !done && note === 'New note'), JSON.stringify(on))
+  // A session for one of the copies ticks the lecture, and unticks it.
+  const second = 'f:second.ics::'
+  await act({ type: 'event/add', event: { id: 'session', calendarId: seen.calendarId, title: 'Go through it', category: 'study', start: Date.parse('2027-09-14T08:00Z'), end: Date.parse('2027-09-14T09:00Z'), linkedLectureKeys: [second] } })
+  await wait(400)
+  const flip = async () => (await press('.ev[data-key="l:session"] [role="checkbox"], .ev[data-key="l:session"] .check'), await wait(500), await said())
+  const ticked = await flip()
+  const open = await flip()
+  check('a session ticks its lecture in both calendars, and unticks it', ticked.every(([, done]) => done) && open.every(([, done]) => !done) && ticked.length === 2, JSON.stringify([ticked, open]))
   await shot('3-shared')
 }
