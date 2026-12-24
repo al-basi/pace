@@ -238,6 +238,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   go({ screen: 'classes' })
   await shot('classes')
   go({ screen: 'notes' })
+  await wait(1500)
   await shot('notes')
 
   // ---- What opens on top ----
