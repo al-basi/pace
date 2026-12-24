@@ -1,6 +1,6 @@
 import { FIRST_PICTURE } from '../src/core/pictures'
 import { describe, expect, it } from 'vitest'
-import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
+import { keepGuards, makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { DEFAULT_LOOK, DEFAULT_RULES, GRID_COLUMNS, GRID_ROWS, defaultDoc, defaultWidgets } from '../src/core/defaults'
 import { demoData } from '../src/core/demo'
 import { freeSlots } from '../src/core/freetime'
@@ -512,6 +512,18 @@ describe('backup and damaged data', () => {
     expect(restored.feeds).toEqual(JSON.parse(JSON.stringify(feeds)))
   })
 
+  it('never opens what the assistant may do any wider than it is today', () => {
+    const doc = defaultDoc(today)
+    // An old file knows nothing of the two settings that hold the assistant back.
+    const { shareNotes: _a, reviewChanges: _b, ...before } = doc.settings
+    const old = readBackup(JSON.stringify({ ...doc, settings: before }), today).doc
+    const open = { ...doc.settings, shareNotes: true, reviewChanges: false }
+    const strict = { ...doc.settings, shareNotes: false, reviewChanges: true }
+    expect(keepGuards({ ...old, settings: open }, strict).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
+    expect(keepGuards(old, strict).settings.shareNotes).toBe(false)
+    expect(keepGuards({ ...old, settings: strict }, open).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
+    expect(keepGuards({ ...old, settings: open }, open).settings).toEqual(open)
+  })
   it('rejects files that are not backups, with a message', () => {
     expect(() => readBackup('{ not json', today)).toThrow(/not valid JSON/)
     expect(() => readBackup('[1,2,3]', today)).toThrow(/Not a Pace data file/)

@@ -462,6 +462,16 @@ export function makeBackup(doc: Doc, feeds: Feeds, now: number): Backup {
   return { app: 'pace', backupVersion: 1, exportedAt: now, doc, feeds }
 }
 
+/**
+ * What the assistant may do is decided now, not in an old file: a backup from before notes were
+ * closed to it, or before suggestions had to be accepted, never opens either again. One that is
+ * stricter than today is followed.
+ */
+export function keepGuards(restored: Doc, { shareNotes, reviewChanges }: Doc['settings']): Doc {
+  const s = restored.settings
+  return { ...restored, settings: { ...s, shareNotes: s.shareNotes && shareNotes, reviewChanges: s.reviewChanges || reviewChanges } }
+}
+
 /** Accepts a backup file, or a bare document. Throws with a readable message if it is neither. */
 export function readBackup(text: string, today: string): { doc: Doc; feeds: Feeds } {
   let parsed: unknown

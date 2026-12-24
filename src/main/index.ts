@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import defaultInstruction from '../../resources/planning-instruction.md?raw'
-import { makeBackup, readBackup } from '../core/backup'
+import { keepGuards, makeBackup, readBackup } from '../core/backup'
 import { withLectures, worthAsking } from '../core/canvas-courses'
 import { applyCanvas, newsSince, newsText, type CanvasLogin, type CanvasSnapshot } from '../core/canvas'
 import type { ChatGptCommand } from '../core/chatgpt'
@@ -534,7 +534,7 @@ function registerIpc(): void {
       store.snapshot(`before-restore-${Date.now()}`, makeBackup(doc, feeds, Date.now()))
       // A daily snapshot holds only the document; the calendars it names may still be here.
       const kept = Object.fromEntries(restored.doc.calendars.flatMap((c) => (feeds[c.id] ? [[c.id, feeds[c.id]]] : [])))
-      replaceAll(restored.doc, { ...kept, ...restored.feeds })
+      replaceAll(keepGuards(restored.doc, doc.settings), { ...kept, ...restored.feeds })
       return { ok: true }
     } catch (err) {
       return { ok: false, error: (err as Error).message }
