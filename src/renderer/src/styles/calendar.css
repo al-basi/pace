@@ -373,15 +373,15 @@
   font-size: var(--text-xs);
 }
 
-/* A few narrow blocks side by side: the title gets all the room there is. */
+/* A few narrow blocks side by side: the title gets all the room there is, and a code of seven letters stays on one line. */
 .ev.narrow {
-  padding: 4px 3px 2px 6px;
+  padding: 4px 1px 2px 4px;
 }
 
 .ev.narrow .ev-title {
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 14px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 

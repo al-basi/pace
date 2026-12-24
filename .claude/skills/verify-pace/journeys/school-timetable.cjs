@@ -4,6 +4,7 @@ module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc
   const titles = () => js(`[...new Set([...document.querySelectorAll('.ev')].map((e) => e.innerText.replace(/\\s+/g, ' ')))]`)
   const count = (text) => js(`[...document.querySelectorAll('.ev')].filter((e) => e.innerText.replace(/\\s+/g, ' ').includes(${JSON.stringify(text)})).length`)
   await press('.rail button', 'Calendar')
+  for (let i = 0; i < 50 && !(await count('Lecture')); i++) await wait(100)
   await key('b', 'control')
   await wait(700)
   const before = await count('Lecture')

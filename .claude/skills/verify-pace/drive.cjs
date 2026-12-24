@@ -172,7 +172,12 @@ async function driver(win, main = true) {
         await sleep(300)
       },
       press: async (selector, text) => {
-        const r = await rect(selector, text)
+        // A busy computer draws late. What is not there after three seconds is not coming.
+        let r = await rect(selector, text)
+        for (let i = 0; !r && i < 30; i++) {
+          await sleep(100)
+          r = await rect(selector, text)
+        }
         if (!r) return check(`found ${selector} ${text ?? ''}`, false)
         await click(r.x, r.y)
       },
