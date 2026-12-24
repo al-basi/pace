@@ -126,6 +126,7 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   await key('Escape')
 
   // ---- The side bar ----
+  await key('1')
   await key('B', ['control'])
   check('Ctrl+B leaves the other screens alone', !ui().sidebarOpen && !(await has('.side-btn')))
   await key('2')
@@ -136,7 +137,7 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
   for (const screen of ['1', '3', '4', '5']) {
     await key(screen)
     if (await has('.side')) check(`the side bar belongs to the calendar, not to screen ${screen}`, false)
-    await key('2')
+    await press('.rail button[aria-label="Calendar"]')
     if (!(await has('.side .mini')) || (await has('.side-subject'))) check(`the side bar is as it was left after screen ${screen}`, false)
   }
   await press('.side h2 button')
