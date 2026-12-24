@@ -19,6 +19,7 @@ The desk is everything you wrote down, day by day. One paper at the top takes no
 - `page-links` point one note at another by name. `[[Name]]` in the text is the page of that name: `[[` offers the
   pages under the caret, the brackets fold away like the other marks, and a press opens the page. Nothing is stored
   but the characters.
+  The hard cases are in `journeys/page-links-kept.cjs`: names with brackets or marks, a title finished with Enter.
 - `come-back` shows a note again on a day.
 - `piles` are one per class, plus everything else, and narrow the desk to one.
 - `anywhere` opens the same line in a small window while another program is in front.
@@ -39,7 +40,7 @@ Preconditions: a fresh build, and the demo week (`--demo`).
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/notes.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/pages.cjs --demo
-npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/page-links.cjs --demo `journeys/page-links-kept.cjs` holds the hard cases: names with brackets or marks, a title finished with Enter, deleting folded marks.
+npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/page-links.cjs --demo
 node .claude/skills/verify-pace/check.cjs notes
 ```
 
