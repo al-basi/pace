@@ -131,10 +131,11 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
 /** "- ", "[ ] ", "## ", "> ", "1. " and "---" at the start of a line turn into the mark they stand for. */
 export function shape(lines: Line[], caret: Spot): Edit {
   const line = lines[caret.line]
-  // The whole written line is read again, so not one character moves: only the mark may grow.
+  // The whole written line is read again, so not one character moves: only the mark grows or gives way.
+  // A mark gives way when the words no longer let it stand: "---" with a letter after it is three dashes.
   const read = readLine(writeLine(line))
   const grew = read.mark.length - line.mark.length
-  if (read.kind === line.kind || grew <= 0 || caret.at < grew) return { lines, caret }
+  if (read.kind === line.kind || caret.at < grew) return { lines, caret }
   return { lines: put(lines, caret.line, read), caret: { line: caret.line, at: caret.at - grew } }
 }
 
@@ -255,7 +256,8 @@ export function toggle(lines: Line[], { from, to }: Span, kind: 'list' | 'tick',
 
 /** Ctrl+B and Ctrl+I: the mark goes round the words that are picked out, or comes off when it is already there. */
 export function wrap(lines: Line[], { from, to }: Span, mark: string): Edit | null {
-  if (from.line !== to.line) return null
+  // A line across is the whole line: it holds no words for a mark to go round.
+  if (from.line !== to.line || lines[from.line].kind === 'rule') return null
   const text = lines[from.line].text
   let a = Math.min(from.at, to.at)
   let b = Math.max(from.at, to.at)

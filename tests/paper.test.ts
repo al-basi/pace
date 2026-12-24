@@ -274,6 +274,12 @@ describe('the shapes markdown gives a line', () => {
     expect(after(shape(readText('> '), at(0, 2)))).toBe('> |')
     expect(after(shape(readText('1. '), at(0, 3)))).toBe('1. |')
     expect(after(shape(readText('---'), at(0, 3)))).toBe('---|')
+    // A letter written on a line across gives the dashes back: that is what the text says.
+    const typed = replace(readText('---'), span(0, 0), ['a'])
+    expect(after(shape(typed.lines, typed.caret))).toBe('---a|')
+    expect(shape(typed.lines, typed.caret).lines[0]).toEqual(readLine('---a'))
+    // Bold and italic have no words to go round there, so they leave it alone.
+    expect(wrap(readText('---'), span(0, 0), '**')).toBe(null)
     // Half typed, and "#topic" written at the start of a line, stay as they are.
     expect(shape([plainLine('#')], at(0, 1)).lines[0].kind).toBe('plain')
     expect(shape([plainLine('#topic')], at(0, 6)).lines[0].kind).toBe('plain')
