@@ -502,6 +502,24 @@
   height: 42px;
 }
 
+/* Too narrow for a name beside the mark: it stands under it, across the whole chip. */
+.pile.under {
+  height: 48px;
+  padding: 4px 12px 5px;
+  gap: 1px;
+}
+
+.pile.under .pile-head {
+  height: 18px;
+}
+
+.pile.under > b {
+  flex: none;
+  line-height: 1.5;
+  font-size: var(--text-xs);
+  color: color-mix(in srgb, var(--pile-ink) 80%, transparent);
+}
+
 .pile b {
   flex: 1;
   min-width: 0;
