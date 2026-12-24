@@ -378,8 +378,11 @@ export function bare(text: string): string {
   return read(pieces(text))
 }
 
+/** A line that starts with none of these can wear no mark of its own. */
+const MARKABLE = /^[\s\-*#>[\d]/
+
 /** A whole written line as words alone, for a title or a short look where no shape can be drawn. */
-export const bareLine = (raw: string): string => bare(readLine(raw).text)
+export const bareLine = (raw: string): string => (MARKABLE.test(raw) || MARKED.test(raw) ? bare(readLine(raw).text) : raw)
 
 // ---- One step back is one stretch of writing, not one letter ----
 
