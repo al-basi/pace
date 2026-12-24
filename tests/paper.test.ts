@@ -358,6 +358,10 @@ describe('the marks inside a line', () => {
     expect(shown('*it* and _it_ and ~~out~~ and `x = 1`')).toBe('<italic>it</> and <italic>it</> and <strike>out</> and <code>x = 1</>')
     expect(shown('**bold with *more* inside**')).toBe('<bold>bold with <italic>more</> inside</>')
     expect(shown('[the plan](https://x.no)')).toBe('<link https://x.no>the plan</>')
+    // A bracket written earlier in the line is not where the link starts.
+    expect(shown('[1] see [the notes](https://x.no)')).toBe('[1] see <link https://x.no>the notes</>')
+    expect(shown('array[0] and [docs](https://x.no)')).toBe('array[0] and <link https://x.no>docs</>')
+    expect(shown('TODO [ ] and [link](https://x.no)')).toBe('TODO [ ] and <link https://x.no>link</>')
   })
 
   it('leaves the marks alone where they are not marks', () => {

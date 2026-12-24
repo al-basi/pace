@@ -339,8 +339,11 @@ function shapeAt(text: string, i: number): Shaped | null {
     return { kind: 'code', from: i, to: end + 1, open: i + 1, close: end, kids: [{ kind: 'words', from: i + 1, to: end }] }
   }
   if (ch === '[') {
-    const shut = text.indexOf('](', i + 2)
-    const end = shut < 0 ? -1 : text.indexOf(')', shut + 2)
+    // The first bracket that shuts is the one that counts, and the address must follow it at once.
+    // Otherwise "[1] see [the notes](address)" would draw the whole line as one link.
+    const shut = text.indexOf(']', i + 1)
+    if (shut < 0 || text[shut + 1] !== '(') return null
+    const end = text.indexOf(')', shut + 2)
     const href = end > 0 ? text.slice(shut + 2, end) : ''
     if (!href || /\s/.test(href)) return null
     return { kind: 'link', from: i, to: end + 1, open: i + 1, close: shut, kids: pieces(text.slice(0, shut), i + 1), href }
