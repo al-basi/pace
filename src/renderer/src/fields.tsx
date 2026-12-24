@@ -16,7 +16,9 @@ function useDraft(value: string, onCommit: (v: string) => void, required = false
   // What came from outside replaces what is there, but never what is being written.
   const seen = useRef(value)
   useEffect(() => {
-    setDraft((d) => (d === seen.current ? value : d))
+    // React may ask this later, when `seen` has moved on already.
+    const before = seen.current
+    setDraft((d) => (d === before ? value : d))
     seen.current = value
   }, [value])
   const latest = useRef({ draft, value, onCommit })

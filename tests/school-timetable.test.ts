@@ -207,10 +207,10 @@ describe('taking over from an older copy', () => {
     const seen = buildOccurrences(next, { ...feeds, new: fresh }, { from: now - 5e8, to: now + 5e8 })
     expect(seen.find((o) => o.title === 'A100 Lecture 1')).toMatchObject({ done: true, notes: 'Bring the sheet' })
     expect(seen.find((o) => o.title === 'A100 Lab')?.done).toBe(false)
-    // As a backup it counts for nothing, until it is shown again or stands alone.
+    // The lecture counts once, also when the backup is shown again.
     const all = (d: Doc) => buildOccurrences(d, { ...feeds, new: fresh }, { from: now - 5e8, to: now + 5e8, includeHidden: true }).filter((o) => o.category === 'lecture').length
     expect(all(next)).toBe(1)
-    expect(all(reduce(next, { type: 'calendar/update', id: 'link', patch: { visible: true } }))).toBe(2)
+    expect(all(reduce(next, { type: 'calendar/update', id: 'link', patch: { visible: true } }))).toBe(1)
     expect(next.views[0].calendarIds).toEqual(['new'])
     expect(next.overlays['l1::']).toEqual(doc.overlays['l1::'])
   })
@@ -254,15 +254,34 @@ describe('taking over from an older copy', () => {
       expect(titles(next, { id: 'v', name: 'V', calendarIds: ['link'], categories: null })).toEqual(['A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
       expect(buildOccurrences(off(next, 'new'), all, { from: now - 5e8, to: now + 5e8 }).map((o) => o.title)).toEqual(['A100 Lecture 1', 'Choir', 'B200 Physics - Lecture'])
     })
+    it('what is only near a lecture is never taken for it', () => {
+      const canvas = file(old('Homework 3 [A100]', '20261005T0800', 'h1'), old('A100 Lab 2', '20261005T0800', 'g2'))
+      const d = { ...doc, overlays: {}, calendars: [cal('link'), cal('new', { school: 'uio' })] }
+      const seen = (chosen: Record<string, boolean>) => buildOccurrences({ ...d, calendars: [cal('link'), cal('new', { school: 'uio', shown: chosen })] }, { link: canvas, new: read([['A100 Lab 1', '20261005T0800'], ['A100 Lecture', '20261005T0800']]) }, { from: now - 5e8, to: now + 5e8 }).map((o) => o.title).sort()
+      expect(seen({ 'A100 Lab 1': true })).toEqual(['A100 Lab 1', 'A100 Lab 2', 'A100 Lecture', 'Homework 3 [A100]'])
+    })
+    it('a group that is left out of one calendar still shows from the other', () => {
+      const groups = read([['A100 Lab 1', '20261005T0800'], ['A100 Lab 2', '20261005T0800'], ['A100 Lab 3', '20261005T0800']])
+      const own = file(old('A100 Maths - Lab', '20261005T0800', 'l1'), old('Choir', '20261005T1600', 'c1'))
+      const d = { ...doc, overlays: {}, calendars: [cal('link'), cal('new', { school: 'uio' })] }
+      expect(buildOccurrences(d, { link: own, new: groups }, { from: now - 5e8, to: now + 5e8 }).map((o) => o.title)).toEqual(['A100 Maths - Lab', 'Choir'])
+    })
+    it('three calendars with one lecture show it once, and a class that looks in one of them finds it', () => {
+      const one = (id: string) => file(old('A100 Maths - Lecture', '20261005T0800', id))
+      const d = { ...doc, overlays: { 'c1::': { done: true } }, calendars: [cal('a'), cal('b'), cal('c')], subjects: [{ ...subject('A100'), rule: { ...defaultRule('A100'), calendarIds: ['b'] } }] }
+      const seen = buildOccurrences(d, { a: one('a1'), b: one('b1'), c: one('c1') }, { from: now - 5e8, to: now + 5e8 })
+      expect(seen).toHaveLength(1)
+      // The tick is on the copy in the third.
+      expect(seen[0]).toMatchObject({ calendarId: 'a', alsoIn: ['b', 'c'], done: true, subjectId: d.subjects[0].id })
+    })
     it('all of it is back when the timetable is removed', () => {
       const back = reduce(next, { type: 'calendar/remove', id: 'new', back: giveBack(next, all, 'new', now) })
-      expect(back.calendars.every((c) => !c.without)).toBe(true)
       expect(titles(back)).toEqual(['A100 Maths - Lecture', 'Choir', 'B200 Physics - Lecture'])
     })
   })
   it('a calendar added later knows the one that has its lectures', () => {
     const has = { ...doc, calendars: [cal('new', { school: 'uio' })] }
-    expect(sameIn(has, { new: fresh }, feeds.link, now)).toBe('new')
-    expect(sameIn(has, { new: fresh }, feeds.private, now)).toBeUndefined()
+    expect(sameIn(has, { new: fresh }, feeds.link, now).map((c) => c.id)).toEqual(['new'])
+    expect(sameIn(has, { new: fresh }, feeds.private, now)).toEqual([])
   })
 })

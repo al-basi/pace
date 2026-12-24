@@ -249,6 +249,17 @@ describe('calendars from other programs', () => {
     expect(starts(file(...zone('Customized Time Zone', '-0500', '-0400'), ...at('Customized Time Zone', '20260112'), ...at('Customized Time Zone', '20260713')))).toEqual(['2026-01-12T16:00', '2026-07-13T16:00'])
     expect(starts(file(...at('/freeassociation.sourceforge.net/America/New_York', '20260112'), ...at('Singapore Standard Time', '20260113')))).toEqual(['2026-01-12T16:00', '2026-01-13T03:00'])
   })
+  it('keep the hour of their own when they say too little about their zone', () => {
+    const zoneOf = (id: string, ...parts: string[]) => ['X-WR-TIMEZONE:Europe/Oslo', 'BEGIN:VTIMEZONE', `TZID:${id}`, ...parts, 'END:VTIMEZONE']
+    const [std, dst] = [['BEGIN:STANDARD', 'DTSTART:20261025T030000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'END:STANDARD'], ['BEGIN:DAYLIGHT', 'DTSTART:20260329T020000', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'END:DAYLIGHT']]
+    const both = event('UID:a', 'DTSTART;TZID=Campus:20260907T101500').concat(event('UID:b', 'DTSTART;TZID=Campus:20261109T101500'))
+    for (const parts of [std, [...std, ...dst]]) expect(starts(file(...zoneOf('Campus', ...parts), ...both))).toEqual(['2026-09-07T10:15', '2026-11-09T10:15'])
+  })
+  it('take the day out of an all-day series that is written as a time in UTC', () => {
+    const days = event('UID:d', 'DTSTART;VALUE=DATE:20260112', 'RRULE:FREQ=DAILY;COUNT=4', 'EXDATE:20260113T000000Z')
+    const gone = event('UID:d', 'RECURRENCE-ID:20260113T230000Z', 'DTSTART;VALUE=DATE:20260114', 'STATUS:CANCELLED')
+    expect(starts(file(...days, ...gone)).map((s) => s.slice(8, 10))).toEqual(['12', '15'])
+  })
   it('change only the one time of a series, also when its date in UTC is the next day', () => {
     const series = event('UID:s', 'DTSTART;TZID=America/New_York:20260112T200000', 'RRULE:FREQ=DAILY;COUNT=4')
     const gone = event('UID:s', 'RECURRENCE-ID:20260114T010000Z', 'DTSTART:20260114T010000Z', 'STATUS:CANCELLED')

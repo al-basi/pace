@@ -111,6 +111,12 @@ describe('finding the events of a class', () => {
     expect(kind('SPO1000 Exercise physiology (Lecture 2)')).toBe('lecture')
     expect(kind('MATH3000 Group theory - Exercise 3')).toBe('exercise')
     expect(kind('MATH3000 Group theory Lecture 3 Sylow', 'Group theory')).toBe('lecture')
+    expect(kind('MATH3000 - Lecture - Group theory')).toBe('lecture')
+    // A group, a lab or a room beside an exam leaves it an exam, and "Computer lab" is one in any group.
+    for (const t of ['Skriftlig eksamen - Gruppe 2', 'Final exam (Group A)', 'Final Exam (Lab)', 'Lecture 10: Midterm 1', 'Lecture - Final Exam', 'Forelesningssal 1 eksamen']) expect(kind(`MATH2100 ${t}`), t).toBe('exam')
+    expect(kind('MATH2100 Computer lab (Group 4)')).toBe('lab')
+    expect(kind('MATH2100 Obligatorisk øving (Gruppe 3)')).toBe('exercise')
+    expect(categorize('MATH2100', subject(), 'Type: Lecture; Staff: A. Teacher; Weeks 1-12')).toBe('lecture')
     // As before where only the rest of the title says it.
     expect(kind('MATH2100 - Exercise lecture')).toBe('exercise')
     expect(kind('MATH2100 - Exam (lecture hall 2)')).toBe('exam')
@@ -127,10 +133,16 @@ describe('finding the events of a class', () => {
     expect(suggestSubjects([{ title: 'MATH2100 a' }, { title: 'MATH2100 b' }], [spaced])).toEqual([])
     expect(matchesSubject(subject({ rule: defaultRule('MA1101') }), 'c', 'TMA1101 Lecture')).toBe(false)
     expect(matchesSubject(subject(), 'c', 'MATH21001 Lecture')).toBe(false)
+    expect(matchesSubject(subject({ rule: defaultRule('IN1000') }), 'c', 'Write essay in 1000 words')).toBe(false)
   })
 
   it('a lecture ticked ahead of time is not one of those held', () => {
     const lecture = (start: number, done: boolean) => ({ key: `${start}`, subjectId: 's', category: 'lecture', start, end: start + 1, done }) as Occurrence
     expect(subjectStats(subject(), [lecture(1, true), lecture(3, false), lecture(90, true)], 50)).toMatchObject({ held: 2, reviewed: 1, total: 3 })
   })
+})
+
+it('a change to a class that is gone changes nothing', () => {
+  const doc = docWith(subject())
+  expect(reduce(doc, { type: 'subject/update', id: 'gone', patch: { code: 'X100' } })).toBe(doc)
 })

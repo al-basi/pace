@@ -111,7 +111,7 @@ const dayAt = (x: number, y: number): string | undefined => {
  * `hourAt` gives the time under the pointer for something of that length, and null beside the hours.
  */
 export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number | null) {
-  const { doc, tz, dispatch, toast } = useStore()
+  const { doc, activeView, tz, dispatch, toast } = useStore()
   const ui = useUi()
   const [dropped, save] = useDropped()
   const spanOf = (d: DayDrag) => dragDays(d.occ, d.mode, diffDays(d.from, d.to), tz)
@@ -148,7 +148,7 @@ export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number
     const end = start + lengthOf(due) * MIN
     const event = asideFor(due)
     if (event) return dispatch({ type: 'event/update', id: event.id, patch: { start, end } })
-    const calendarId = defaultCalendarId(doc)
+    const calendarId = defaultCalendarId(doc, activeView)
     if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
     const about = due.subject ? { subjectId: due.subject.id } : {}
     if (due.kind === 'todo') dispatch({ type: 'todo/plan', id: due.id!, event: newEvent(calendarId, { title: due.title, start, end, ...about }) })

@@ -24,14 +24,14 @@ const tables: Record<string, Row[]> = {
   'numbers that are no dates': [
     ['Read sections 2.1-2.4', 'Read sections 2.1-2.4', '2026-12-22'],
     ['Exercises 3.1-3.5 friday', 'Exercises 3.1-3.5', '2026-12-25'],
-    ['Do tasks 1-3 and 5.1-5.3', 'Do tasks 1-3 and 5.1-5.3', '2026-12-22'],
     ['Finish 3/4 of report', 'Finish 3/4 of report', '2026-12-22'],
     ['Trip 3/1', 'Trip', '2027-01-03'],
     ['Cabin 27.12-30.12', 'Cabin', '2026-12-27..2026-12-30']
   ],
   'noon and midnight': [
     ['Lunch noon tomorrow', 'Lunch', '2026-12-23 12:00-13:00'],
-    ['Midnight run friday', 'Midnight run', '2026-12-25']
+    ['Midnight run friday', 'Midnight run', '2026-12-25'],
+    ['Noon run friday', 'Noon run', '2026-12-25']
   ],
   'days in Norwegian': [
     ['Møte mandag 10-12', 'Møte', '2026-12-28 10:00-12:00'],

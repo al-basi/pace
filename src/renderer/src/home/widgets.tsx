@@ -355,7 +355,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
   const list = all.filter((o) => {
     if (o.start < from || o.start >= to) return false
     if (range === 'month' && dayKey(o.start, tz).slice(0, 7) !== today.slice(0, 7)) return false
-    if (kind === 'calendar') return o.calendarId === id
+    if (kind === 'calendar') return o.calendarId === id || !!o.alsoIn?.includes(id)
     if (kind === 'subject') return o.subjectId === id
     if (kind === 'study') return o.category === 'study'
     return doc.calendars.find((c) => c.id === o.calendarId)?.kind === 'local'

@@ -4,7 +4,7 @@
 import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './types'
 import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
 import { categorize, findSubject, labelFor } from './subjects'
-import { standsIn } from './take-over'
+import { place, sameLecture } from './take-over'
 import { dayStart, isDayKey } from './time'
 import { hiddenTitles } from './timetable'
 
@@ -41,16 +41,18 @@ function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: 
   }
 }
 
-function decorateFeed(raw: RawOccurrence, cal: Calendar, doc: Doc, byId: Map<string, Subject>): Occurrence {
+function decorateFeed(raw: RawOccurrence, cal: Calendar, alsoIn: string[], doc: Doc, byId: Map<string, Subject>): Occurrence {
   const ov = doc.overlays[overlayKey(raw.uid, raw.rid)]
   let subject: Subject | undefined
   if (ov?.subjectId === null) subject = undefined
   else if (ov?.subjectId) subject = byId.get(ov.subjectId)
-  else subject = findSubject(doc.subjects, cal.id, raw.summary) ?? findSubject(doc.subjects, cal.id, raw.description ?? '')
+  // A class may look in one calendar only, and that can be any that has it.
+  else for (const text of [raw.summary, raw.description ?? '']) for (const id of [cal.id, ...alsoIn]) subject ??= findSubject(doc.subjects, id, text)
   return {
     key: occurrenceKey(raw.uid, raw.rid),
     source: 'feed',
     calendarId: cal.id,
+    ...(alsoIn.length ? { alsoIn } : {}),
     title: raw.summary,
     label: labelFor(raw.summary, subject),
     start: raw.start,
@@ -96,22 +98,32 @@ export function buildOccurrences(doc: Doc, feeds: Feeds, opts: BuildOptions): Oc
     const o = decorateLocal(e, cal, doc.subjects, byId, tz)
     if (o.end > opts.from && o.start < opts.to || (o.start === o.end && o.start >= opts.from && o.start < opts.to)) out.push(o)
   }
-  for (const cal of doc.calendars) {
+  // A lecture that two calendars have is one lecture. The school's own copy comes first, then the calendar added first.
+  const found: { raw: RawOccurrence; cal: Calendar; alsoIn: Calendar[] }[] = []
+  const at = new Map<string, typeof found>()
+  const resting = (c: Calendar) => !c.visible && cals.has(c.replacedBy ?? '')
+  const subscribed = doc.calendars.filter((c) => c.kind === 'subscribed' && feeds[c.id] && !resting(c))
+  for (const cal of [...subscribed].sort((a, b) => Number(!!b.school) - Number(!!a.school))) {
     const feed = feeds[cal.id]
-    if (cal.kind !== 'subscribed' || !feed || (!cal.visible && opts.includeHidden && cals.has(cal.replacedBy ?? ''))) continue
-    const wanted = (c: Calendar) => c.visible || !!opts.includeHidden
-    // A lecture that two calendars have is one lecture, there when either of them is.
-    const has = (c: Calendar | undefined) => (c && feeds[c.id] ? standsIn(expandCached(feeds[c.id], opts.from, opts.to, tz)) : null)
-    const first = wanted(cal) ? has(cals.get(cal.without ?? '')) : null
-    const others = doc.calendars.filter((c) => c.without === cal.id && wanted(c)).flatMap((c) => ({ id: c.id, has: has(c) ?? (() => false) }))
-    if (!wanted(cal) && !others.length) continue
     const hidden = hiddenTitles(cal, feed)
     for (const raw of expandCached(feed, opts.from, opts.to, tz)) {
-      if (hidden.has(raw.summary) || first?.(raw)) continue
-      const alsoIn = others.filter((c) => c.has(raw)).map((c) => c.id)
-      if (wanted(cal) || alsoIn.length) out.push({ ...decorateFeed(raw, cal, doc, byId), ...(alsoIn.length ? { alsoIn } : {}) })
+      if (hidden.has(raw.summary)) continue
+      const key = subscribed.length > 1 ? place(raw) : null
+      const here = key ? at.get(key) : undefined
+      const twin = here?.find((x) => x.cal !== cal && !x.alsoIn.includes(cal) && sameLecture(x.raw, raw))
+      if (twin) {
+        twin.alsoIn.push(cal)
+        // What the student ticked or wrote stays in sight, whichever copy it is on.
+        if (doc.overlays[overlayKey(raw.uid, raw.rid)] && !doc.overlays[overlayKey(twin.raw.uid, twin.raw.rid)]) twin.raw = raw
+        continue
+      }
+      const one = { raw, cal, alsoIn: [] }
+      found.push(one)
+      if (here) here.push(one)
+      else if (key) at.set(key, [one])
     }
   }
+  for (const { raw, cal, alsoIn } of found) if (opts.includeHidden || cal.visible || alsoIn.some((c) => c.visible)) out.push(decorateFeed(raw, cal, alsoIn.map((c) => c.id), doc, byId))
   return out.sort((a, b) => a.start - b.start || a.end - b.end)
 }
 

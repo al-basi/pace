@@ -189,7 +189,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       const withNew = (ids: string[]) => (ids.some((id) => calendars.includes(id) || partly.includes(id)) ? [...ids, a.calendar.id] : ids)
       return {
         ...doc,
-        calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : partly.includes(c.id) ? { ...c, without: a.calendar.id } : c)), a.calendar],
+        calendars: [...doc.calendars.map((c) => (calendars.includes(c.id) ? { ...c, visible: false, replacedBy: a.calendar.id } : c)), a.calendar],
         events: doc.events.map((e) => relink(e, keys)),
         overlays: { ...overlays, ...doc.overlays },
         views: doc.views.map((v) => (v.calendarIds ? { ...v, calendarIds: withNew(v.calendarIds).filter((id) => !calendars.includes(id)) } : v)),
@@ -202,7 +202,7 @@ export function reduce(doc: Doc, a: Action): Doc {
       const again = doc.calendars.filter((c) => c.replacedBy === a.id).map((c) => c.id)
       return {
         ...doc,
-        calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c.without === a.id ? { ...c, without: undefined } : c)),
+        calendars: doc.calendars.filter((c) => c.id !== a.id).map((c) => (again.includes(c.id) ? { ...c, visible: true, replacedBy: undefined } : c)),
         events: doc.events.filter((e) => e.calendarId !== a.id).map((e) => relink(e, a.back?.keys ?? {})),
         overlays: a.back ? { ...doc.overlays, ...a.back.overlays } : doc.overlays,
         views: doc.views.map((v) => (v.calendarIds?.includes(a.id) ? { ...v, calendarIds: [...new Set([...v.calendarIds.filter((c) => c !== a.id), ...again])] } : v)),
@@ -244,6 +244,8 @@ export function reduce(doc: Doc, a: Action): Doc {
     case 'subject/add':
       return { ...doc, subjects: [...doc.subjects, a.subject] }
     case 'subject/update':
+      // A field that closes with its class has nothing left to change, and must not become a step to undo.
+      if (!doc.subjects.some((s) => s.id === a.id)) return doc
       return { ...doc, subjects: doc.subjects.map((s) => (s.id === a.id ? { ...s, ...a.patch, id: s.id } : s)) }
     case 'subject/remove': {
       const overlays = { ...doc.overlays }

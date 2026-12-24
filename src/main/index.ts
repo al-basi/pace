@@ -244,7 +244,7 @@ function refreshDue(force = false, id?: string): Promise<void[]> {
 }
 
 function addSubscribed(name: string, color: string | undefined, feed: Feeds[string], url?: string) {
-  const without = sameIn(doc, feeds, feed, Date.now())
+  const once = sameIn(doc, feeds, feed, Date.now()).map((c) => c.name)
   const cal: Calendar = {
     id: newId(),
     name: name.trim() || feed.name || 'Subscribed calendar',
@@ -252,15 +252,14 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
     visible: true,
     kind: 'subscribed',
     lastFetched: feed.fetchedAt,
-    ...(url ? { url } : {}),
-    ...(without ? { without } : {})
+    ...(url ? { url } : {})
   }
   feeds = { ...feeds, [cal.id]: feed }
   store.saveFeed(cal.id, feed)
   broadcastFeeds()
   dispatch({ type: 'calendar/add', calendar: cal })
   const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description, repeats: !!e.rrule })), doc.subjects)
-  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions, once: doc.calendars.filter((c) => c.id === without).map((c) => c.name) }
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions, once }
 }
 
 async function addSchool(input: { school: string; codes: string; color?: string }) {

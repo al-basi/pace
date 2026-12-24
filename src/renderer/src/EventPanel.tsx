@@ -157,7 +157,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const [mode, setMode] = useState<'count' | 'until'>('count')
   const [count, setCount] = useState(4)
   const [picked, setUntil] = useState('')
-  const until = picked > day ? picked : addDays(day, 8 * 7)
+  const until = picked >= day ? picked : addDays(day, 8 * 7)
   const copies: string[] = []
   // Days the series already has are left alone, so adding again never doubles it.
   const taken = new Set(ev.seriesId ? doc.events.filter((e) => e.seriesId === ev.seriesId).map((e) => (e.allDay && e.date ? e.date : dayKey(e.start, tz))) : [])
@@ -310,7 +310,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             <option value="count">{t('this many times')}</option>
             <option value="until">{t('until')}</option>
           </select>
-          {mode === 'count' ? <NumberField min={1} max={52} value={count} onChange={setCount} aria-label={t('How many more')} /> : <DateField value={until} onCommit={setUntil} aria-label={t('Last date')} />}
+          {mode === 'count' ? <NumberField min={1} max={52} value={count} onChange={setCount} aria-label={t('How many more')} /> : <DateField value={until} onCommit={(d) => setUntil(d < day ? day : d)} aria-label={t('Last date')} />}
           <button type="button" className="btn primary small" disabled={!copies.length} onClick={createCopies}>
             {t('Add {n}', { n: copies.length })}
           </button>

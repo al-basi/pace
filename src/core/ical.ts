@@ -91,7 +91,7 @@ const minutesOff = (s: string) => (s[0] === '-' ? -1 : 1) * (Number(s.slice(1, 3
  * The zones a file describes itself, under names of its own such as "Customized Time Zone". Each
  * becomes the known zone that has the same time in winter and in summer.
  */
-function ownZones(lines: string[]): Map<string, string> {
+function ownZones(lines: string[], home: string | undefined): Map<string, string> {
   const out = new Map<string, string>()
   let id = '', part = ''
   let rules: Record<string, { to: number; month: number }> = {}
@@ -102,13 +102,16 @@ function ownZones(lines: string[]): Map<string, string> {
     else if (/^TZID[:;]/i.test(raw)) id = parseLine(raw)?.value.trim() ?? ''
     else if (part && /^TZOFFSETTO:[+-]\d{4}/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).to = minutesOff(raw.slice(11))
     else if (part && /^RRULE:.*BYMONTH=(\d+)/i.test(raw)) (rules[part] ??= { to: 0, month: 0 }).month = Number(/BYMONTH=(\d+)/i.exec(raw)![1])
-    else if (/^END:VTIMEZONE/i.test(raw) && id && !normalizeZone(id) && (rules.STANDARD ?? rules.DAYLIGHT)) {
-      const plain = (rules.STANDARD ?? rules.DAYLIGHT).to
-      const summer = rules.DAYLIGHT?.month ? rules.DAYLIGHT.to : plain
+    else if (/^END:VTIMEZONE/i.test(raw) && id && !normalizeZone(id) && rules.STANDARD?.to !== undefined) {
+      const plain = rules.STANDARD.to
+      const summer = rules.DAYLIGHT?.to ?? plain
       const [january, july] = (rules.DAYLIGHT?.month ?? 0) > 6 ? [summer, plain] : [plain, summer]
       const year = new Date().getUTCFullYear()
       const fits = (tz: string) => offsetAt(Date.UTC(year, 0, 15), tz) === january * 60_000 && offsetAt(Date.UTC(year, 6, 15), tz) === july * 60_000
-      const zone = [...Object.values(WINDOWS_ZONES), ...Intl.supportedValuesOf('timeZone')].find(fits)
+      // As far from UTC as here and no word of summer time: a file that says too little about here, not a zone without one.
+      const near = (tz: string) => [0, 6].some((m) => offsetAt(Date.UTC(year, m, 15), tz) === plain * 60_000)
+      const likeHere = !rules.DAYLIGHT && near(home ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+      const zone = likeHere ? undefined : [...(home ? [home] : []), ...Object.values(WINDOWS_ZONES), ...Intl.supportedValuesOf('timeZone')].find(fits)
       if (zone) out.set(id, zone)
     }
   }
@@ -224,9 +227,8 @@ export function parseIcs(text: string): FeedData {
   }
   if (!sawCalendar) throw new Error('Not an iCalendar file (missing BEGIN:VCALENDAR)')
 
-  const own = lines.some((l) => /^BEGIN:VTIMEZONE/i.test(l)) ? ownZones(lines) : undefined
+  const own = lines.some((l) => /^BEGIN:VTIMEZONE/i.test(l)) ? ownZones(lines, timezone) : undefined
   const stack: string[] = []
-  const uids = new Set<string>()
   let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[]; topic?: string }) | null = null
 
   for (const raw of lines) {
@@ -259,10 +261,6 @@ export function parseIcs(text: string): FeedData {
           if (cur.recurrenceId) ev.recurrenceId = cur.recurrenceId
           if (cur.cancelled) ev.cancelled = true
           if (cur.url) ev.url = cur.url
-          // Two events with one id would share their tick and their note.
-          if (!ev.recurrenceId && uids.has(ev.uid)) ev.uid += `@${ev.start.y}-${ev.start.m}-${ev.start.d}T${ev.start.h}:${ev.start.mi}`
-          while (!ev.recurrenceId && uids.has(ev.uid)) ev.uid += '+'
-          if (!ev.recurrenceId) uids.add(ev.uid)
           events.push(ev)
         }
         cur = null
@@ -327,6 +325,15 @@ export function parseIcs(text: string): FeedData {
         if (l.value.trim().toUpperCase() === 'CANCELLED') cur.cancelled = true
         break
     }
+  }
+  // Single events with one id between them would share their tick and their note. A series may use it for its changes.
+  const inSeries = new Set(events.filter((e) => e.rrule || e.recurrenceId || e.rdates?.length).map((e) => e.uid))
+  const uids = new Set<string>()
+  for (const e of events) {
+    if (inSeries.has(e.uid)) continue
+    if (uids.has(e.uid)) e.uid += `@${e.start.y}-${e.start.m}-${e.start.d}T${e.start.h}:${e.start.mi}`
+    while (uids.has(e.uid)) e.uid += '+'
+    uids.add(e.uid)
   }
   const data: FeedData = { events: looseIds ? makeIds(events) : events, fetchedAt: 0 }
   if (name) data.name = name

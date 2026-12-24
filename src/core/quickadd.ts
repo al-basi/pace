@@ -417,9 +417,8 @@ const RULES: Rule[] = [
     like: '27.12-30.12, 27 dec to 3 jan, fri-sun, fredag til søndag',
     re: phrase(`${ON}(${DAY})${TO}(${DAY})`),
     read: (x) => {
-      // "Sections 2.1-2.4" are not days, and "5.1-5.3" is hardly three months to the day.
-      const [first, last] = [/^(\d{1,2})\.\d{1,2}$/.exec(x.m[1]), /^(\d{1,2})\.\d{1,2}$/.exec(x.m[2])]
-      if (isNumbered(x, x.m[1]) || (first && last && first[1] === last[1])) return false
+      // "Sections 2.1-2.4" are not days.
+      if (isNumbered(x, x.m[1])) return false
       const [a, b] = [readDay(x.m[1]), readDay(x.m[2])]
       const span = a && b && spanOf(a, b, x.today)
       if (!span || (isClockAnyway(x, x.m[1], span[0]) && readClock(x.m[2], false))) return false
@@ -578,7 +577,7 @@ const RULES: Rule[] = [
       const kl = /k/i.test(m[1])
       const c = readClock(m[2], kl)
       // "Middag" is also a dinner, and "Midnight run" a name.
-      const word = /^noon/i.test(m[2]) || (/^midnight/i.test(m[2]) && !x.after.trim())
+      const word = (/^noon/i.test(m[2]) && (x.before.trim() || !x.after.trim())) || (/^midnight/i.test(m[2]) && !x.after.trim())
       if (!c || (!m[1] && (c.bare || (/^[nm]/i.test(m[2]) && !word)))) return false
       if (new RegExp(`^${TO}\\d`, 'iu').test(x.after) || (!m[2].includes(':') && !kl && !c.half && isCounted(x, m[1] ? 24 : c.h))) return false
       f.start = minutesOf(c, f.part, kl)
