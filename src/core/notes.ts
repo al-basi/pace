@@ -149,7 +149,16 @@ export function noteGroups(all: Note[], subjects: Subject[], today: string): Not
 }
 
 /** What a note is called where there is room for one line: the page's name, or its first words. */
-export const noteName = (text: string): string => pageName(text) ?? bareLine(text.split('\n').find((l) => l.trim())?.trim() ?? '')
+export function noteName(text: string): string {
+  const page = pageName(text)
+  if (page) return page
+  // A line can be nothing but a mark, such as a rule, and says nothing then.
+  for (const line of text.split('\n')) {
+    const words = bareLine(line.trim()).trim()
+    if (/[\p{L}\p{N}]/u.test(words)) return words
+  }
+  return text.trim()
+}
 
 /** The first line is the title when there is more under it. `from` is the line of the note the body starts on. */
 export function noteParts(text: string): { title?: string; body: string; from: number } {

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { findNotes } from '../../../core/desk'
 import { saysMoment } from '../../../core/moments'
 import { noteName, type Task } from '../../../core/notes'
-import { dayOfTodo, isPage, pagesOf, waitingSteps } from '../../../core/pages'
+import { dayOfTodo, isPage, madeOf, pagesOf, waitingSteps } from '../../../core/pages'
 import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import { timeFor } from '../../../core/todo-time'
 import type { Deadline, ID, Note, Subject, Todo } from '../../../core/types'
@@ -15,7 +15,7 @@ import { DateField, MomentField } from '../fields'
 import { t } from '../i18n'
 import { usePlanner } from '../planning'
 import { useStore } from '../store'
-import { Check, IconButton, Menu, colorVar, cx } from '../ui'
+import { Check, IconButton, Menu, colorVar, cx, refocus } from '../ui'
 import { useWaits } from './moment'
 
 export function dayText(day: string, today: string): string {
@@ -58,13 +58,15 @@ const OFFERED = 8
 
 /** Chooses the page or note something goes with. Pages stand first, since that is where to-dos mostly go. */
 export function NotePick({ value, notes, className, onPick }: { value?: Note; notes: Note[]; className?: string; onPick(note: Note | undefined): void }) {
-  const { doc, now } = useStore()
+  const { doc, now, tz } = useStore()
   const items = (words: string) => {
     const newest = (list: Note[]) => [...list].sort((a, b) => b.createdAt - a.createdAt)
     const found = words.trim() ? findNotes(words, notes, doc.subjects, now).map((f) => f.note) : [...newest(notes.filter(isPage)), ...newest(notes.filter((n) => !isPage(n)))]
+    const shown = found.slice(0, OFFERED).map((note) => ({ note, name: noteName(note.text) }))
+    const made = madeOf(shown, tz, doc.settings.hour12)
     return [
       ...(value && !words.trim() ? [{ label: t('No note'), onSelect: () => onPick(undefined) }] : []),
-      ...found.slice(0, OFFERED).map((n) => ({ label: noteName(n.text), checked: n.id === value?.id, onSelect: () => onPick(n) }))
+      ...shown.map(({ note: n, name }) => ({ label: [name, made.get(n.id)].filter(Boolean).join(', '), checked: n.id === value?.id, onSelect: () => onPick(n) }))
     ]
   }
   if (!notes.length) return null
@@ -74,6 +76,21 @@ export function NotePick({ value, notes, className, onPick }: { value?: Note; no
       <span>{value ? noteName(value.text) : t('Note')}</span>
     </Menu>
   )
+}
+
+/**
+ * Says where a step went. With no day it waits for the steps before it, so it is not in the list
+ * it was just written or picked in, and that must not look like lost work. True when it does.
+ */
+export function useStepNews() {
+  const { doc, today, tz, nextOf, toast } = useStore()
+  return (todo: Todo): boolean => {
+    const note = doc.notes.find((n) => n.id === todo.pageId)
+    const todos = doc.todos.some((x) => x.id === todo.id) ? doc.todos.map((x) => (x.id === todo.id ? todo : x)) : [...doc.todos, todo]
+    if (!note || !waitingSteps(todos, pagesOf(doc.notes), dayOfTodo(doc.events, today, tz, nextOf)).has(todo.id)) return false
+    toast(t('It comes up after the other steps of {name}.', { name: noteName(note.text) }))
+    return true
+  }
 }
 
 /** Sets time aside for a to-do. */
@@ -154,9 +171,10 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClas
 }
 
 function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, open }: { todo: Todo; subject?: Subject; day?: string; about?: { id: ID; name: string } } & Omit<RowProps, 'task'>) {
-  const { doc, tz, today, dispatch, toast, nextOf } = useStore()
+  const { doc, tz, today, dispatch } = useStore()
   const ui = useUi()
   const findTime = useFindTime()
+  const stepNews = useStepNews()
   const waitsFor = useWaits()
   const [editing, setEditing] = useState(!!open)
   const row = useRef<HTMLLIElement>(null)
@@ -176,9 +194,7 @@ function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, ope
   const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'waits' | 'pageId'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
   const goWith = (note?: Note) => {
     update({ pageId: note?.id })
-    // A step with no day waits for the ones before it, so it is about to leave the list it was picked in.
-    const todos = doc.todos.map((x) => (x.id === todo.id ? { ...x, pageId: note?.id } : x))
-    if (note && waitingSteps(todos, pagesOf(doc.notes), dayOfTodo(doc.events, today, tz, nextOf)).has(todo.id)) toast(t('It comes up after the other steps of {name}.', { name: noteName(note.text) }))
+    if (stepNews({ ...todo, pageId: note?.id })) refocus(row.current?.closest('ul') ?? null)
   }
   const check = <Check small checked={!!todo.doneAt} onChange={(done) => dispatch({ type: 'todo/done', id: todo.id, done, at: Date.now() })} />
   const remove = (

@@ -230,12 +230,15 @@ export function Menu({ items, find, label, children, buttonClass, className }: {
     // In line with the right edge of its button. One with a field is wide, and lines up on the left.
     const left = find ? Math.min(at.left, window.innerWidth - 8 - el.offsetWidth) : Math.min(at.right, window.innerWidth - 8) - el.offsetWidth
     el.style.left = `${Math.max(8, left)}px`
-    el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 ? Math.max(8, at.top - 4 - el.offsetHeight) : below}px`
+    // Over its button it hangs from the button's edge, so it stays there when it gets shorter.
+    if (below + el.offsetHeight > window.innerHeight - 8 && at.top - 4 - el.offsetHeight >= 8) el.style.bottom = `${window.innerHeight - at.top + 4}px`
+    else el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 ? 8 : below}px`
     el.querySelector<HTMLElement>('input, button:not(:disabled)')?.focus({ preventScroll: true })
   }, [open])
   useEffect(() => {
-    if (!open) return
-    const close = (e: Event) => !(e.type === 'mousedown' && ref.current?.contains(e.target as Node)) && setOpen(false)
+    if (!open) return setWords('')
+    // A press in the menu is not one beside it, and its own field scrolls when the words get long.
+    const close = (e: Event) => !(e.target instanceof Node && ref.current?.contains(e.target)) && setOpen(false)
     const moves = ['scroll', 'resize'] as const
     document.addEventListener('mousedown', close)
     for (const m of moves) window.addEventListener(m, close, true)
@@ -250,7 +253,6 @@ export function Menu({ items, find, label, children, buttonClass, className }: {
   }, open)
   const pick = (it: MenuItem) => {
     setOpen(false)
-    setWords('')
     // The field that had the keyboard is gone with the menu.
     if (find) button()?.focus()
     it.onSelect()
@@ -258,6 +260,7 @@ export function Menu({ items, find, label, children, buttonClass, className }: {
   const arrows = (e: React.KeyboardEvent) => {
     // While words are typed, Enter takes the first that answers.
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+      if (e.nativeEvent.isComposing) return
       e.preventDefault()
       const first = rows.find((it) => !it.disabled)
       return words.trim() && first ? pick(first) : undefined

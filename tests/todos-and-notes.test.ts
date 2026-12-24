@@ -12,6 +12,9 @@ describe('a to-do that goes with a note', () => {
   it('says the name of a page, and the first words of an ordinary note', () => {
     expect(noteName('## Flat in **Lisbon**\nRent')).toBe('Flat in Lisbon')
     expect(noteName('\n- Ask Jonas about the lease\nmore')).toBe('Ask Jonas about the lease')
+    expect(noteName('---\nRent and deposit')).toBe('Rent and deposit')
+    expect(noteName('---')).toBe('---')
+    expect(noteName('会議のメモ')).toBe('会議のメモ')
   })
 
   it('stays in the list with an ordinary note, and says which', () => {

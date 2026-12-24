@@ -333,6 +333,7 @@ function Steps({ note, isPage, steps, dayOf }: { note: Note; isPage?: boolean; s
     dispatch(thoughtAction({ ...read, pageId: note.id }, newId(), Date.now()))
     setText('')
   }
+  const field = useRef<HTMLInputElement>(null)
   const same = looseTodos(text, doc.todos, doc.notes)
   const row = (x: Todo) => <TaskRow key={x.id} task={{ kind: 'todo', id: x.id, todo: x, subject: doc.subjects.find((s) => s.id === x.subjectId), ...(dayOf(x) ? { day: dayOf(x) } : {}) }} markClass />
   return (
@@ -351,6 +352,7 @@ function Steps({ note, isPage, steps, dayOf }: { note: Note; isPage?: boolean; s
       <label className="desk-adder">
         <Plus size={16} />
         <input
+          ref={field}
           type="text"
           value={text}
           aria-label={isPage ? t('New step') : t('New to-do')}
@@ -361,7 +363,7 @@ function Steps({ note, isPage, steps, dayOf }: { note: Note; isPage?: boolean; s
         {read?.dueOn && <span className="desk-adder-read">{dayText(read.dueOn, today)}</span>}
       </label>
       {same.map((x) => (
-        <button key={x.id} type="button" className="beside-same" title={t('Use the to-do you have')} onClick={() => (dispatch({ type: 'todo/update', id: x.id, patch: { pageId: note.id } }), setText(''))}>
+        <button key={x.id} type="button" className="beside-same" title={t('Use the to-do you have')} onClick={() => (dispatch({ type: 'todo/update', id: x.id, patch: { pageId: note.id } }), setText(''), field.current?.focus())}>
           <Link2 size={16} />
           <span>{x.title}</span>
         </button>

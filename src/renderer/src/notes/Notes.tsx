@@ -19,7 +19,7 @@ import { DeskCard, type CardActions } from './DeskCard'
 import { NewNote } from './NewNote'
 import { MomentGuess, useMomentGuess } from './moment'
 import { Sheet } from './Sheet'
-import { TaskRow, dayText } from './tasks'
+import { TaskRow, dayText, useStepNews } from './tasks'
 
 const GROUPS: Record<TaskGroupId, string> = { late: 'Overdue', today: 'Today', week: 'Next 7 days', later: 'Later', open: 'Any day', done: 'Done today' }
 
@@ -134,7 +134,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
     pin: (note) => dispatch({ type: 'note/update', id: note.id, patch: { pinned: note.pinned ? undefined : true } }),
     seen: (note) => dispatch({ type: 'note/update', id: note.id, patch: { showOn: undefined } }),
     remove: (note) => dispatch({ type: 'note/remove', id: note.id }),
-    toTodo: (note) => dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: note.text.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } }),
+    toTodo: (note) => dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: note.text.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}), ...(note.pageId ? { pageId: note.pageId } : {}) } }),
     topic: showTopic
   }
   const openNote = open && doc.notes.find((n) => n.id === open.id)
@@ -473,7 +473,8 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
 
 /** The line to-dos go in, above the list. */
 function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
-  const { doc, today, dispatch } = useStore()
+  const { doc, tz, today, dispatch } = useStore()
+  const stepNews = useStepNews()
   const [text, setText] = useState('')
   const read = readThought(text, 'todo', doc.subjects, today)
   const named = read?.subjectId ?? subject?.id
@@ -502,7 +503,9 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !read) return
           e.preventDefault()
-          dispatch(thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}), pageId: page?.note.id, waits: moment }, newId(), Date.now()))
+          const add = thoughtAction({ ...read, text: topic && !hasTopic(read.text, topic) ? `${read.text} #${topic}` : read.text, ...(s ? { subjectId: s.id } : {}), pageId: page?.note.id, waits: moment }, newId(), Date.now())
+          dispatch(add)
+          if (add.type === 'todo/add') stepNews(add.todo)
           setText('')
           setNoPage(false)
           again()
@@ -518,7 +521,7 @@ function NewTodo({ subject, topic }: { subject?: { id: ID }; topic?: string }) {
       {page && (
         <span className="new-page">
           <Milestone size={15} />
-          <span>{page.name}</span>
+          <span>{[page.name, madeOf(pages, tz, doc.settings.hour12).get(page.note.id)].filter(Boolean).join(', ')}</span>
           <IconButton label={t('Not about {name}', { name: page.name })} onClick={() => (setNoPage(true), field.current?.focus())}>
             <X size={13} />
           </IconButton>
