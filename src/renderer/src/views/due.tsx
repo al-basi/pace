@@ -5,6 +5,7 @@ import { useMemo } from 'react'
 import { GraduationCap } from 'lucide-react'
 import type { Action } from '../../../core/reducer'
 import { dayKey, dayStart, fmtTime } from '../../../core/time'
+import { standsFor } from '../../../core/todo-time'
 import type { Subject } from '../../../core/types'
 import { useUi, type Ui } from '../app-context'
 import { ClassMark } from '../ClassMark'
@@ -31,7 +32,7 @@ const RANK = { exam: 0, handin: 1, todo: 2 }
 
 /** Exams first, then hand-ins by time, then to-dos. */
 export function useDues(): Due[] {
-  const { doc, visible, activeView, tz } = useStore()
+  const { doc, visible, activeView, tz, now } = useStore()
   return useMemo(() => {
     // The timetable may already have the exam as an event. Then that is the one to show.
     const booked = new Set(visible.filter((o) => o.category === 'exam' && o.subjectId).map((o) => `${o.subjectId} ${dayKey(o.start, tz)}`))
@@ -47,12 +48,12 @@ export function useDues(): Due[] {
     }
     for (const x of doc.todos) {
       if (!x.dueOn) continue
-      // With time set aside on that day, the event is there already.
-      if (visible.some((o) => o.eventId && o.eventId === x.eventId && dayKey(o.start, tz) === x.dueOn)) continue
+      // With time set aside for it, the event is there already, on whichever day.
+      if (visible.some((o) => o.eventId && o.eventId === x.eventId && standsFor(x, o, now, tz))) continue
       out.push({ key: `t:${x.id}`, kind: 'todo', id: x.id, title: x.title, at: dayStart(x.dueOn, tz), day: x.dueOn, done: !!x.doneAt, subject: doc.subjects.find((s) => s.id === x.subjectId) })
     }
     return out.sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.at - b.at)
-  }, [doc.subjects, doc.todos, visible, activeView, tz])
+  }, [doc.subjects, doc.todos, visible, activeView, tz, now])
 }
 
 export function tickDue(dispatch: (a: Action) => void, d: Due): void {

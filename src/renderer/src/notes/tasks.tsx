@@ -2,11 +2,11 @@
 
 import { CalendarClock, CalendarPlus, FileUp, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { openTime } from '../../../core/freetime'
 import { saysMoment } from '../../../core/moments'
 import type { Task } from '../../../core/notes'
 import type { Page } from '../../../core/pages'
-import { DAY, MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
+import { MIN, WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
+import { timeFor } from '../../../core/todo-time'
 import type { Deadline, Subject, Todo } from '../../../core/types'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
@@ -54,18 +54,16 @@ export const ClassTag = ({ s, mark }: { s: Subject; mark?: boolean }) => (
   </span>
 )
 
-/** Sets the first free gap aside for a to-do. */
+/** Sets time aside for a to-do. */
 function useFindTime() {
   const { doc, visible, tz, dispatch, toast } = useStore()
   return (todo: Todo) => {
     const calendarId = defaultCalendarId(doc)
     if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
-    const now = Date.now()
-    const length = doc.settings.defaultEventMinutes
-    const from = Math.ceil(now / QUARTER) * QUARTER
-    const gap = openTime({ busy: visible.filter((o) => !o.allDay), from: now, to: now + 14 * DAY, rules: doc.rules, tz, minMinutes: length, now: from })[0]
-    if (!gap) return toast(t('No free time in the next two weeks.'), { error: true })
-    dispatch({ type: 'todo/plan', id: todo.id, event: newEvent(calendarId, { title: todo.title, start: gap.start, end: gap.start + length * MIN, ...(todo.subjectId ? { subjectId: todo.subjectId } : {}) }) })
+    const now = Math.ceil(Date.now() / QUARTER) * QUARTER
+    const at = timeFor(todo, { busy: visible.filter((o) => !o.allDay && !(o.eventId && o.eventId === todo.eventId)), rules: doc.rules, tz, now, minutes: doc.settings.defaultEventMinutes })
+    if (!at) return toast(todo.dueOn && todo.dueOn >= dayKey(now, tz) ? t('No free time left before it is due.') : t('No free time in the next two weeks.'), { error: true })
+    dispatch({ type: 'todo/plan', id: todo.id, event: newEvent(calendarId, { ...at, ...(todo.subjectId ? { subjectId: todo.subjectId } : {}) }) })
   }
 }
 
@@ -151,7 +149,8 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
   }, [editing])
   const event = doc.events.find((e) => e.id === todo.eventId)
   const waits = todo.dueOn || todo.doneAt ? undefined : waitsFor(todo.waits)
-  const planned = event && !event.allDay ? event : null
+  // Time that has gone by unused is no plan any more, and new time can be found.
+  const planned = event && !event.allDay && (todo.doneAt || event.end > Date.now()) ? event : null
   const update = (patch: Partial<Pick<Todo, 'title' | 'subjectId' | 'dueOn' | 'waits'>>) => dispatch({ type: 'todo/update', id: todo.id, patch })
   const check = <Check small checked={!!todo.doneAt} onChange={(done) => dispatch({ type: 'todo/done', id: todo.id, done, at: Date.now() })} />
   const remove = (
@@ -207,7 +206,7 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
         )}
       </div>
       {!hideClass && subject && <ClassTag s={subject} mark={markClass} />}
-      {planned && !(todo.dueOn && planned.end < Date.now()) ? (
+      {planned ? (
         <button type="button" className="todo-when" title={t('Time set aside')} onClick={(e) => ui.openEvent(`l:${planned.id}`, e.currentTarget.getBoundingClientRect())}>
           {plannedText(planned.start, today, tz, doc.settings.hour12)}
         </button>
