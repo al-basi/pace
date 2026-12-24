@@ -519,10 +519,18 @@ describe('backup and damaged data', () => {
     const old = readBackup(JSON.stringify({ ...doc, settings: before }), today).doc
     const open = { ...doc.settings, shareNotes: true, reviewChanges: false }
     const strict = { ...doc.settings, shareNotes: false, reviewChanges: true }
-    expect(keepGuards({ ...old, settings: open }, strict).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
-    expect(keepGuards(old, strict).settings.shareNotes).toBe(false)
-    expect(keepGuards({ ...old, settings: strict }, open).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
-    expect(keepGuards({ ...old, settings: open }, open).settings).toEqual(open)
+    expect(keepGuards({ ...old, settings: open }, { ...old, settings: strict }).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
+    expect(keepGuards(old, { ...old, settings: strict }).settings.shareNotes).toBe(false)
+    expect(keepGuards({ ...old, settings: strict }, { ...old, settings: open }).settings).toMatchObject({ shareNotes: false, reviewChanges: true })
+    expect(keepGuards({ ...old, settings: open }, { ...old, settings: open }).settings).toEqual(open)
+  })
+  it('never lets a backup open Canvas to the assistant again', () => {
+    const base = defaultDoc(today)
+    const said = (assistant?: boolean) => ({ ...base, canvas: { ...base.canvas, ...(assistant === undefined ? {} : { assistant }) } })
+    const after = (then?: boolean, now?: boolean) => keepGuards(said(then), said(now)).canvas.assistant
+    expect([after(true, false), after(undefined, false), after(false, true), after(true, true)]).toEqual([false, false, false, true])
+    // Never asked on this computer: the choice is made here, not in the file.
+    expect(after(true)).toBeUndefined()
   })
   it('rejects files that are not backups, with a message', () => {
     expect(() => readBackup('{ not json', today)).toThrow(/not valid JSON/)

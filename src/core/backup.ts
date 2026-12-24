@@ -403,7 +403,8 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       dockOpen: ui.dockOpen === true && !preSummit,
       sidebarOpen: ui.sidebarOpen === true && !preSummit,
       conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null,
-      canvasOverdue: ui.canvasOverdue === true
+      canvasOverdue: ui.canvasOverdue === true,
+      canvasSeen: ui.canvasSeen === true
     }
   }
 }
@@ -464,12 +465,13 @@ export function makeBackup(doc: Doc, feeds: Feeds, now: number): Backup {
 
 /**
  * What the assistant may do is decided now, not in an old file: a backup from before notes were
- * closed to it, or before suggestions had to be accepted, never opens either again. One that is
- * stricter than today is followed.
+ * closed to it, or before suggestions had to be accepted, never opens either again, and neither
+ * does one from when it could read Canvas. One that is stricter than today is followed.
  */
-export function keepGuards(restored: Doc, { shareNotes, reviewChanges }: Doc['settings']): Doc {
-  const s = restored.settings
-  return { ...restored, settings: { ...s, shareNotes: s.shareNotes && shareNotes, reviewChanges: s.reviewChanges || reviewChanges } }
+export function keepGuards(restored: Doc, now: Pick<Doc, 'settings' | 'canvas'>): Doc {
+  const { settings: s, canvas } = restored
+  const { shareNotes, reviewChanges } = now.settings
+  return { ...restored, canvas: { ...canvas, assistant: canvas.assistant === false ? false : now.canvas.assistant }, settings: { ...s, shareNotes: s.shareNotes && shareNotes, reviewChanges: s.reviewChanges || reviewChanges } }
 }
 
 /** Accepts a backup file, or a bare document. Throws with a readable message if it is neither. */

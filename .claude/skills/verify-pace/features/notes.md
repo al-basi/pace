@@ -45,7 +45,7 @@ node .claude/skills/verify-pace/check.cjs notes
 - **Crowded lines.** `journeys/desk-crowded.cjs --size=900x620`: the words keep their room and the tools cover only the time.
 - **Piles.** `.pile` in the right column (`.desk-side`), or at the foot of the desk where the window is too narrow for one. Press it again to see everything.
 - **Find.** `.finder input` in the header for notes; `key('k', 'control')` then `.find .quick-option` for everything.
-- **Anywhere.** Switch it on in the settings, call `shortcuts['Alt+Shift+N']()`, and drive the small window with `const small = await other()`.
+- **Anywhere.** `journeys/quick-note.cjs` also checks that the window's own layout holds. Switch it on in the settings, call `shortcuts['Alt+Shift+N']()`, and drive the small window with `const small = await other()`.
 - **Pages.** `.pages .page-row` in the right column, or `.page-chip` where the window is too narrow for one;
   `.page-head i` says "2 of 8" and `.page-next em` the step that comes next. On the sheet, `.beside-steps` holds the
   steps and `.sheet-about` what is written about it. `.sheet-acts [aria-label="Make it a page"]` is the toggle, and

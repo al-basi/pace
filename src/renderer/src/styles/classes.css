@@ -690,10 +690,6 @@
 }
 
 /* It says so on top of the page. */
-.sp-side .capture-read .class-tag:last-child {
-  display: none;
-}
-
 .sp-side .segmented button {
   height: 24px;
 }
