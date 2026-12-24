@@ -5,7 +5,7 @@ import { Milestone, NotebookPen, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, piles, type DeskNote } from '../../../core/desk'
 import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
-import { deskPages, pagesOf, type DeskPage } from '../../../core/pages'
+import { dayOfTodo, deskPages, pagesOf, type DeskPage } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
 import type { ID, Note } from '../../../core/types'
@@ -95,7 +95,8 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   // A page has a block of its own, so it does not lie among the cards as well. What was looked
   // for is the one exception: there, everything that answers is an answer.
   const mine = doc.notes.filter((n) => here(n) && !isPage.has(n.id))
-  const rows = useMemo(() => deskPages(pages.filter((p) => here(p.note)), doc.todos, doc.notes), [pages, doc.todos, doc.notes, chosen, topic])
+  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz), [doc.events, today, tz])
+  const rows = useMemo(() => deskPages(pages.filter((p) => here(p.note)), doc.todos, doc.notes, dayOf), [pages, doc.todos, doc.notes, dayOf, chosen, topic])
 
   const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
   const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])

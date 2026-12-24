@@ -5,12 +5,12 @@ import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { findNotes } from '../src/core/desk'
 import { taskGroups } from '../src/core/notes'
-import { aboutPage, deskPages, guessPage, isPage, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
+import { aboutPage, dayOfTodo, deskPages, guessPage, isPage, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
 import { reduce, type Action } from '../src/core/reducer'
 import { search } from '../src/core/search'
 import { runTool } from '../src/core/tools'
 import { travel } from '../src/core/undo'
-import type { Doc, Note, Todo } from '../src/core/types'
+import type { Doc, LocalEvent, Note, Todo } from '../src/core/types'
 
 const note = (id: string, text: string, more: Partial<Note> = {}): Note => ({ id, text, createdAt: 1, ...more })
 const todo = (id: string, title: string, more: Partial<Todo> = {}): Todo => ({ id, title, createdAt: 1, ...more })
@@ -108,6 +108,17 @@ describe('what is written about a page', () => {
     expect(aboutPage(short, [short.note, note('x', 'buy oil for the bike')])).toEqual([])
   })
 
+  it('never counts another page, whether or not it was asked about', () => {
+    const notes = [
+      note('ex', '# Exchange next autumn\nLisbon or Vienna.'),
+      note('money', '# Money this year\nExchange next autumn costs the most.', { createdAt: 2 }),
+      note('said', 'Holm says the exchange next autumn needs two names', { createdAt: 3 })
+    ]
+    // Only "ex" is asked about, so "money" is not among the pages handed in. It is a plan all the
+    // same, and a plan that names another is not a line written under it.
+    expect(aboutPage(pagesOf(notes)[0], notes).map((n) => n.id)).toEqual(['said'])
+  })
+
   it('reads a name through its accents and its case', () => {
     const p = pagesOf([note('p', '# \u00d8ving 4')])[0]
     expect(aboutPage(p, [p.note, note('x', 'Started on oving 4 today')]).map((n) => n.id)).toEqual(['x'])
@@ -149,6 +160,59 @@ describe('the order of the pages on the desk', () => {
 
   it('says nothing when there are no pages at all', () => {
     expect(deskPages([], todos, notes)).toEqual([])
+  })
+
+  it('does not take another plan for something written about this one', () => {
+    const two = [
+      note('ex', '# Exchange next autumn', { createdAt: 1 }),
+      note('flat', '# Flat with Jonas', { createdAt: 2 }),
+      // Dated, so the desk places it by its day and never asks what is written about it. It still
+      // says the other page's name, and that must not make the other page look freshly written about.
+      note('money', '# Money this year\nExchange next autumn costs the most.', { createdAt: 500 })
+    ]
+    const dated = [todo('m', 'Set the budget', { pageId: 'money', dueOn: '2027-02-01' })]
+    expect(deskPages(pagesOf(two), dated, two).map((r) => r.page.note.id)).toEqual(['money', 'flat', 'ex'])
+  })
+})
+
+describe('a step that was put in the calendar', () => {
+  const TODAY = '2026-12-24'
+  const TZ = 'Europe/Oslo'
+  const day = (date: string, id: string): LocalEvent => ({ id, calendarId: 'c', title: 'Work on it', start: 0, end: 0, allDay: true, date, endDate: date })
+  const pages = pagesOf([note('p', '# Exchange next autumn')])
+  const steps = [
+    todo('s1', 'Ask whether the language test is needed', { pageId: 'p', createdAt: 10 }),
+    todo('s2', 'Fill the form in', { pageId: 'p', createdAt: 20, eventId: 'now' }),
+    todo('s3', 'Renew the passport', { pageId: 'p', createdAt: 30 })
+  ]
+  const events = [day(TODAY, 'now'), day('2026-12-01', 'gone')]
+  const dayOf = dayOfTodo(events, TODAY, TZ)
+
+  it('has a day, so it stands in the list and is not the one undated step', () => {
+    expect([...waitingSteps(steps, pages, dayOf)]).toEqual(['s3'])
+    expect(dayOf(steps[1])).toBe(TODAY)
+  })
+
+  it('counts as no day once that day is behind, or the event is gone', () => {
+    const past = steps.map((x) => (x.id === 's2' ? { ...x, eventId: 'gone' } : x))
+    expect([...waitingSteps(past, pages, dayOf)]).toEqual(['s2', 's3'])
+    const lost = steps.map((x) => (x.id === 's2' ? { ...x, eventId: 'never-was' } : x))
+    expect([...waitingSteps(lost, pages, dayOf)]).toEqual(['s2', 's3'])
+  })
+
+  it('stands with the dated steps on the page, and is what comes next on the desk', () => {
+    expect(stepsOf('p', steps, dayOf).map((x) => x.id)).toEqual(['s2', 's1', 's3'])
+    const notes = [pages[0].note]
+    const row = deskPages(pages, steps, notes, dayOf)[0]
+    expect(row.next?.id).toBe('s2')
+    expect([row.done, row.total]).toEqual([0, 3])
+  })
+
+  it('reaches the to-do list under its day, with the next undated one', () => {
+    const doc: Doc = { ...defaultDoc(TODAY), notes: [pages[0].note], todos: steps, events }
+    const groups = taskGroups(doc, TODAY, TZ)
+    expect(groups.find((g) => g.id === 'today')?.tasks.map((x) => x.id)).toEqual(['s2'])
+    expect(groups.find((g) => g.id === 'open')?.tasks.map((x) => x.id)).toEqual(['s1'])
   })
 })
 

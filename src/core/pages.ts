@@ -5,8 +5,9 @@
 // with `pageId` is written about it. Both hold a note's id, so renaming breaks nothing, and a
 // pointer to a note that is gone, or is no longer a page, is simply not a tie any more.
 
+import { dayKey } from './time'
 import { bare, fold, readLine, TOPIC } from './paper'
-import type { ID, Note, Todo } from './types'
+import type { ID, LocalEvent, Note, Todo } from './types'
 
 export interface Page {
   note: Note
@@ -56,19 +57,44 @@ export function setPage(text: string, on: boolean): string {
 
 // ---- Steps ----
 
+/** The day a to-do stands on, if it stands on one. */
+export type DayOf = (todo: Todo) => string | undefined
+
+/** With no calendar to hand, only the day a to-do is due counts. */
+const dueDay: DayOf = (todo) => todo.dueOn
+
+/**
+ * The day a to-do stands on: the day it is due, or else the day it was set aside for in the
+ * calendar, by hand or by the assistant. A day that has passed did not happen, so the to-do is
+ * open again and waits for a new one. Everything that sorts or counts to-dos by day reads them
+ * through this, so a step put in Thursday afternoon is on Thursday wherever it is shown.
+ */
+export const dayOfTodo =
+  (events: LocalEvent[], today: string, tz: string): DayOf =>
+  (todo) => {
+    if (todo.dueOn) return todo.dueOn
+    if (!todo.eventId) return undefined
+    const event = events.find((e) => e.id === todo.eventId)
+    const planned = event && (event.date ?? dayKey(event.start, tz))
+    return planned && planned >= today ? planned : undefined
+  }
+
 /**
  * The order a page's steps stand in: the ones with a day by that day, then the ones without
  * as they were added, and the finished ones at the foot, where the page folds them away.
  */
-function byStep(a: Todo, b: Todo): number {
-  if (!!a.doneAt !== !!b.doneAt) return a.doneAt ? 1 : -1
-  if (a.doneAt && b.doneAt) return a.doneAt - b.doneAt
-  if (!!a.dueOn !== !!b.dueOn) return a.dueOn ? -1 : 1
-  if (a.dueOn && b.dueOn && a.dueOn !== b.dueOn) return a.dueOn < b.dueOn ? -1 : 1
-  return a.createdAt - b.createdAt
-}
+const byStep =
+  (dayOf: DayOf) =>
+  (a: Todo, b: Todo): number => {
+    if (!!a.doneAt !== !!b.doneAt) return a.doneAt ? 1 : -1
+    if (a.doneAt && b.doneAt) return a.doneAt - b.doneAt
+    const [x, y] = [dayOf(a), dayOf(b)]
+    if (!!x !== !!y) return x ? -1 : 1
+    if (x && y && x !== y) return x < y ? -1 : 1
+    return a.createdAt - b.createdAt
+  }
 
-export const stepsOf = (pageId: ID, todos: Todo[]): Todo[] => todos.filter((x) => x.pageId === pageId).sort(byStep)
+export const stepsOf = (pageId: ID, todos: Todo[], dayOf: DayOf = dueDay): Todo[] => todos.filter((x) => x.pageId === pageId).sort(byStep(dayOf))
 
 export interface Progress {
   done: number
@@ -84,16 +110,17 @@ export const progressOf = (steps: Todo[]): Progress => ({ done: steps.filter((x)
  * with no day after the first of its page. Ticking the first brings the next, so a plan of
  * forty steps asks for one thing at a time. A step with a day is a to-do like any other.
  */
-export function waitingSteps(todos: Todo[], pages: Page[]): Set<ID> {
+export function waitingSteps(todos: Todo[], pages: Page[], dayOf: DayOf = dueDay): Set<ID> {
   const out = new Set<ID>()
   if (!pages.length) return out
   const known = new Set(pages.map((p) => p.note.id))
+  const order = byStep(dayOf)
   const first = new Map<ID, Todo>()
   for (const x of todos) {
-    if (x.doneAt || x.dueOn || !x.pageId || !known.has(x.pageId)) continue
+    if (x.doneAt || dayOf(x) || !x.pageId || !known.has(x.pageId)) continue
     const had = first.get(x.pageId)
     if (!had) first.set(x.pageId, x)
-    else if (byStep(x, had) < 0) (first.set(x.pageId, x), out.add(had.id))
+    else if (order(x, had) < 0) (first.set(x.pageId, x), out.add(had.id))
     else out.add(x.id)
   }
   return out
@@ -134,13 +161,14 @@ export function aboutPages(pages: Page[], notes: Note[]): Map<ID, Note[]> {
   const out = new Map<ID, Note[]>(pages.map((p) => [p.note.id, []]))
   if (!pages.length) return out
   const named = pages.map((p) => fold(p.name))
-  const isPage = new Set(pages.map((p) => p.note.id))
   for (const n of [...notes].sort((a, b) => b.createdAt - a.createdAt)) {
     if (n.pageId && out.has(n.pageId) && n.pageId !== n.id) {
       out.get(n.pageId)!.push(n)
       continue
     }
-    if (isPage.has(n.id)) continue
+    // Whether a note is a page is read out of the note itself, never out of the few pages asked
+    // about: a plan that happens to say another plan's name is still a plan, not a line under it.
+    if (isPage(n)) continue
     const text = foldedText(n)
     for (let i = 0; i < pages.length; i++) if (names(text, named[i])) out.get(pages[i].note.id)!.push(n)
   }
@@ -178,15 +206,19 @@ export interface DeskPage extends Progress {
  * pinned ones, then the ones written about lately. The desk keeps the first few and folds
  * the rest away.
  */
-export function deskPages(pages: Page[], todos: Todo[], notes: Note[]): DeskPage[] {
+export function deskPages(pages: Page[], todos: Todo[], notes: Note[], dayOf: DayOf = dueDay): DeskPage[] {
   if (!pages.length) return []
-  const rows = pages.map((page) => ({ page, ...progressOf(stepsOf(page.note.id, todos)) }))
+  const rows = pages.map((page) => ({ page, ...progressOf(stepsOf(page.note.id, todos, dayOf)) }))
+  const day = (r: DeskPage) => (r.next ? dayOf(r.next) : undefined)
   // Only a page with nothing dated and no pin is placed by when it was last written about,
   // so the notes are read at all only when one of them is.
-  const loose = rows.filter((r) => !r.next?.dueOn && !r.page.note.pinned)
+  const loose = rows.filter((r) => !day(r) && !r.page.note.pinned)
   const about = loose.length ? aboutPages(loose.map((r) => r.page), notes) : new Map<ID, Note[]>()
   const lately = (r: { page: Page }) => Math.max(r.page.note.createdAt, about.get(r.page.note.id)?.[0]?.createdAt ?? 0)
-  const rank = (r: DeskPage) => (r.next?.dueOn ? 0 : r.page.note.pinned ? 1 : 2)
-  const sooner = (a: DeskPage, b: DeskPage) => (!a.next?.dueOn || !b.next?.dueOn || a.next.dueOn === b.next.dueOn ? 0 : a.next.dueOn < b.next.dueOn ? -1 : 1)
+  const rank = (r: DeskPage) => (day(r) ? 0 : r.page.note.pinned ? 1 : 2)
+  const sooner = (a: DeskPage, b: DeskPage) => {
+    const [x, y] = [day(a), day(b)]
+    return !x || !y || x === y ? 0 : x < y ? -1 : 1
+  }
   return rows.sort((a, b) => rank(a) - rank(b) || sooner(a, b) || lately(b) - lately(a))
 }

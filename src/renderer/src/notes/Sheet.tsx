@@ -8,7 +8,7 @@ import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, L
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, readThought, thoughtAction, type BackOn } from '../../../core/notes'
-import { aboutPage, pageName, pagesOf, setPage, stepsOf, type Page } from '../../../core/pages'
+import { aboutPage, dayOfTodo, pageName, pagesOf, setPage, stepsOf, type DayOf, type Page } from '../../../core/pages'
 import { bareLine } from '../../../core/paper'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
 import type { Action } from '../../../core/reducer'
@@ -128,7 +128,8 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   // The heading is read from what is on the sheet, so the page takes shape as "# " is typed.
   const name = pageName(draft)
   const page: Page | undefined = name === undefined ? undefined : { note, name }
-  const steps = useMemo(() => (name === undefined ? [] : stepsOf(note.id, doc.todos)), [name, note.id, doc.todos])
+  const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz), [doc.events, today, tz])
+  const steps = useMemo(() => (name === undefined ? [] : stepsOf(note.id, doc.todos, dayOf)), [name, note.id, doc.todos, dayOf])
   // Every other page, for a note to belong to. A page never belongs to itself.
   const others = useMemo(() => pagesOf(doc.notes).filter((p) => p.note.id !== note.id), [doc.notes, note.id])
   const belongs = others.find((p) => p.note.id === note.pageId)
@@ -206,7 +207,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
       </div>
 
       <aside className="beside">
-        {page && <Steps page={page} steps={steps} />}
+        {page && <Steps page={page} steps={steps} dayOf={dayOf} />}
         <Menu
           label={t('Class')}
           buttonClass="beside-class"
@@ -290,7 +291,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
  * finished ones folded at the foot. They are ordinary to-dos, so a step can be dragged into
  * the calendar, given a class or ticked anywhere else in the app.
  */
-function Steps({ page, steps }: { page: Page; steps: Todo[] }) {
+function Steps({ page, steps, dayOf }: { page: Page; steps: Todo[]; dayOf: DayOf }) {
   const { doc, today, dispatch } = useStore()
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -302,7 +303,7 @@ function Steps({ page, steps }: { page: Page; steps: Todo[] }) {
     dispatch(thoughtAction({ ...read, pageId: page.note.id }, newId(), Date.now()))
     setText('')
   }
-  const row = (x: Todo) => <TaskRow key={x.id} task={{ kind: 'todo', id: x.id, todo: x, subject: doc.subjects.find((s) => s.id === x.subjectId), ...(x.dueOn ? { day: x.dueOn } : {}) }} markClass />
+  const row = (x: Todo) => <TaskRow key={x.id} task={{ kind: 'todo', id: x.id, todo: x, subject: doc.subjects.find((s) => s.id === x.subjectId), ...(dayOf(x) ? { day: dayOf(x) } : {}) }} markClass />
   return (
     <div className="beside-steps">
       <h2>{t('Steps')}</h2>
