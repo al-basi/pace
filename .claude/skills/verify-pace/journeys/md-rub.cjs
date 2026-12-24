@@ -93,5 +93,5 @@ module.exports = async ({ doc, press, key, check, js, shot, act, wait, has }) =>
   await key('v', 'control')
   await wait(350)
   const twice = await screen()
-  check('Ctrl+C with nothing picked out keeps what was copied before', twice.includes('pl-list|a linea line'), twice)
+  check('Ctrl+C with nothing picked out keeps the whole line that was copied before', twice.includes('pl-list|a line- a line'), twice)
 }
