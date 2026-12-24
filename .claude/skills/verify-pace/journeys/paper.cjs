@@ -21,11 +21,12 @@ module.exports = async (d) => {
 
   await chars('- milk')
   check('a dash becomes a list while you write', (await kinds()).includes('list') && (await words()).includes('milk'), await kinds())
-  await key('Enter')
+  // On this paper Enter keeps the line, as the line under it says. Shift+Enter writes on.
+  await key('Enter', 'shift')
   await chars('bread')
   check('Enter carries the list on', (await words()).endsWith('milk\nbread') && (await kinds()).endsWith('list,list'), await kinds())
-  await key('Enter')
-  await key('Enter')
+  await key('Enter', 'shift')
+  await key('Enter', 'shift')
   await chars('[ ] find the room')
   check('"[ ] " becomes a box to tick', (await kinds()).endsWith('tick'), await kinds())
   check('the box is a control that says it is not ticked', (await js(`(() => { const b = [...document.querySelectorAll('${sheet} .pl-box')].pop(); return b.getAttribute('role') + '|' + b.getAttribute('aria-checked') + '|' + b.getAttribute('aria-label') })()`)) === 'checkbox|false|find the room')

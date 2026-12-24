@@ -241,8 +241,11 @@ function Nothing({ find, where }: { find: string; where: string }) {
 /** The light end of the desk: one line each, by the month they were written in. */
 function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolean; lit?: Set<string>; onOpen(id: ID): void }) {
   const { doc, tz, today } = useStore()
+  // Two hundred lines is already more than anyone reads at once, but the rest of a pile
+  // must be reachable: the foot of the list asks for the next two hundred.
+  const [most, setMost] = useState(200)
   const rows: { head: string; notes: Note[] }[] = []
-  for (const n of notes.slice(0, 200)) {
+  for (const n of notes.slice(0, most)) {
     const d = new Date(n.createdAt)
     const head = byMonth ? `${t(MONTHS[d.getMonth()])}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}` : t('Also')
     if (rows.at(-1)?.head !== head) rows.push({ head, notes: [] })
@@ -268,6 +271,11 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
           </div>
         </div>
       ))}
+      {notes.length > most && (
+        <button type="button" className="btn small" onClick={() => setMost(most + 200)}>
+          {t('Show {n} more', { n: Math.min(200, notes.length - most) })}
+        </button>
+      )}
     </section>
   )
 }

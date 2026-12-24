@@ -2,7 +2,7 @@
 // it was written in, the days it can come back, and the notes that go with it.
 
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, ListTodo, Pin, PinOff, Presentation, Trash2 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, type Words as NoteWords } from '../../../core/desk'
 import { backDays, noteParts, type BackOn } from '../../../core/notes'
 import { dayKey, diffDays, fmtDayShort, fmtTime } from '../../../core/time'
@@ -112,8 +112,10 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
   const subject = doc.subjects.find((s) => s.id === note.subjectId && !s.archived)
   const exam = subject?.examAt ? dayKey(subject.examAt, tz) : undefined
   const left = exam ? diffDays(today, exam) : -1
-  const lecture = lectureOf(note, all)
-  const related = relatedNotes(note, doc.notes, words, lectures)
+  // Neither of these changes while a letter is typed, and both read every note: worked out
+  // again on each key press they would be most of what a key press costs.
+  const lecture = useMemo(() => lectureOf(note, all), [note, all])
+  const related = useMemo(() => relatedNotes(note, doc.notes, words, lectures), [note, doc.notes, words, lectures])
   const update = (patch: Partial<Pick<Note, 'subjectId' | 'pinned' | 'showOn'>>) => dispatch({ type: 'note/update', id: note.id, patch })
   const isBack = !!note.showOn && note.showOn <= today
 
