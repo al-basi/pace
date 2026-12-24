@@ -1,7 +1,8 @@
 // Details and editing for one event, shown next to it.
 
-import { ArrowUpRight, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { activitiesOf } from '../../core/timetable'
 import { DAY, MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
 import { waitingFor } from '../../core/moments'
@@ -348,12 +349,13 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
 }
 
 function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
-  const { doc, tz, calendars, subjects, dispatch } = useStore()
+  const { doc, feeds, tz, calendars, subjects, dispatch } = useStore()
   const overlayKey = occ.key.slice(2)
   const overlay = doc.overlays[overlayKey]
   const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: overlayKey, patch })
   const subjectValue = overlay?.subjectId === null ? 'none' : (overlay?.subjectId ?? 'auto')
   const auto = overlay?.subjectId === undefined && occ.subjectId ? subjects.get(occ.subjectId)?.code : undefined
+  const cal = calendars.get(occ.calendarId)
   return (
     <>
       <header className="panel-head">
@@ -383,6 +385,22 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         </div>
         <CommitTextarea value={overlay?.note ?? ''} placeholder={t('Your notes')} rows={3} onCommit={(v) => set({ note: v.trim() || undefined })} aria-label={t('Notes')} />
       </div>
+      {cal?.school && (
+        <footer className="panel-foot">
+          <button
+            type="button"
+            className="btn ghost"
+            title={t('Hides every “{title}”. Settings, Calendars has them all.', { title: occ.title })}
+            onClick={() => {
+              const { title } = activitiesOf(cal, feeds[cal.id]).find((a) => a.titles.includes(occ.title))!
+              dispatch({ type: 'calendar/update', id: cal.id, patch: { shown: { ...cal.shown, [title]: false } } })
+              onClose()
+            }}
+          >
+            <EyeOff size={14} /> {t('Not mine')}
+          </button>
+        </footer>
+      )}
     </>
   )
 }

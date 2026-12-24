@@ -1,26 +1,35 @@
-// Add a calendar: your own, a subscription by link, or a .ics file. After a
-// subscription is added, subjects found in it are offered for one-click setup.
+// Add a calendar: the school's timetable, a subscription by link, your own, or a
+// .ics file. After a subscription is added, subjects found in it are offered for one-click setup.
 
-import { FileUp, Link as LinkIcon, PenLine } from 'lucide-react'
+import { FileUp, GraduationCap, Link as LinkIcon, PenLine } from 'lucide-react'
 import { useState } from 'react'
 import { defaultRule } from '../../../core/subjects'
+import { SCHOOLS, codesOf, schoolOfHost } from '../../../core/timetable'
 import type { Subject } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
+import { useCanvas } from '../canvas/use-canvas'
 import { plural, t } from '../i18n'
 import { api, useStore, type FeedResult } from '../store'
 import { ColorField, Field, Modal, Segmented, cx } from '../ui'
+import { PickActivities } from './PickActivities'
 
-type Kind = 'link' | 'local' | 'file'
+type Kind = 'school' | 'link' | 'local' | 'file'
 type Suggestion = NonNullable<FeedResult['suggestions']>[number] & { on: boolean; color: string }
 
 export function AddCalendar({ onClose }: { onClose(): void }) {
   const { doc, dispatch, toast } = useStore()
-  const [kind, setKind] = useState<Kind>(doc.calendars.some((c) => c.kind === 'subscribed') ? 'local' : 'link')
+  const [kind, setKind] = useState<Kind>(doc.calendars.some((c) => c.kind === 'subscribed') ? 'local' : 'school')
+  const origin = useCanvas()?.connection?.origin
+  const [school, setSchool] = useState('')
+  const chosen = school || (origin && schoolOfHost(new URL(origin).hostname)?.id) || ''
+  const [codes, setCodes] = useState('')
+  const mine = codesOf(doc.subjects)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const [color, setColor] = useState(pickColor(doc.calendars.map((c) => c.color)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [added, setAdded] = useState<FeedResult | null>(null)
   const [found, setFound] = useState<{ calendarId: string; list: Suggestion[]; events: number } | null>(null)
 
   const afterFeed = (res: FeedResult) => {
@@ -48,6 +57,16 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
       dispatch({ type: 'calendar/add', calendar: { id: newId(), name: name.trim(), color, visible: true, kind: 'local' } })
       return onClose()
     }
+    if (kind === 'school') {
+      if (!chosen) return setError(t('Choose your school first.'))
+      setBusy(true)
+      void api.addSchool({ school: chosen, codes, color }).then((res) => {
+        setBusy(false)
+        if (res.ok) setAdded(res)
+        else setError(res.error ?? t('Something went wrong.'))
+      })
+      return
+    }
     setBusy(true)
     if (kind === 'link') {
       if (!url.trim()) {
@@ -56,6 +75,15 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
       }
       void api.addFeed({ url, name, color }).then(afterFeed)
     } else void api.addFeedFile({ name, color }).then(afterFeed)
+  }
+
+  if (added) {
+    const said = [
+      ...(added.missing?.length ? [t('Nothing yet for {codes}. It comes by itself when the school has it.', { codes: added.missing.join(', ') })] : []),
+      ...(added.unknown?.length ? [t('The school does not have {codes}, so it was not added.', { codes: added.unknown.join(', ') })] : []),
+      ...(added.hid?.length ? [t('{names} had the same classes, so it is hidden now, not removed.', { names: added.hid.join(', ') })] : [])
+    ]
+    return <PickActivities calendarId={added.calendarId!} said={said} onClose={onClose} />
   }
 
   if (found) {
@@ -110,7 +138,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
             {t('Cancel')}
           </button>
           <button type="button" className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? t('Fetching…') : kind === 'local' ? t('Create calendar') : kind === 'link' ? t('Subscribe') : t('Choose file…')}
+            {busy ? t('Fetching…') : kind === 'local' ? t('Create calendar') : kind === 'link' ? t('Subscribe') : kind === 'school' ? t('Get timetable') : t('Choose file…')}
           </button>
         </>
       }
@@ -123,12 +151,18 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
           setError('')
         }}
         options={[
-          { value: 'link', label: t('Subscribe by link') },
+          { value: 'school', label: t('My school') },
+          { value: 'link', label: t('By link') },
           { value: 'local', label: t('My own') },
-          { value: 'file', label: t('Import .ics file') }
+          { value: 'file', label: t('From a file') }
         ]}
       />
       <p className="lead">
+        {kind === 'school' && (
+          <>
+            <GraduationCap size={14} /> {t('The timetable of your classes, straight from the school. New classes and new terms come by themselves.')}
+          </>
+        )}
         {kind === 'link' && (
           <>
             <LinkIcon size={14} /> {t('Read-only, kept up to date automatically. Your check-offs and notes are stored here and survive every update.')}
@@ -145,6 +179,26 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
           </>
         )}
       </p>
+      {kind === 'school' && (
+        <>
+          <Field label={t('School')}>
+            <select value={chosen} onChange={(e) => (e.target.value === 'other' ? setKind('link') : setSchool(e.target.value), setError(''))} autoFocus>
+              <option value="" disabled>
+                {t('Choose')}
+              </option>
+              {SCHOOLS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+              <option value="other">{t('Another school')}</option>
+            </select>
+          </Field>
+          <Field label={mine.length ? t('More classes') : t('Classes')} hint={mine.length ? t('{codes} come from Pace.', { codes: mine.join(', ') }) : undefined}>
+            <input value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="MATH2100, COMP2200" spellCheck={false} onKeyDown={(e) => e.key === 'Enter' && submit()} />
+          </Field>
+        </>
+      )}
       {kind === 'link' && (
         <>
           <Field label={t('iCal link')}>
@@ -152,7 +206,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
           </Field>
           <ul className="howto">
             <li>
-              <strong>{t('Your school’s timetable')}:</strong> {t('look for export, subscribe or iCal there, and copy the link.')}
+              <strong>{t('Your school’s timetable')}:</strong> {t('look for export, subscribe or iCal there, and copy the link. With TimeEdit, the address of the page is enough.')}
             </li>
             <li>
               <strong>Google Calendar:</strong> {t('Settings, pick the calendar, then copy “Secret address in iCal format”.')}
@@ -163,9 +217,9 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
           </ul>
         </>
       )}
-      <Field label={t('Name')} hint={kind === 'local' ? undefined : t('Optional. Uses the calendar’s own name if left empty.')}>
+      {kind !== 'school' && <Field label={t('Name')} hint={kind === 'local' ? undefined : t('Optional. Uses the calendar’s own name if left empty.')}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'local' ? t('Exam prep') : t('Timetable')} autoFocus={kind === 'local'} onKeyDown={(e) => e.key === 'Enter' && submit()} />
-      </Field>
+      </Field>}
       <Field label={t('Colour')}>
         <ColorField value={color} onChange={setColor} />
       </Field>

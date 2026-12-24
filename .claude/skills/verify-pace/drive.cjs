@@ -30,6 +30,8 @@ mkdirSync(evidence, { recursive: true })
 // Always a new folder. The user's own data is never opened.
 const data = mkdtempSync(join(root, 'data-'))
 process.env.PACE_DATA_DIR = data
+// No school is asked while testing.
+process.env.PACE_STAND_IN = '1'
 
 const clock = (shift) => `(() => { const R = Date, s = ${shift}; const F = function (...a) { return new.target ? (a.length ? new R(...a) : new R(R.now() + s)) : new R(R.now() + s).toString() }; F.prototype = R.prototype; F.now = () => R.now() + s; F.UTC = R.UTC; F.parse = R.parse; globalThis.Date = F })()`
 const shift = option('now') ? Date.parse(option('now')) - Date.now() : 0

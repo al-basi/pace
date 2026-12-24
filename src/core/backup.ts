@@ -13,6 +13,7 @@ import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CAT
 import { DEFAULT_CAPTURE, isShortcut } from './shortcut'
 import { defaultRule } from './subjects'
 import { isDayKey, isValidTimeZone } from './time'
+import { SCHOOLS } from './timetable'
 import { isHexColor } from './util'
 
 type Obj = Record<string, unknown>
@@ -46,6 +47,9 @@ function calendar(v: unknown): Calendar | null {
     visible: v.visible !== false,
     kind: oneOf(v.kind, ['local', 'subscribed'] as const, 'local'),
     url: optStr(v.url),
+    school: SCHOOLS.find((s) => s.id === v.school)?.id,
+    replacedBy: optStr(v.replacedBy),
+    shown: isObj(v.shown) ? Object.fromEntries(Object.entries(v.shown).filter((x): x is [string, boolean] => typeof x[1] === 'boolean')) : undefined,
     lastFetched: optNum(v.lastFetched),
     lastError: optStr(v.lastError)
   })

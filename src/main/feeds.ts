@@ -1,7 +1,9 @@
 // Fetching subscribed calendars. A failed fetch never replaces the last good copy.
 
+import { keepIds } from '../core/feed-ids'
 import { parseIcs } from '../core/ical'
-import type { FeedData } from '../core/types'
+import { codesOf, notAsked, timetableLinks } from '../core/timetable'
+import type { FeedData, Subject } from '../core/types'
 
 export const USER_AGENT = 'Pace (study calendar)'
 
@@ -14,20 +16,50 @@ export function normalizeUrl(input: string): string {
     throw new Error('That does not look like a link. Paste the full iCal address, starting with https://')
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only http(s) and webcal links are supported.')
+  // TimeEdit has the calendar next to the page a student copies the address of.
+  if (/(^|\.)timeedit\.net$/.test(parsed.hostname)) parsed.pathname = parsed.pathname.replace(/(\/ri[^/]*)\.html$/, '$1.ics')
   return parsed.toString()
 }
 
-export async function fetchFeed(url: string, now: number): Promise<FeedData> {
+/** The server is there and says no: a term that is over, or not out yet. */
+class Refused extends Error {}
+
+/** The calendar behind a link, with the ids it had the last time. */
+export const fetchLink = async (url: string, now: number, last?: FeedData, ask: typeof fetch = fetch): Promise<FeedData> => keepIds(await fetchFeed(url, now, ask), last)
+
+/**
+ * The timetable of the classes. A school hands out only the terms that are on, so one it says no to
+ * keeps what the last copy had. A term that fails any other way fails them all, and nothing changes.
+ */
+export async function fetchSchool(school: string, subjects: Subject[], today: string, now: number, last?: FeedData, ask: typeof fetch = fetch): Promise<FeedData> {
+  const links = timetableLinks(school, codesOf(subjects), today)
+  const parts = await Promise.all(links.map((url) => fetchFeed(url, now, ask).then((feed) => ({ term: new URL(url).searchParams.get('sem')!, feed }), (err) => {
+    if (err instanceof Refused) return null
+    throw err
+  })))
+  const got = parts.filter((p) => p !== null)
+  if (links.length && !got.length) throw new Refused('The school has not put out the timetable for this term yet.')
+  // Two terms can both have the week between them.
+  const events = [...new Map(got.flatMap((p) => p.feed.events).map((e) => [`${e.uid}::${JSON.stringify(e.recurrenceId ?? '')}`, e])).values()]
+  const kept = last ? notAsked(last, subjects, got.map((p) => p.term)) : []
+  const held = new Set(kept)
+  const timezone = got.find((p) => p.feed.timezone)?.feed.timezone ?? last?.timezone
+  const fresh = keepIds({ events, fetchedAt: now, ...(timezone ? { timezone } : {}) }, last && { ...last, events: last.events.filter((e) => !held.has(e)) })
+  const has = new Set(fresh.events.map((e) => e.uid))
+  return { ...fresh, events: [...fresh.events, ...kept.filter((e) => !has.has(e.uid))] }
+}
+
+export async function fetchFeed(url: string, now: number, ask: typeof fetch = fetch): Promise<FeedData> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 25_000)
   let text: string
   try {
-    const res = await fetch(normalizeUrl(url), {
+    const res = await ask(normalizeUrl(url), {
       signal: controller.signal,
       redirect: 'follow',
       headers: { Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.5', 'User-Agent': USER_AGENT }
     })
-    if (!res.ok) throw new Error(`The server answered ${res.status}${res.status === 404 ? ' (not found). Check that the link is complete' : ''}.`)
+    if (!res.ok) throw new (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 ? Refused : Error)(`The server answered ${res.status}${res.status === 404 ? ' (not found). Check that the link is complete' : ''}.`)
     text = await res.text()
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw new Error('The calendar server did not answer in time.')

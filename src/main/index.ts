@@ -12,10 +12,12 @@ import { demoData } from '../core/demo'
 import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
 import { remember, travel, type UndoEntry } from '../core/undo'
-import { suggestSubjects } from '../core/subjects'
+import { defaultRule, hasWord, suggestSubjects } from '../core/subjects'
+import { giveBack, takeOver } from '../core/take-over'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
+import { SCHOOLS, codesOf, linksOf, readCodes, unchosen } from '../core/timetable'
 import { runTool } from '../core/tools'
-import type { Calendar, Doc, Feeds } from '../core/types'
+import type { Calendar, Doc, Feeds, Subject } from '../core/types'
 import type { UpdateView } from '../core/update'
 import { newId, pickColor } from '../core/util'
 import { openConnection, type CanvasConnection } from './canvas/connection'
@@ -28,7 +30,8 @@ import { chatGptProvider } from './chatgpt/provider'
 import { listModels, type ApiDeps } from './chatgpt/responses'
 import { iconFile, startBackground } from './background'
 import { startCapture } from './capture'
-import { fetchFeed, normalizeUrl, readFeed } from './feeds'
+import { fakeTimetable } from './fake-timetable'
+import { fetchLink, fetchSchool, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
 import { bringOldData } from './old-data'
@@ -113,6 +116,7 @@ function broadcastFeeds(): void {
 
 /** `internal` marks bookkeeping changes (fetch status and the like) that the user should not be able to undo. */
 function dispatch(action: Action, internal = false): void {
+  if (action.type === 'calendar/remove') action = { ...action, back: giveBack(doc, feeds, action.id, Date.now()) }
   const before = doc
   const next = reduce(doc, action)
   if (next === before) return
@@ -123,6 +127,7 @@ function dispatch(action: Action, internal = false): void {
     redoStack.length = 0
   }
   if (action.type === 'settings/update') applySettings()
+  followClasses(before)
   // Announcements were not asked for while the course was hidden.
   if (action.type === 'canvas/show' && action.on) void canvas.refresh()
   store.save(doc)
@@ -141,8 +146,10 @@ function applySettings(): void {
 
 /** Undo and redo end here. */
 function go(next: Doc): void {
+  const before = doc
   const { shown } = doc.canvas
   doc = applyCanvas(next, canvasSnapshot)
+  followClasses(before)
   if (doc.canvas.shown !== shown) void canvas.refresh()
 }
 
@@ -168,26 +175,51 @@ function redo(): void {
 
 const refreshing = new Set<string>()
 
+/** The tests never reach a school. */
+const ask: typeof fetch = screenshotMode || process.env.PACE_STAND_IN ? fakeTimetable : fetch
+
+const linksNow = (cal: Calendar, d = doc) => linksOf(cal, codesOf(d.subjects), today())
+
+/** A school's timetable has what the classes are, so it is asked again when those change. */
+function followClasses(before: Doc): void {
+  if (before.subjects === doc.subjects) return
+  for (const cal of doc.calendars) if (cal.school && linksNow(cal, before).join() !== linksNow(cal).join()) void refreshFeed(cal)
+}
+
 async function refreshFeed(cal: Calendar): Promise<void> {
-  if (!cal.url || refreshing.has(cal.id)) return
+  // One already under way asks again by itself when the classes have changed since.
+  if (refreshing.has(cal.id)) return
+  const links = linksNow(cal)
+  const last = feeds[cal.id]
   refreshing.add(cal.id)
   try {
-    const feed = await fetchFeed(cal.url, Date.now())
+    const feed = await (cal.school ? fetchSchool(cal.school, doc.subjects, today(), Date.now(), last, ask) : fetchLink(cal.url!, Date.now(), last, ask))
+    const now = doc.calendars.find((c) => c.id === cal.id)
+    // Removed while it was asked.
+    if (!now) return
     feeds = { ...feeds, [cal.id]: feed }
     store.saveFeed(cal.id, feed)
     broadcastFeeds()
     dispatch({ type: 'calendar/update', id: cal.id, patch: { lastFetched: feed.fetchedAt, lastError: undefined } }, true)
+    // A class that came along by itself has groups nobody was asked about.
+    const asked = last ? unchosen(now, last) : []
+    const groups = unchosen(now, feed).filter((c) => !asked.includes(c))
+    if (groups.length) broadcast({ toast: `${groups.join(', ')} ${groups.length > 1 ? 'have' : 'has'} groups. Choose yours beside the calendar.` })
   } catch (err) {
     // The last good copy stays in place; only the error note changes.
     dispatch({ type: 'calendar/update', id: cal.id, patch: { lastError: (err as Error).message } }, true)
   } finally {
     refreshing.delete(cal.id)
   }
+  const still = doc.calendars.find((c) => c.id === cal.id)
+  if (still?.school && linksNow(still).join() !== links.join()) await refreshFeed(still)
 }
 
 function refreshDue(force = false, id?: string): Promise<void[]> {
   const now = Date.now()
-  const due = doc.calendars.filter((c) => c.kind === 'subscribed' && c.url && (id ? c.id === id : force || now - (c.lastFetched ?? 0) > doc.settings.refreshMinutes * MIN))
+  // A copy that something stands in for is a backup, asked again once it is shown.
+  const rests = (c: Calendar) => !c.visible && doc.calendars.some((x) => x.id === c.replacedBy)
+  const due = doc.calendars.filter((c) => c.kind === 'subscribed' && (c.url || c.school) && !(rests(c) && !id) && (id ? c.id === id : force || now - (c.lastFetched ?? 0) > doc.settings.refreshMinutes * MIN))
   return Promise.all(due.map(refreshFeed))
 }
 
@@ -207,6 +239,30 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
   dispatch({ type: 'calendar/add', calendar: cal })
   const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description, repeats: !!e.rrule })), doc.subjects)
   return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
+}
+
+async function addSchool(input: { school: string; codes: string; color?: string }) {
+  const school = SCHOOLS.find((s) => s.id === input.school)
+  if (!school) throw new Error('Choose your school first.')
+  if (doc.calendars.some((c) => c.school === school.id)) throw new Error('You already have this timetable. Add a class, and it comes along.')
+  const mine = codesOf(doc.subjects)
+  const codes = [...new Set([...mine, ...readCodes(input.codes)])]
+  if (!codes.length) throw new Error('Write the code of at least one class, like MATH2100.')
+  const cal: Calendar = { id: newId(), name: school.name, color: input.color ?? pickColor(doc.calendars.map((c) => c.color)), visible: true, kind: 'subscribed', school: school.id }
+  const asked = codes.map((code): Subject => ({ id: code, code, name: '', color: '', deadlines: [], rule: defaultRule(code) }))
+  const feed = await fetchSchool(school.id, asked, today(), Date.now(), undefined, ask)
+  const has = (code: string) => feed.events.some((e) => hasWord(e.summary, code))
+  const missing = codes.filter((c) => !has(c))
+  if (missing.length === codes.length) throw new Error(`${school.name} has no timetable for ${missing.join(', ')} yet. Check the code, or try again later.`)
+  for (const code of codes.filter((c) => !mine.includes(c) && has(c)))
+    dispatch({ type: 'subject/add', subject: { id: newId(), code, name: '', color: pickColor(doc.subjects.map((s) => s.color)), deadlines: [], rule: defaultRule(code) } })
+  const instead = takeOver(doc, feeds, feed, Date.now())
+  feeds = { ...feeds, [cal.id]: feed }
+  store.saveFeed(cal.id, feed)
+  broadcastFeeds()
+  const hid = doc.calendars.filter((c) => instead.calendars.includes(c.id)).map((c) => c.name)
+  dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length ? { instead } : {}) })
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid }
 }
 
 // ---- Canvas: the school's hand-ins, announcements and grades --------------------------
@@ -497,7 +553,14 @@ function registerIpc(): void {
     try {
       const url = normalizeUrl(input.url)
       if (doc.calendars.some((c) => c.url === url)) return { ok: false, error: 'You already subscribe to this calendar.' }
-      return addSubscribed(input.name, input.color, await fetchFeed(url, Date.now()), url)
+      return addSubscribed(input.name, input.color, await fetchLink(url, Date.now(), undefined, ask), url)
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  })
+  ipcMain.handle('feed:addSchool', async (_e, input: { school: string; codes: string; color?: string }) => {
+    try {
+      return await addSchool(input)
     } catch (err) {
       return { ok: false, error: (err as Error).message }
     }

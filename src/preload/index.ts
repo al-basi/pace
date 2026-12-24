@@ -16,6 +16,7 @@ const api = {
     ipcRenderer.on('notify', (_e, n) => cb(n))
   },
   addFeed: (input: unknown) => ipcRenderer.invoke('feed:add', input),
+  addSchool: (input: unknown) => ipcRenderer.invoke('feed:addSchool', input),
   addFeedFile: (input: unknown) => ipcRenderer.invoke('feed:addFile', input),
   refreshFeeds: (id?: string) => ipcRenderer.invoke('feed:refresh', id),
   exportBackup: () => ipcRenderer.invoke('backup:export'),

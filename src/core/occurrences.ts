@@ -5,6 +5,7 @@ import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './ty
 import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
 import { categorize, findSubject } from './subjects'
 import { dayStart, isDayKey } from './time'
+import { hiddenTitles } from './timetable'
 
 export const localKey = (id: string) => `l:${id}`
 
@@ -94,10 +95,11 @@ export function buildOccurrences(doc: Doc, feeds: Feeds, opts: BuildOptions): Oc
     if (o.end > opts.from && o.start < opts.to || (o.start === o.end && o.start >= opts.from && o.start < opts.to)) out.push(o)
   }
   for (const cal of doc.calendars) {
-    if (cal.kind !== 'subscribed' || (!cal.visible && !opts.includeHidden)) continue
+    if (cal.kind !== 'subscribed' || (!cal.visible && (!opts.includeHidden || cals.has(cal.replacedBy ?? '')))) continue
     const feed = feeds[cal.id]
     if (!feed) continue
-    for (const raw of expandCached(feed, opts.from, opts.to, tz)) out.push(decorateFeed(raw, cal, doc, byId))
+    const hidden = hiddenTitles(cal, feed)
+    for (const raw of expandCached(feed, opts.from, opts.to, tz)) if (!hidden.has(raw.summary)) out.push(decorateFeed(raw, cal, doc, byId))
   }
   return out.sort((a, b) => a.start - b.start || a.end - b.end)
 }

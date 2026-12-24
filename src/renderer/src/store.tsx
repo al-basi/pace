@@ -45,6 +45,7 @@ interface Api {
   onFeeds(cb: (f: Feeds) => void): void
   onNotify(cb: (n: { kind: string; proposalId?: string; text?: string }) => void): void
   addFeed(input: { url: string; name: string; color?: string }): Promise<FeedResult>
+  addSchool(input: { school: string; codes: string; color?: string }): Promise<FeedResult>
   addFeedFile(input: { name: string; color?: string }): Promise<FeedResult>
   refreshFeeds(id?: string): Promise<void>
   exportBackup(): Promise<FileResult>
@@ -94,6 +95,12 @@ export interface FeedResult {
   calendarId?: string
   events?: number
   suggestions?: { code: string; name: string; events: number; lectures: number }[]
+  /** Classes the school has nothing for yet. */
+  missing?: string[]
+  /** Codes that were typed and that it does not have, so no class was made. */
+  unknown?: string[]
+  /** Names of the calendars it took over from. */
+  hid?: string[]
 }
 export interface FileResult {
   ok: boolean
