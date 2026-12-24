@@ -96,8 +96,9 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   // Narrowed to one pile or to what was found, the whole of it must be reachable.
   const rest = chosen || found ? list.slice(atOnce).map((x) => x.note) : []
   // A large card in a short window would be cut off at the foot: there, all of them are small
-  // and stand side by side, so a short desk still holds more than one note.
-  const grand = room.height >= 460
+  // and stand side by side, so a short desk still holds more than one note. The paper and a large
+  // card together take about 400 px, so under that much again there is no room for a second row.
+  const grand = room.height >= 560
   const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0)
 
   const act: CardActions = {
