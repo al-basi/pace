@@ -3,7 +3,7 @@ import { defaultDoc } from '../src/core/defaults'
 import { reduce, type Action } from '../src/core/reducer'
 import { defaultRule } from '../src/core/subjects'
 import type { Doc, LocalEvent, Proposal } from '../src/core/types'
-import { travel } from '../src/core/undo'
+import { carriesOn, travel } from '../src/core/undo'
 
 const start = (): Doc => {
   const d = defaultDoc('2026-12-22')
@@ -66,5 +66,22 @@ describe('undo', () => {
   it('undoes a tick without touching later ticks', () => {
     const { back } = undone(start(), { type: 'done/set', key: 'f:x', done: true, at: 1 }, { type: 'done/set', key: 'f:y', done: true, at: 2 })
     expect(back.overlays).toEqual({ y: { done: true, doneAt: 2 } })
+  })
+})
+
+describe('one sitting at a note is one step back', () => {
+  const write = (id: string, text: string, sitting?: string) => ({ type: 'note/update' as const, id, patch: { text }, ...(sitting ? { sitting } : {}) })
+
+  it('carries on from the save before it in the same sitting', () => {
+    expect(carriesOn(write('n1', 'a', 's1'), write('n1', 'ab', 's1'))).toBe(true)
+  })
+
+  it('starts a new step for another sitting, another note, or a change of another kind', () => {
+    expect(carriesOn(write('n1', 'a', 's1'), write('n1', 'ab', 's2'))).toBe(false)
+    expect(carriesOn(write('n1', 'a', 's1'), write('n2', 'ab', 's1'))).toBe(false)
+    expect(carriesOn(write('n1', 'a', 's1'), { type: 'note/update', id: 'n1', patch: { pinned: true }, sitting: 's1' })).toBe(false)
+    expect(carriesOn(write('n1', 'a'), write('n1', 'ab'))).toBe(false)
+    expect(carriesOn(undefined, write('n1', 'a', 's1'))).toBe(false)
+    expect(carriesOn({ type: 'note/remove', id: 'n1' }, write('n1', 'a', 's1'))).toBe(false)
   })
 })
