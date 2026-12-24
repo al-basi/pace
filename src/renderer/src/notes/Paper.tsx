@@ -166,8 +166,9 @@ class Sheet {
         e.clipboardData.setData('text/plain', sliceText(this.lines, where))
         if (type !== 'cut') return
         this.keep('paste', where.from)
-        // A cut takes away exactly what it copied, the line's mark included.
-        const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= this.lines[where.from.line].text.length)
+        // A cut takes away exactly what it copied, the line's mark included. Only when the last line
+        // goes whole: a line left half standing keeps the mark it was written with.
+        const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
         const gone = replace(this.lines, where, [''])
         this.apply(whole ? unmark(gone.lines, gone.caret) : gone)
       })
@@ -525,7 +526,8 @@ class Sheet {
       this.keep(strip ? 'mark' : type === 'deleteByDrag' ? 'drag' : flat ? 'delete' : 'paste', now.from)
       if (strip) return this.apply(unmark(this.lines, now.from))
       // Rubbing out whole lines takes their marks with them, exactly as cutting them would.
-      const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= this.lines[where.to.line].text.length)
+      // A last line only half rubbed out keeps the line standing, so its mark stays.
+      const whole = !where.from.at && where.to.at >= this.lines[where.to.line].text.length
       const gone = replace(this.lines, where, [''])
       return this.apply(whole && !flat ? unmark(gone.lines, gone.caret) : gone)
     }
