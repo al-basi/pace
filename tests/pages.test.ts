@@ -135,6 +135,13 @@ describe('the guess of a page', () => {
     expect(guessPage('', pages)).toBeUndefined()
     expect(guessPage('Exchange to Lisbon', [])).toBeUndefined()
   })
+
+  it('is the longest name the line says, not the page that was written first', () => {
+    const nested = pagesOf([note('short', '# Flat'), note('whole', '# Flat in Lisbon')])
+    expect(guessPage('Ring about the flat in Lisbon viewing', nested)?.note.id).toBe('whole')
+    expect(guessPage('Ring about the flat in Lisbon viewing', [...nested].reverse())?.note.id).toBe('whole')
+    expect(guessPage('The flat is too dear', nested)?.note.id).toBe('short')
+  })
 })
 
 describe('the order of the pages on the desk', () => {
