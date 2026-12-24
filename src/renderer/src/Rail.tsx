@@ -36,11 +36,14 @@ export function Rail({ lookOpen, onLook, onToggleSide }: { lookOpen: boolean; on
         </button>
       ))}
       <span className="rail-space" />
+      {/* First in its group, so nothing else moves when it comes and goes. */}
+      {doc.ui.screen === 'calendar' && (
+        <button type="button" className={cx('side-btn', doc.ui.sidebarOpen && 'open')} aria-label={t('Side bar')} title={t('Side bar (Ctrl+B)')} aria-pressed={doc.ui.sidebarOpen} onClick={onToggleSide}>
+          <PanelLeft size={18} />
+        </button>
+      )}
       <button type="button" className="search-btn" aria-label={t('Search')} title={t('Search (Ctrl+K)')} onClick={() => ui.openSearch()}>
         <Search size={18} />
-      </button>
-      <button type="button" className={cx('side-btn', doc.ui.sidebarOpen && 'open')} aria-label={t('Side bar')} title={t('Side bar (Ctrl+B)')} aria-pressed={doc.ui.sidebarOpen} onClick={onToggleSide}>
-        <PanelLeft size={18} />
       </button>
       <button type="button" aria-label={undoText} title={undoText} disabled={!undoLabel} onClick={() => api.undo()}>
         <Undo2 size={17} />

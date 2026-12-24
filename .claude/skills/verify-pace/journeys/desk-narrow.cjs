@@ -29,10 +29,6 @@ module.exports = async (d) => {
     await wait(400)
   }
   await look('plain')
-  await key('b', 'control')
-  await wait(700)
-  await look('side-bar')
-  await key('b', 'control')
   await key('i', 'control')
   await wait(900)
   await look('chat')

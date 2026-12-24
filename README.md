@@ -69,7 +69,7 @@ To look around without your own data, choose "Try the demo week" on first start,
 4. **Connect Canvas** if your school has it. Press `4` and follow the steps. "Add all" under Courses makes the classes you do not have yet.
 5. **Plan.** Press "Catch up" on a class, or press `Ctrl+I` and ask.
 
-Keyboard: `1` `2` `3` `4` `5` home, calendar, classes, Canvas, desk, `/` find a note, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
+Keyboard: `1` `2` `3` `4` `5` home, calendar, classes, Canvas, desk, `/` find a note, `N` add event, `T` today, arrows previous/next, `D` `W` `M` `A` views, `Ctrl+I` open and close the assistant (`Esc` also closes it), `Ctrl+Shift+N` new conversation, `Ctrl+B` side bar in the calendar, `E` arrange home, `Ctrl+Z` undo, `?` all shortcuts.
 
 To write a note or a to-do while another program is in front, switch on "Write from any program" under Settings, General. `Alt+Shift+N` then opens one line: `Enter` saves it, `Esc` closes it and keeps the words.
 

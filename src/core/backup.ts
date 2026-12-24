@@ -402,6 +402,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
       date: isDayKey(ui.date) ? ui.date : today,
       dockOpen: ui.dockOpen === true && !preSummit,
       sidebarOpen: ui.sidebarOpen === true && !preSummit,
+      sideClasses: ui.sideClasses !== false,
       conversationId: conversations.find((c) => c.id === ui.conversationId)?.id ?? null,
       canvasOverdue: ui.canvasOverdue === true,
       canvasSeen: ui.canvasSeen === true

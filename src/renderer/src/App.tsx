@@ -55,7 +55,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+K', 'Search, or save a note'],
   ['Ctrl+I', 'Italic while writing, or the assistant'],
   ['Ctrl+Shift+N', 'New conversation'],
-  ['Ctrl+B', 'Bold while writing, or the side bar'],
+  ['Ctrl+B', 'Side bar in the calendar, or bold while writing'],
   ['E', 'Arrange the home screen'],
   ['Ctrl+Z', 'Undo'],
   ['Ctrl+Shift+Z', 'Redo'],
@@ -268,7 +268,7 @@ export function App() {
           if (pressed === 'n') return ui.askAssistant('', false, null)
           return overlay ? ui.askAssistant('') : toggleChat()
         }
-        if (pressed === 'b' && !overlay) {
+        if (pressed === 'b' && !overlay && screen === 'calendar') {
           e.preventDefault()
           return toggleSide()
         }
@@ -351,9 +351,11 @@ export function App() {
         <div className="deck">
           <Header editing={editing} onEdit={setEditing} onToggleChat={toggleChat} find={find} onFind={setFind} pile={pile} />
           <div className="panels">
-            <Slide open={sidebarOpen} className="slide-side">
-              <Sidebar />
-            </Slide>
+            {screen === 'calendar' && (
+              <Slide open={sidebarOpen} className="slide-side">
+                <Sidebar />
+              </Slide>
+            )}
             <div className="stage">
               <main className={cx('screen', `screen-${screen}`)} key={screen}>
                 {screen === 'dashboard' && <Home editing={editing} onEdit={setEditing} />}
