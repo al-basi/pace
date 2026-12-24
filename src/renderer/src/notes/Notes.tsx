@@ -246,6 +246,9 @@ function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, list
 /** About how far down the paper and the large card reach, so the column beside them holds more. */
 const UNDER_LEAD = 430
 
+/** The lines of a note a card shows, past which it stops growing (`-webkit-line-clamp` in notes.css). */
+const LINES = 7
+
 /** Fills the columns one card at a time, always the one standing lowest. The first is the one beside. */
 function spreadOut(list: DeskNote[], columns: number, head: number): DeskNote[][] {
   const out: DeskNote[][] = Array.from({ length: columns }, () => [])
@@ -253,8 +256,9 @@ function spreadOut(list: DeskNote[], columns: number, head: number): DeskNote[][
   for (const x of list) {
     const i = tall.indexOf(Math.min(...tall))
     out[i].push(x)
-    // Near enough without measuring: a line of about forty letters, and a footer.
-    tall[i] += 70 + Math.ceil(x.note.text.length / 40) * 21
+    // Near enough without measuring: a line of about forty letters, and a footer. A card never
+    // grows past the seven lines it shows, so a long note does not make its column look full.
+    tall[i] += 70 + Math.min(LINES, Math.ceil(x.note.text.length / 40)) * 21
   }
   return out
 }
