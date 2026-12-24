@@ -4,8 +4,12 @@ import { createContext, useContext } from 'react'
 import type { Action } from '../../core/reducer'
 import { addDays, addMonths } from '../../core/time'
 import { STUDY_PLAN } from '../../core/proposals'
-import type { Doc, LocalEvent, Occurrence, ViewKind } from '../../core/types'
+import { buildOccurrences } from '../../core/occurrences'
+import { shortName } from '../../core/subjects'
+import type { Doc, LocalEvent, Occurrence, SavedView, ViewKind } from '../../core/types'
 import { newId } from '../../core/util'
+import { leavesOut } from '../../core/views'
+import { t } from './i18n'
 
 export type SettingsTab = 'general' | 'calendars' | 'subjects' | 'rules' | 'assistant' | 'data'
 
@@ -44,21 +48,34 @@ export function shiftDate(date: string, view: ViewKind, dir: 1 | -1): string {
   return addDays(date, 7 * dir)
 }
 
-export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key'>, done: boolean): void {
-  dispatch({ type: 'done/set', key: o.key, done, at: Date.now() })
+export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key' | 'copies'>, done: boolean): void {
+  dispatch({ type: 'done/set', key: o.key, also: o.copies?.map((c) => c.key), done, at: Date.now() })
 }
 
 const LAST_CALENDAR = 'pace.lastCalendar'
 
-/** Where new events go: the calendar used last, else the first of the user's own that is not for study sessions. */
-export function defaultCalendarId(doc: Doc): string | null {
-  const local = doc.calendars.filter((c) => c.kind === 'local')
+/** Where new events go: the calendar used last, else the first of the user's own that is not for study sessions. One that shows, if there is any. */
+export function defaultCalendarId(doc: Doc, view?: SavedView | null): string | null {
+  const own = doc.calendars.filter((c) => c.kind === 'local')
+  const seen = own.filter((c) => (view?.calendarIds ? view.calendarIds.includes(c.id) : c.visible))
+  const local = seen.length ? seen : own
   const last = localStorage.getItem(LAST_CALENDAR)
-  return (local.find((c) => c.id === last) ?? local.find((c) => c.visible && c.name !== STUDY_PLAN) ?? local.find((c) => c.visible) ?? local[0])?.id ?? null
+  return (local.find((c) => c.id === last) ?? local.find((c) => c.name !== STUDY_PLAN) ?? local[0])?.id ?? null
 }
 
 export function rememberCalendar(id: string): void {
   localStorage.setItem(LAST_CALENDAR, id)
+}
+
+/** An event as the calendar would have it, and why it would not be seen there. */
+export function whyHidden(doc: Doc, view: SavedView | null, event: LocalEvent): { first: Occurrence; why?: string } {
+  const [first] = buildOccurrences({ ...doc, events: [event] }, {}, { from: -Infinity, to: Infinity, includeHidden: true })
+  const calendar = doc.calendars.find((c) => c.id === event.calendarId)
+  const subject = doc.subjects.find((s) => s.id === first.subjectId)
+  if (view && leavesOut(view, doc.settings.timezone)(first)) return { first, why: t('Hidden by the view "{name}"', { name: view.name }) }
+  if (!view?.calendarIds && calendar && !calendar.visible) return { first, why: t('{name} is hidden', { name: calendar.name }) }
+  if (subject?.hide?.includes(first.category)) return { first, why: t('{code} hides this type of event', { code: shortName(subject) }) }
+  return { first }
 }
 
 export function newEvent(calendarId: string, patch: Partial<LocalEvent> & Pick<LocalEvent, 'start' | 'end'>): LocalEvent {

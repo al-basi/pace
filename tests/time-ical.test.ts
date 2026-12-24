@@ -237,3 +237,51 @@ describe('feed expansion', () => {
     expect(expandFeed(feed, utc('2026-11-01T00:00:00Z'), utc('2026-12-01T00:00:00Z'), OSLO)).toHaveLength(2)
   })
 })
+
+describe('calendars from other programs', () => {
+  const file = (...lines: string[]) => parseIcs(['BEGIN:VCALENDAR', ...lines, 'END:VCALENDAR'].join('\n'))
+  const event = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT']
+  const starts = (feed: ReturnType<typeof file>, tz = OSLO) => expandFeed(feed, utc('2026-01-01T00:00:00Z'), utc('2026-12-31T00:00:00Z'), tz).map((o) => toLocalIso(o.start, tz).slice(0, 16))
+  const zone = (id: string, winter: string, summer: string) => ['BEGIN:VTIMEZONE', `TZID:${id}`, 'BEGIN:STANDARD', 'DTSTART:16010101T020000', `TZOFFSETFROM:${summer}`, `TZOFFSETTO:${winter}`, 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:16010101T020000', `TZOFFSETFROM:${winter}`, `TZOFFSETTO:${summer}`, 'RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3', 'END:DAYLIGHT', 'END:VTIMEZONE']
+
+  it('are read in the zone they describe, whatever they call it', () => {
+    const at = (id: string, day: string) => event(`UID:${day}`, `DTSTART;TZID="${id}":${day}T100000`)
+    expect(starts(file(...zone('Customized Time Zone', '-0500', '-0400'), ...at('Customized Time Zone', '20260112'), ...at('Customized Time Zone', '20260713')))).toEqual(['2026-01-12T16:00', '2026-07-13T16:00'])
+    expect(starts(file(...at('/freeassociation.sourceforge.net/America/New_York', '20260112'), ...at('Singapore Standard Time', '20260113')))).toEqual(['2026-01-12T16:00', '2026-01-13T03:00'])
+  })
+  it('keep the hour of their own when they say too little about their zone', () => {
+    const zoneOf = (id: string, ...parts: string[]) => ['X-WR-TIMEZONE:Europe/Oslo', 'BEGIN:VTIMEZONE', `TZID:${id}`, ...parts, 'END:VTIMEZONE']
+    const [std, dst] = [['BEGIN:STANDARD', 'DTSTART:20261025T030000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'END:STANDARD'], ['BEGIN:DAYLIGHT', 'DTSTART:20260329T020000', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'END:DAYLIGHT']]
+    const both = event('UID:a', 'DTSTART;TZID=Campus:20260907T101500').concat(event('UID:b', 'DTSTART;TZID=Campus:20261109T101500'))
+    for (const parts of [std, [...std, ...dst]]) expect(starts(file(...zoneOf('Campus', ...parts), ...both))).toEqual(['2026-09-07T10:15', '2026-11-09T10:15'])
+  })
+  it('take the day out of an all-day series that is written as a time in UTC', () => {
+    const days = event('UID:d', 'DTSTART;VALUE=DATE:20260112', 'RRULE:FREQ=DAILY;COUNT=4', 'EXDATE:20260113T000000Z')
+    const gone = event('UID:d', 'RECURRENCE-ID:20260113T230000Z', 'DTSTART;VALUE=DATE:20260114', 'STATUS:CANCELLED')
+    expect(starts(file(...days, ...gone)).map((s) => s.slice(8, 10))).toEqual(['12', '15'])
+  })
+  it('change only the one time of a series, also when its date in UTC is the next day', () => {
+    const series = event('UID:s', 'DTSTART;TZID=America/New_York:20260112T200000', 'RRULE:FREQ=DAILY;COUNT=4')
+    const gone = event('UID:s', 'RECURRENCE-ID:20260114T010000Z', 'DTSTART:20260114T010000Z', 'STATUS:CANCELLED')
+    expect(starts(file(...series, ...gone), 'America/New_York')).toEqual(['2026-01-12T20:00', '2026-01-14T20:00', '2026-01-15T20:00'])
+  })
+  it('tell two events with one id apart, and skip a date there is not', () => {
+    const feed = file(...event('UID:same', 'DTSTART:20260112T100000Z'), ...event('UID:same', 'DTSTART:20260113T100000Z'), ...event('UID:no', 'DTSTART:20260231T100000Z'))
+    expect(feed.events.map((e) => e.start.d)).toEqual([12, 13])
+    expect(new Set(feed.events.map((e) => e.uid)).size).toBe(2)
+  })
+  it('repeat on a day of every month when a yearly rule names no month', () => {
+    expect(starts(file(...event('UID:m', 'DTSTART:20260101T100000Z', 'RRULE:FREQ=YEARLY;BYMONTHDAY=1;COUNT=3')))).toEqual(['2026-01-01T11:00', '2026-02-01T11:00', '2026-03-01T11:00'])
+  })
+  it('get an emoji back whole', () => {
+    for (let n = 55; n < 75; n++) {
+      const title = `${'a'.repeat(n)}\u{1F600} done`
+      expect(parseIcs(writeIcs('x', [{ uid: '1', title, start: 0, end: 3_600_000, allDay: false }] as never, 0)).events[0].summary).toBe(title)
+    }
+  })
+})
+
+it('reads summer time south of the equator from the dates, when the file has no rule', () => {
+  const file = ['BEGIN:VCALENDAR', 'X-WR-TIMEZONE:America/Santiago', 'BEGIN:VTIMEZONE', 'TZID:Campus', 'BEGIN:STANDARD', 'DTSTART:20260405T000000', 'TZOFFSETFROM:-0300', 'TZOFFSETTO:-0400', 'END:STANDARD', 'BEGIN:DAYLIGHT', 'DTSTART:20260906T000000', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0300', 'END:DAYLIGHT', 'END:VTIMEZONE', 'BEGIN:VEVENT', 'UID:a', 'DTSTART;TZID=Campus:20260615T100000', 'SUMMARY:x', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  expect(parseIcs(file).events[0].start.tz).toBe('America/Santiago')
+})

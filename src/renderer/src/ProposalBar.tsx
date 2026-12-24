@@ -2,7 +2,7 @@
 // proposal is pending. In the views the suggestions light up and everything
 // else steps back; "Current" flips to the calendar as it is now, to compare.
 
-import { shortName } from '../../core/subjects'
+import { shortName, labelFor } from '../../core/subjects'
 import { CalendarPlus, Check as CheckIcon, ChevronDown, ListTodo, MessageSquare, MoveRight, Pencil, Sparkles, StickyNote, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
@@ -54,14 +54,16 @@ export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean
     return { ...base, icon: ch.done ? 'done' : 'edit', title: ch.patch.title ?? todo?.title ?? t('A to-do that no longer exists'), detail }
   }
   const ev = doc.events.find((e) => e.id === ch.eventId)
-  const color = doc.subjects.find((s) => s.id === ev?.subjectId)?.color ?? doc.calendars.find((c) => c.id === ev?.calendarId)?.color
-  if (ch.op === 'delete_event') return { icon: 'delete', title: t('Delete “{title}”', { title: ev?.title ?? t('an event that no longer exists') }), detail: ev ? when(ev.start, ev.end) : '', color, day: ev ? dayKey(ev.start, tz) : undefined }
+  const subject = doc.subjects.find((s) => s.id === ev?.subjectId)
+  const name = ev && labelFor(ev.title, subject)
+  const color = subject?.color ?? doc.calendars.find((c) => c.id === ev?.calendarId)?.color
+  if (ch.op === 'delete_event') return { icon: 'delete', title: t('Delete “{title}”', { title: name ?? t('an event that no longer exists') }), detail: ev ? when(ev.start, ev.end) : '', color, day: ev ? dayKey(ev.start, tz) : undefined }
   const start = ch.patch.start ?? ev?.start ?? 0
   const end = ch.patch.end ?? ev?.end ?? 0
   const moved = ev && (start !== ev.start || end !== ev.end)
   return {
     icon: 'move',
-    title: ch.patch.title && ch.patch.title !== ev?.title ? t('Rename “{from}” to “{to}”', { from: ev?.title ?? '', to: ch.patch.title }) : t('Move “{title}”', { title: ev?.title ?? '' }),
+    title: ch.patch.title && ch.patch.title !== ev?.title ? t('Rename “{from}” to “{to}”', { from: name ?? '', to: ch.patch.title }) : t('Move “{title}”', { title: name ?? '' }),
     detail: moved && ev ? `${when(ev.start, ev.end)} → ${when(start, end)}` : when(start, end),
     color,
     day: dayKey(start, tz)

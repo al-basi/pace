@@ -6,6 +6,7 @@ import type { Doc, Feeds, Occurrence, Proposal } from './types'
 import { assistantReads, classOf, isUnread, type CanvasSnapshot } from './canvas'
 import { courseStates } from './canvas-courses'
 import { blocksToText } from './canvas-html'
+import { keysOf } from './done'
 import { freeSlots } from './freetime'
 import { buildOccurrences, termStartOf } from './occurrences'
 import { pageById, pagesOf } from './pages'
@@ -13,6 +14,7 @@ import { STUDY_PLAN, findSubjectRef, normalizeChanges } from './proposals'
 import { subjectStats } from './subjects'
 import { DAY, MIN, WEEKDAYS, dayKey, parseLocalIso, toLocalIso, weekdayOf } from './time'
 import { newId } from './util'
+import { inAny } from './views'
 
 export interface ToolDef {
   name: string
@@ -189,7 +191,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       if (Array.isArray(args.calendars) && args.calendars.length) {
         const wanted = new Set(args.calendars.map((c) => String(c).toLowerCase()))
         const ids = new Set(doc.calendars.filter((c) => wanted.has(c.id.toLowerCase()) || wanted.has(c.name.toLowerCase())).map((c) => c.id))
-        list = list.filter((o) => ids.has(o.calendarId))
+        list = list.filter((o) => inAny(ids, o))
       }
       const events = list.slice(0, 500).map((o) => describe(o, doc))
       return { timezone: tz, count: events.length, truncated: list.length > 500, events }
@@ -232,7 +234,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
           held: st.held,
           reviewed: st.reviewed,
           backlog: st.backlog.length,
-          unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...(planned.has(o.key) ? { already_planned_for: planned.get(o.key) } : {}) }))
+          unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...keysOf(o).filter((k) => planned.has(k)).slice(0, 1).reduce((_, k) => ({ already_planned_for: planned.get(k) }), {}) }))
         }
       })
     }

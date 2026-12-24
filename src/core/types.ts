@@ -187,6 +187,8 @@ export interface LectureSlot {
   category: Category
   /** Only when several run in that hour, to tell the groups apart. */
   title?: string
+  /** A group in that hour that stays, so that its topics do too. */
+  kept?: true
   /** Sunday is 0. */
   weekday: number
   /** "12:15" */
@@ -493,6 +495,8 @@ export interface Occurrence {
   key: string
   source: 'local' | 'feed'
   calendarId: ID
+  /** The same lecture in other calendars. It stands there once, shows when any of them does, and what is ticked or written goes on all. */
+  copies?: { calendarId: ID; key: string; title: string }[]
   eventId?: ID
   /** As the calendar has it: what events are recognised by. */
   title: string

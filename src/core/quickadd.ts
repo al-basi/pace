@@ -286,6 +286,12 @@ const noTime = (f: Facts) => f.start === undefined && (!f.last || !!f.repeat)
 const atEdge = (after: string) => new RegExp(`^\\s*(?:$|[\\d#${MARK}]|(?:(?:${KL}|at|from|fra|until|til)\\s*\\d|(?:every|hver|${PART})(?!\\p{L})))`, 'iu').test(after)
 const isCounted = (x: Match, first: number) => COUNTED.test(x.before) || (first < 8 && COUNTED_IF_LOW.test(x.before)) || COUNTS.test(x.after)
 
+/** "2.1" after "section", and "3/4 of the report". */
+function isNumbered(x: Match, date: string): boolean {
+  const m = /^(\d{1,2})([./])\d{1,2}$/.exec(date)
+  return !!m && (isCounted(x, Number(m[1])) || (m[2] === '/' && /^\s+(?:of|av)\s/i.test(x.after)))
+}
+
 /** "10.12" is a time when it follows "kl", leads into another time, or stands beside a day it does not fall on. */
 function isClockAnyway(x: Match, text: string, day: string): boolean {
   if (!/^\d{1,2}\.\d{2}$/.test(text) || !readClock(text, false)) return false
@@ -411,6 +417,8 @@ const RULES: Rule[] = [
     like: '27.12-30.12, 27 dec to 3 jan, fri-sun, fredag til søndag',
     re: phrase(`${ON}(${DAY})${TO}(${DAY})`),
     read: (x) => {
+      // "Sections 2.1-2.4" are not days.
+      if (isNumbered(x, x.m[1])) return false
       const [a, b] = [readDay(x.m[1]), readDay(x.m[2])]
       const span = a && b && spanOf(a, b, x.today)
       if (!span || (isClockAnyway(x, x.m[1], span[0]) && readClock(x.m[2], false))) return false
@@ -466,8 +474,7 @@ const RULES: Rule[] = [
     read: (x) => {
       const ref = readDay(x.m[1])
       const day = ref && dayOn(ref, x.today, x.today)
-      const numeric = /^(\d{1,2})[./]\d{1,2}$/.exec(x.m[1])
-      if (!day || (numeric && isCounted(x, Number(numeric[1]))) || isClockAnyway(x, x.m[1], day)) return false
+      if (!day || isNumbered(x, x.m[1]) || isClockAnyway(x, x.m[1], day)) return false
       x.f.date = day
     }
   },
@@ -569,7 +576,9 @@ const RULES: Rule[] = [
       const { m, f } = x
       const kl = /k/i.test(m[1])
       const c = readClock(m[2], kl)
-      if (!c || (!m[1] && (c.bare || /^[nm]/i.test(m[2])))) return false
+      // "Middag" is also a dinner, and "Midnight run" a name.
+      const word = (/^noon/i.test(m[2]) && (x.before.trim() || !x.after.trim())) || (/^midnight/i.test(m[2]) && !x.after.trim())
+      if (!c || (!m[1] && (c.bare || (/^[nm]/i.test(m[2]) && !word)))) return false
       if (new RegExp(`^${TO}\\d`, 'iu').test(x.after) || (!m[2].includes(':') && !kl && !c.half && isCounted(x, m[1] ? 24 : c.h))) return false
       f.start = minutesOf(c, f.part, kl)
     }

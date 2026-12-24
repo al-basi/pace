@@ -2,8 +2,9 @@
 // view needs from VEVENTs and never throws on odd input: bad lines are skipped.
 
 import { makeIds } from './feed-ids'
+import { classifyText } from './subjects'
 import type { FeedData, FeedEvent, IcalTime } from './types'
-import { isValidTimeZone } from './time'
+import { isValidTimeZone, offsetAt } from './time'
 
 interface Line {
   name: string
@@ -32,19 +33,92 @@ const WINDOWS_ZONES: Record<string, string> = {
   'China Standard Time': 'Asia/Shanghai',
   'Tokyo Standard Time': 'Asia/Tokyo',
   'AUS Eastern Standard Time': 'Australia/Sydney',
+  'SE Asia Standard Time': 'Asia/Bangkok',
+  'Singapore Standard Time': 'Asia/Singapore',
+  'Korea Standard Time': 'Asia/Seoul',
+  'Arabian Standard Time': 'Asia/Dubai',
+  'Arab Standard Time': 'Asia/Riyadh',
+  'Israel Standard Time': 'Asia/Jerusalem',
+  'Egypt Standard Time': 'Africa/Cairo',
+  'South Africa Standard Time': 'Africa/Johannesburg',
+  'E. South America Standard Time': 'America/Sao_Paulo',
+  'Atlantic Standard Time': 'America/Halifax',
+  'Alaskan Standard Time': 'America/Anchorage',
+  'Hawaiian Standard Time': 'Pacific/Honolulu',
+  'US Mountain Standard Time': 'America/Phoenix',
+  'New Zealand Standard Time': 'Pacific/Auckland',
+  'E. Australia Standard Time': 'Australia/Brisbane',
+  'Cen. Australia Standard Time': 'Australia/Adelaide',
+  'W. Australia Standard Time': 'Australia/Perth',
+  'SA Pacific Standard Time': 'America/Bogota',
+  'Argentina Standard Time': 'America/Argentina/Buenos_Aires',
+  'Pakistan Standard Time': 'Asia/Karachi',
+  'Central America Standard Time': 'America/Guatemala',
+  'Central Standard Time (Mexico)': 'America/Mexico_City',
+  'Iran Standard Time': 'Asia/Tehran',
+  'Morocco Standard Time': 'Africa/Casablanca',
+  'Nepal Standard Time': 'Asia/Kathmandu',
+  'W. Central Africa Standard Time': 'Africa/Lagos',
+  'E. Africa Standard Time': 'Africa/Nairobi',
+  'Taipei Standard Time': 'Asia/Taipei',
+  'Newfoundland Standard Time': 'America/St_Johns',
+  'Canada Central Standard Time': 'America/Regina',
   UTC: 'UTC'
 }
 
 export function normalizeZone(tzid: string | undefined): string | null {
   if (!tzid) return null
-  let z = tzid.trim().replace(/^"|"$/g, '')
-  // Some producers prefix IANA names, e.g. /freeassociation.sourceforge.net/Europe/Oslo
-  const m = /([A-Za-z_]+\/[A-Za-z_+-]+(?:\/[A-Za-z_]+)?)$/.exec(z)
-  if (WINDOWS_ZONES[z]) return WINDOWS_ZONES[z]
-  if (z === 'Z' || /^(UTC|GMT|Etc\/UTC)$/i.test(z)) return 'UTC'
-  if (isValidTimeZone(z)) return z
-  if (m && isValidTimeZone(m[1])) return m[1]
-  return null
+  // Every line with a time asks, and asking the system is slow.
+  const known = zones.get(tzid)
+  if (known !== undefined) return known
+  const z = tzid.trim().replace(/^"|"$/g, '')
+  const parts = z.split('/')
+  const found =
+    WINDOWS_ZONES[z] ??
+    (z === 'Z' || /^(UTC|GMT|Etc\/UTC)$/i.test(z) ? 'UTC' : isValidTimeZone(z) ? z : null) ??
+    // Some producers prefix IANA names, e.g. /freeassociation.sourceforge.net/Europe/Oslo
+    [3, 2].map((n) => parts.slice(-n).join('/')).find((x) => x.includes('/') && isValidTimeZone(x)) ??
+    null
+  if (zones.size < 500) zones.set(tzid, found)
+  return found
+}
+const zones = new Map<string, string | null>()
+
+/** "-0530" in minutes. */
+const minutesOff = (s: string) => (s[0] === '-' ? -1 : 1) * (Number(s.slice(1, 3)) * 60 + Number(s.slice(3, 5)))
+
+/**
+ * The zones a file describes itself, under names of its own such as "Customized Time Zone". Each
+ * becomes the known zone that has the same time in winter and in summer.
+ */
+function ownZones(lines: string[], home: string | undefined): Map<string, string> {
+  const out = new Map<string, string>()
+  let id = '', part = ''
+  let rules: Record<string, { to: number; month: number }> = {}
+  const rule = () => (rules[part] ??= { to: NaN, month: 0 })
+  for (const raw of lines) {
+    if (/^BEGIN:VTIMEZONE/i.test(raw)) [id, part, rules] = ['', '', {}]
+    else if (/^BEGIN:(STANDARD|DAYLIGHT)/i.test(raw)) part = raw.slice(6).trim().toUpperCase()
+    else if (/^BEGIN:VEVENT/i.test(raw)) part = ''
+    else if (/^TZID[:;]/i.test(raw)) id = parseLine(raw)?.value.trim() ?? ''
+    else if (part && /^TZOFFSETTO:[+-]\d{4}/i.test(raw)) rule().to = minutesOff(raw.slice(11))
+    // A file without a rule says the month in the date it begins.
+    else if (part && /^DTSTART[^:]*:\d{6}/i.test(raw)) rule().month ||= Number(raw.slice(raw.indexOf(':') + 5).slice(0, 2))
+    else if (part && /^RRULE:.*BYMONTH=(\d+)/i.test(raw)) rule().month = Number(/BYMONTH=(\d+)/i.exec(raw)![1])
+    else if (/^END:VTIMEZONE/i.test(raw) && id && !normalizeZone(id) && rules.STANDARD?.to !== undefined) {
+      const plain = rules.STANDARD.to
+      const summer = rules.DAYLIGHT?.to ?? plain
+      const [january, july] = (rules.DAYLIGHT?.month ?? 0) > 6 ? [summer, plain] : [plain, summer]
+      const year = new Date().getUTCFullYear()
+      const fits = (tz: string) => offsetAt(Date.UTC(year, 0, 15), tz) === january * 60_000 && offsetAt(Date.UTC(year, 6, 15), tz) === july * 60_000
+      // As far from UTC as here and no word of summer time: a file that says too little about here, not a zone without one.
+      const near = (tz: string) => [0, 6].some((m) => offsetAt(Date.UTC(year, m, 15), tz) === plain * 60_000)
+      const likeHere = !rules.DAYLIGHT && near(home ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+      const zone = likeHere ? undefined : [...(home ? [home] : []), ...Object.values(WINDOWS_ZONES), ...Intl.supportedValuesOf('timeZone')].find(fits)
+      if (zone) out.set(id, zone)
+    }
+  }
+  return out
 }
 
 function unfold(text: string): string[] {
@@ -94,7 +168,7 @@ export function unescapeText(s: string): string {
   return s.replace(/\\([nN,;\\])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c))
 }
 
-export function parseIcalTime(value: string, params: Record<string, string>, defaultTz: string | null): IcalTime | null {
+export function parseIcalTime(value: string, params: Record<string, string>, defaultTz: string | null, own?: Map<string, string>): IcalTime | null {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim())
   if (!m) return null
   const isDate = !m[4]
@@ -108,8 +182,8 @@ export function parseIcalTime(value: string, params: Record<string, string>, def
     isDate,
     tz: null
   }
-  if (t.m < 1 || t.m > 12 || t.d < 1 || t.d > 31) return null
-  if (!isDate) t.tz = m[7] ? 'UTC' : (normalizeZone(params.TZID) ?? defaultTz)
+  if (t.m < 1 || t.m > 12 || t.d < 1 || t.d > new Date(Date.UTC(t.y, t.m, 0)).getUTCDate()) return null
+  if (!isDate) t.tz = m[7] ? 'UTC' : (normalizeZone(params.TZID) ?? own?.get(params.TZID?.trim()) ?? defaultTz)
   return t
 }
 
@@ -120,12 +194,16 @@ export function parseDuration(value: string): number | null {
   return m[1] === '-' ? -ms : ms
 }
 
-/** Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture". */
-function oneLine(title: string): string {
+/**
+ * Titles are one line. TP writes a second one, often the first again: "Lecture 1", "Lecture".
+ * What is left out but says more than the kind of event it is comes back as the topic of the day.
+ */
+function oneLine(title: string): { title: string; topic: string } {
   const lines = title.split('\n').map((s) => s.trim()).filter(Boolean)
   const words = (s: string) => s.toLowerCase().split(/\s+/)
   const said = (line: string, before: string) => words(line).every((w) => words(before).includes(w))
-  return lines.filter((line, i) => !i || !said(line, lines.slice(0, i).join(' '))).join(' ')
+  const again = (line: string, i: number) => i > 0 && said(line, lines.slice(0, i).join(' '))
+  return { title: lines.filter((l, i) => !again(l, i)).join(' '), topic: lines.filter((l, i) => again(l, i) && l !== lines[0] && classifyText(l) === 'other').join(', ') }
 }
 
 export function parseIcs(text: string): FeedData {
@@ -152,8 +230,9 @@ export function parseIcs(text: string): FeedData {
   }
   if (!sawCalendar) throw new Error('Not an iCalendar file (missing BEGIN:VCALENDAR)')
 
+  const own = lines.some((l) => /^BEGIN:VTIMEZONE/i.test(l)) ? ownZones(lines, timezone) : undefined
   const stack: string[] = []
-  let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[] }) | null = null
+  let cur: (Partial<FeedEvent> & { exdates: IcalTime[]; rdates: IcalTime[]; topic?: string }) | null = null
 
   for (const raw of lines) {
     if (!raw) continue
@@ -174,7 +253,8 @@ export function parseIcs(text: string): FeedData {
         }
         if (cur.start && cur.uid) {
           const ev: FeedEvent = { uid: cur.uid, summary: cur.summary ?? '(No title)', start: cur.start }
-          if (cur.description) ev.description = cur.description
+          const about = [cur.topic, cur.description].filter(Boolean).join('\n')
+          if (about) ev.description = about
           if (cur.location) ev.location = cur.location
           if (cur.end) ev.end = cur.end
           if (cur.durationMs != null) ev.durationMs = cur.durationMs
@@ -199,9 +279,12 @@ export function parseIcs(text: string): FeedData {
       case 'UID':
         cur.uid = l.value.trim()
         break
-      case 'SUMMARY':
-        cur.summary = oneLine(unescapeText(l.value))
+      case 'SUMMARY': {
+        const { title, topic } = oneLine(unescapeText(l.value))
+        cur.summary = title
+        cur.topic = topic
         break
+      }
       case 'DESCRIPTION':
         cur.description = unescapeText(l.value).trim()
         break
@@ -209,12 +292,12 @@ export function parseIcs(text: string): FeedData {
         cur.location = unescapeText(l.value).trim()
         break
       case 'DTSTART': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.start = t
         break
       }
       case 'DTEND': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.end = t
         break
       }
@@ -229,12 +312,12 @@ export function parseIcs(text: string): FeedData {
       case 'EXDATE':
       case 'RDATE':
         for (const v of l.value.split(',')) {
-          const t = parseIcalTime(v, l.params, defaultTz)
+          const t = parseIcalTime(v, l.params, defaultTz, own)
           if (t) (l.name === 'EXDATE' ? cur.exdates : cur.rdates).push(t)
         }
         break
       case 'RECURRENCE-ID': {
-        const t = parseIcalTime(l.value, l.params, defaultTz)
+        const t = parseIcalTime(l.value, l.params, defaultTz, own)
         if (t) cur.recurrenceId = t
         break
       }
@@ -244,6 +327,20 @@ export function parseIcs(text: string): FeedData {
       case 'STATUS':
         if (l.value.trim().toUpperCase() === 'CANCELLED') cur.cancelled = true
         break
+    }
+  }
+  // Single events with one id between them would share their tick and their note. A series may use it for its changes.
+  const inSeries = new Set(events.filter((e) => e.rrule || e.recurrenceId || e.rdates?.length).map((e) => e.uid))
+  const alone = new Map<string, FeedEvent[]>()
+  for (const e of events) if (!inSeries.has(e.uid)) alone.get(e.uid)?.push(e) ?? alone.set(e.uid, [e])
+  for (const same of alone.values()) {
+    if (same.length < 2) continue
+    // Each by its own time, so that a tick stays where it is when the first of them goes.
+    const uids = new Set<string>()
+    for (const e of same) {
+      e.uid += `@${e.start.y}-${e.start.m}-${e.start.d}T${e.start.h}:${e.start.mi}`
+      while (uids.has(e.uid)) e.uid += '+'
+      uids.add(e.uid)
     }
   }
   const data: FeedData = { events: looseIds ? makeIds(events) : events, fetchedAt: 0 }
@@ -262,8 +359,10 @@ function fold(line: string): string {
   const out: string[] = []
   let rest = line
   while (rest.length > 74) {
-    out.push(rest.slice(0, 74))
-    rest = ' ' + rest.slice(74)
+    // Not in the middle of an emoji, which is two characters long here.
+    const at = /[\uD800-\uDBFF]/.test(rest[73]) ? 73 : 74
+    out.push(rest.slice(0, at))
+    rest = ' ' + rest.slice(at)
   }
   out.push(rest)
   return out.join('\r\n')

@@ -55,7 +55,8 @@ export async function fetchNames(school: string, codes: string[], today: string,
   for (const url of nameLinks(school, today)) {
     if (codes.every((c) => names.has(c))) break
     const res = await ask(url, { signal: AbortSignal.timeout(25_000), headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } })
-    if (res.status >= 500) throw new Error(`The server answered ${res.status}.`)
+    // No list for a term is an answer. "Not now" is not.
+    if (res.status >= 500 || res.status === 429 || res.status === 408) throw new Error(`The server answered ${res.status}.`)
     const list: unknown = res.ok ? await res.json() : []
     for (const c of Array.isArray(list) ? list : []) {
       const [id, name] = [String(c?.id).toUpperCase(), typeof c?.name === 'string' ? c.name.trim().slice(0, 200) : '']

@@ -178,7 +178,7 @@ export function expandRRule(rule: RRule, dtstart: number, opts: ExpandOptions): 
           cands.push(...pick.filter((x) => x !== undefined))
         }
       } else {
-        const ms = rule.bymonth.length ? rule.bymonth : rule.byday.length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [s.m]
+        const ms = rule.bymonth.length ? rule.bymonth : rule.byday.length || rule.bymonthday.length ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [s.m]
         for (const m of ms) cands.push(...monthCandidates(y, m, rule, s.d))
       }
     }

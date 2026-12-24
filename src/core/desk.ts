@@ -108,7 +108,7 @@ export function withEarlier(occurrences: Occurrence[], subjects: Subject[]): Occ
   const earlier = subjects.filter((s) => s.archived).map((s) => ({ ...s, archived: undefined }))
   if (!earlier.length) return occurrences
   return occurrences.map((o) => {
-    const s = o.subjectId ? undefined : findSubject(earlier, o.calendarId, o.title)
+    const s = o.subjectId ? undefined : findSubject(earlier, o.calendarId, o.title, o.source === 'local')
     return s ? { ...o, subjectId: s.id, category: categorize(o.title, s) } : o
   })
 }

@@ -2,7 +2,7 @@
 // which events are its lectures. The rule shows its effect live.
 
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { defaultRule, matchesSubject, shortName, fullName } from '../../../core/subjects'
 import type { Subject, SubjectRule } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
@@ -24,9 +24,12 @@ export function SubjectsTab({ initial }: { initial?: string }) {
   const { doc, dispatch } = useStore()
   const [selected, setSelected] = useState<string | null>(initial && initial !== 'new' ? initial : null)
 
+  // Only right after it is made: when undo brings one back, the keys go on undoing.
+  const made = useRef<string | null>(null)
   const add = () => {
     const subject: Subject = { id: newId(), code: 'NEW101', name: '', color: pickColor(doc.subjects.map((s) => s.color)), deadlines: [], rule: defaultRule('NEW101') }
     dispatch({ type: 'subject/add', subject })
+    made.current = subject.id
     setSelected(subject.id)
   }
   const handledNew = useRef(false)
@@ -38,7 +41,7 @@ export function SubjectsTab({ initial }: { initial?: string }) {
   }, [])
 
   const subject = doc.subjects.find((s) => s.id === selected)
-  if (subject) return <SubjectEditor key={subject.id} subject={subject} onBack={() => setSelected(null)} />
+  if (subject) return <SubjectEditor key={subject.id} subject={subject} made={made} onBack={() => setSelected(null)} />
   return (
     <Group title={t('Classes')}>
       {doc.subjects.map((s, i) => (
@@ -68,7 +71,9 @@ export function SubjectsTab({ initial }: { initial?: string }) {
   )
 }
 
-function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): void }) {
+function SubjectEditor({ subject: s, made, onBack }: { subject: Subject; made: MutableRefObject<string | null>; onBack(): void }) {
+  const [fresh] = useState(made.current === s.id)
+  useEffect(() => void (made.current = null), [made])
   const { doc, all, stats, dispatch } = useStore()
   const update = (patch: Partial<Subject>) => dispatch({ type: 'subject/update', id: s.id, patch })
   const rule = (patch: Partial<SubjectRule>) => update({ rule: { ...s.rule, ...patch } })
@@ -113,7 +118,7 @@ function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): voi
               const followsCode = s.rule.match.length === 1 && s.rule.match[0] === s.code
               update({ code, ...(followsCode ? { rule: { ...s.rule, match: [code] } } : {}) })
             }}
-            autoFocus={s.code === 'NEW101'}
+            autoFocus={fresh}
             onFocus={(e) => s.code === 'NEW101' && e.currentTarget.select()}
           />
         </Row>

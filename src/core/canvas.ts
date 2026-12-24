@@ -9,7 +9,7 @@ import type { CanvasChoices, CanvasSource, Deadline, Doc, FeedData, ID, Subject 
 import { plain, readHtml, webLink, type Block } from './canvas-html'
 import { countWord, whenDay } from './headline'
 import { withoutSemesters } from './semesters'
-import { findCourseCodes, hasWord } from './subjects'
+import { findCourseCodes, hasWord, shortName } from './subjects'
 import { DAY, atTime, dayKey, dayKeyOf, diffDays, zonedToUtc } from './time'
 
 export type CanvasKind = 'login' | 'token' | 'feed'
@@ -535,7 +535,7 @@ export const gradeText = (g: Pick<CanvasGrade, 'score' | 'points' | 'grade'>): s
 export function newsText(news: CanvasNews, courses: CanvasCourse[], doc: Pick<Doc, 'subjects' | 'canvas'>, now: number, tz: string): string | null {
   const code = (id: string) => {
     const course = courses.find((c) => c.id === id)
-    return (course && (classOf(course, doc)?.code ?? course.code)) || 'Canvas'
+    return (course && (shortName(classOf(course, doc)) || course.code)) || 'Canvas'
   }
   const { announcements, added, moved, grades } = news
   const total = announcements.length + added.length + moved.length + grades.length

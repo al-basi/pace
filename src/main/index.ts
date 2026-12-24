@@ -13,7 +13,8 @@ import { writeIcs } from '../core/ical'
 import { reduce, undoLabel, type Action } from '../core/reducer'
 import { remember, travel, type UndoEntry } from '../core/undo'
 import { defaultRule, hasWord, suggestSubjects } from '../core/subjects'
-import { giveBack, takeOver } from '../core/take-over'
+import { allCopies } from '../core/occurrences'
+import { giveBack, sameIn, takeOver } from '../core/take-over'
 import { MIN, WEEKDAYS, dayKey, toLocalIso, weekdayOf } from '../core/time'
 import { SCHOOLS, codesOf, linksOf, readCodes, unchosen } from '../core/timetable'
 import { runTool } from '../core/tools'
@@ -117,6 +118,13 @@ function broadcastFeeds(): void {
 /** `internal` marks bookkeeping changes (fetch status and the like) that the user should not be able to undo. */
 function dispatch(action: Action, internal = false): void {
   if (action.type === 'calendar/remove') action = { ...action, back: giveBack(doc, feeds, action.id, Date.now()) }
+  if (action.type === 'done/set' || action.type === 'todo/done') {
+    // A session ticks its lectures, in every calendar that has them.
+    const what = action
+    const id = what.type === 'done/set' ? what.key.slice(2) : doc.todos.find((x) => x.id === what.id)?.eventId
+    const lectures = doc.events.find((e) => e.id === id)?.linkedLectureKeys
+    if (lectures) action = { ...action, also: allCopies(doc, feeds, lectures, Date.now()) }
+  }
   const before = doc
   const next = reduce(doc, action)
   if (next === before) return
@@ -244,6 +252,7 @@ function refreshDue(force = false, id?: string): Promise<void[]> {
 }
 
 function addSubscribed(name: string, color: string | undefined, feed: Feeds[string], url?: string) {
+  const once = sameIn(doc, feeds, feed, Date.now()).map((c) => c.name)
   const cal: Calendar = {
     id: newId(),
     name: name.trim() || feed.name || 'Subscribed calendar',
@@ -258,7 +267,7 @@ function addSubscribed(name: string, color: string | undefined, feed: Feeds[stri
   broadcastFeeds()
   dispatch({ type: 'calendar/add', calendar: cal })
   const suggestions = suggestSubjects(feed.events.map((e) => ({ title: e.summary, description: e.description, repeats: !!e.rrule })), doc.subjects)
-  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions }
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, suggestions, once }
 }
 
 async function addSchool(input: { school: string; codes: string; color?: string }) {
@@ -280,10 +289,11 @@ async function addSchool(input: { school: string; codes: string; color?: string 
   feeds = { ...feeds, [cal.id]: feed }
   store.saveFeed(cal.id, feed)
   broadcastFeeds()
-  const hid = doc.calendars.filter((c) => instead.calendars.includes(c.id)).map((c) => c.name)
-  dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length ? { instead } : {}) })
+  const named = (ids: string[]) => doc.calendars.filter((c) => ids.includes(c.id)).map((c) => c.name)
+  const [hid, once] = [named(instead.calendars), named(instead.partly)]
+  dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length || once.length ? { instead } : {}) })
   nameClasses(school.id)
-  return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid }
+  return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid, once }
 }
 
 // ---- Canvas: the school's hand-ins, announcements and grades --------------------------
@@ -419,7 +429,7 @@ async function runChatGpt(command: ChatGptCommand): Promise<void> {
 function chatPrompt(text: string): string {
   const tz = doc.settings.timezone
   const now = Date.now()
-  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.alias ? `the student calls it ${s.alias}, use that name, ` : ''}${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
+  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.name}${s.alias ? `, which the student calls "${s.alias}": always write that instead` : ''}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
   const history = (currentConversation(doc)?.messages ?? [])
     .filter((m) => !m.pending && !m.error && m.text.trim())
     .slice(-12)

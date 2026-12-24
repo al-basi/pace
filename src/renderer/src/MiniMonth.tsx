@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { addDays, addMonths, dayKey, MONTHS, parseDayKey, startOfMonth, startOfWeek, weekdayOf, WEEKDAYS } from '../../core/time'
+import { daysOf } from '../../core/calendar-layout'
+import { addDays, addMonths, MONTHS, parseDayKey, startOfMonth, startOfWeek, weekdayOf, WEEKDAYS } from '../../core/time'
 import { t } from './i18n'
 import { useStore } from './store'
 import { IconButton, cx } from './ui'
@@ -18,13 +19,17 @@ export function MiniMonth({ onPick, follow = true, value }: { onPick(day: string
     if (startOfMonth(anchor) !== cursor) setCursor(startOfMonth(anchor))
   }
   const start = startOfWeek(cursor, doc.settings.weekStart)
+  const end = addDays(start, 42)
   const { y, m } = parseDayKey(cursor)
   const dues = useDues()
   const busy = useMemo(() => {
     const set = new Set(dues.map((d) => d.day))
-    for (const o of visible) set.add(dayKey(o.start, tz))
+    for (const o of visible) {
+      const { first, last } = daysOf(o, tz)
+      for (let d = first < start ? start : first; d <= last && d < end; d = addDays(d, 1)) set.add(d)
+    }
     return set
-  }, [visible, dues, tz])
+  }, [visible, dues, tz, start, end])
   const onCalendar = value === undefined && follow && doc.ui.screen === 'calendar'
   const selectedWeek = onCalendar && (doc.ui.view === 'week' || doc.ui.view === 'agenda') ? startOfWeek(doc.ui.date, doc.settings.weekStart) : null
 

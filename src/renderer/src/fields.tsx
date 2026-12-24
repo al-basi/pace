@@ -13,7 +13,14 @@ import { cx } from './ui'
 
 function useDraft(value: string, onCommit: (v: string) => void, required = false) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  // What came from outside replaces what is there, but never what is being written.
+  const seen = useRef(value)
+  useEffect(() => {
+    // React may ask this later, when `seen` has moved on already.
+    const before = seen.current
+    setDraft((d) => (d === before ? value : d))
+    seen.current = value
+  }, [value])
   const latest = useRef({ draft, value, onCommit })
   latest.current = { draft, value, onCommit }
   const commit = (next = latest.current.draft) => {
@@ -21,6 +28,7 @@ function useDraft(value: string, onCommit: (v: string) => void, required = false
     if (next !== latest.current.value) latest.current.onCommit(next)
     // A second commit of the same text (blur, then unmount) must do nothing.
     latest.current = { ...latest.current, draft: next, value: next }
+    seen.current = next
   }
   useEffect(() => () => commit(), [])
   return { draft, setDraft, commit, reset: () => setDraft(value) }
@@ -48,6 +56,25 @@ export function CommitInput({ value, onCommit, onKeyDown, ...rest }: { value: st
 export function CommitTextarea({ value, onCommit, ...rest }: { value: string; onCommit(v: string): void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const { draft, setDraft, commit } = useDraft(value, onCommit)
   return <textarea {...rest} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit()} />
+}
+
+/** A whole number that counts at once, and can be emptied to write another. */
+export function NumberField({ value, min, max, onChange, ...rest }: { value: number; min: number; max: number; onChange(n: number): void } & InputProps) {
+  const [text, setText] = useState<string | null>(null)
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      max={max}
+      value={text ?? value}
+      onChange={(e) => {
+        setText(e.target.value)
+        if (e.target.value) onChange(Math.max(min, Math.min(max, Math.round(Number(e.target.value)) || min)))
+      }}
+      onBlur={() => setText(null)}
+    />
+  )
 }
 
 /** Text that stands for a value: what cannot be read is marked, and goes back when you leave. */
@@ -101,13 +128,18 @@ export function TimeField({ value, onCommit, className, ...rest }: { value: stri
   )
 }
 
-/** A day as "YYYY-MM-DD", typed or picked from a small month. Empty is only possible with `clearable`. */
-export function DateField({ value, onCommit, clearable, className, ...rest }: { value: string; onCommit(v: string): void; clearable?: boolean } & InputProps) {
+/** A day as "YYYY-MM-DD", typed or picked from a small month. Empty is only possible with `clearable`, and nothing before `min`. */
+export function DateField({ value, onCommit, clearable, min = '', className, ...rest }: { value: string; onCommit(v: string): void; clearable?: boolean; min?: string } & InputProps) {
   const { today } = useStore()
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const pop = useRef<HTMLDivElement>(null)
-  const f = useReadable(value, showDay, (text) => (text.trim() ? readDay(text, value || today) : clearable ? '' : null), onCommit)
+  const read = (text: string) => {
+    if (!text.trim()) return clearable ? '' : null
+    const day = readDay(text, value || today)
+    return day && day < min ? min : day
+  }
+  const f = useReadable(value, showDay, read, onCommit)
 
   useLayoutEffect(() => {
     if (!open || !pop.current) return

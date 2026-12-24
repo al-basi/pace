@@ -23,6 +23,7 @@ describe('the alias of a class', () => {
   })
   it('takes the place of the class in a title', () => {
     const says = (title: string, more: Partial<Subject> = {}) => labelFor(title, { ...math, ...more })
+    expect(['MATH2100 Calculus 3', 'Exam MATH2100 Calculus 3', 'MATH2100 (Calculus 3) Lab'].map((x) => says(x))).toEqual(['Calc', 'Exam Calc', 'Calc Lab'])
     expect(says('MATH2100 Lecture 1')).toBe('Calc Lecture 1')
     expect(says('MATH2100 Calculus 3 - Lecture')).toBe('Calc Lecture')
     expect(says('Review math2100: Integrals')).toBe('Review Calc: Integrals')
@@ -51,13 +52,26 @@ describe('the alias of a class', () => {
   })
   it('is understood where a class can be written', () => {
     const other = { ...math, id: 'o', code: 'MATH1000', alias: undefined, name: '', rule: defaultRule('MATH1000') }
-    expect(findSubject([math, other], 'c', 'Calc with Sam')?.id).toBe('m')
-    expect(findSubject([math, other], 'c', 'MATH1000 Calc basics')?.id).toBe('o')
-    expect(findSubject([math], 'c', 'STAT1100 Calc basics')).toBeUndefined()
-    expect(findSubject([{ ...math, archived: true }], 'c', 'Calc with Sam')).toBeUndefined()
+    const own = (list: Subject[], text: string) => findSubject(list, 'c', text, true)?.id
+    expect(own([math, other], 'Calc with Sam')).toBe('m')
+    expect(own([math, other], 'MATH1000 Calc basics')).toBe('o')
+    expect(own([math], 'STAT1100 Calc basics')).toBeUndefined()
+    expect(own([{ ...math, archived: true }], 'Calc with Sam')).toBeUndefined()
+    // A calendar from somebody else does not know what the student calls it.
+    expect(findSubject([math], 'c', 'Calc with Sam')).toBeUndefined()
     expect(readThought('ask about 3b #calc', 'todo', [math], '2026-10-13')).toMatchObject({ subjectId: 'm', text: 'ask about 3b' })
     expect(readThought('Calc is hard', 'note', [math], '2026-10-13')?.subjectId).toBe('m')
     expect(findSubjectRef([math], 'calc')?.id).toBe('m')
+  })
+  it('takes nothing that only looks like it', () => {
+    const called = (alias: string) => [{ ...math, alias }, { ...math, id: 'o', code: 'COMP2200', name: 'Algorithms', alias: undefined, rule: defaultRule('COMP2200') }]
+    const own = (alias: string, text: string) => findSubject(called(alias), 'c', text, true)?.id
+    for (const [alias, text] of [['IT', 'Fix it before friday'], ['a', 'buy a present'], ['Lab', 'Lab coat to the cleaner'], ['Lecture', 'Guest lecture at the library'], ['Calculus', 'Precalculus help']]) {
+      expect(own(alias, text)).toBeUndefined()
+      expect(readThought(text, 'note', called(alias), '2026-10-13')?.subjectId).toBeUndefined()
+    }
+    expect(own('IT', 'IT with Sam')).toBe('m')
+    expect(readThought('COMP2200 calc report is late', 'note', called('Calc'), '2026-10-13')?.subjectId).toBe('o')
   })
   it('survives a backup, and an empty one is none', () => {
     const { doc } = demoData(NOW, TZ)

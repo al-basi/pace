@@ -3,12 +3,14 @@
 // any other, so nothing is saved until the user accepts.
 
 import type { Change, Deadline, Doc, LocalEvent, Occurrence, Subject } from './types'
+import { keysOf } from './done'
 import { freeSlots } from './freetime'
 import { STUDY_PLAN, findCalendar } from './proposals'
-import { subjectStats } from './subjects'
+import { subjectStats, shortName } from './subjects'
 import { termStartOf } from './occurrences'
 import { DAY, MIN, WEEKDAYS, dayKey, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from './time'
 import { newId } from './util'
+import { inAny } from './views'
 
 interface Window {
   doc: Doc
@@ -41,7 +43,7 @@ function openPlan({ doc, occurrences, from, to, now }: Window, shortest: number)
   const { rules } = doc
   const tz = doc.settings.timezone
   const visible = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
-  const inWindow = occurrences.filter((o) => visible.has(o.calendarId) && !o.allDay && o.end > from && o.start < to)
+  const inWindow = occurrences.filter((o) => inAny(visible, o) && !o.allDay && o.end > from && o.start < to)
   let slots = freeSlots({ busy: inWindow, from, to, rules, tz, minMinutes: shortest, now })
   const load = new Map<string, number>() // busy minutes per day, to keep full days lighter
   const study = new Map<string, number>() // study minutes per day, capped by the rules
@@ -110,7 +112,7 @@ export function backlogQueue(doc: Doc, occurrences: Occurrence[], now: number, s
   const subjects = doc.subjects
     .filter((s) => !s.archived && (!subjectIds || subjectIds.includes(s.id)))
     .sort((a, b) => (a.examAt ?? Infinity) - (b.examAt ?? Infinity))
-  const lists = subjects.map((s) => subjectStats(s, occurrences, now, termStart).backlog.filter((o) => !covered.has(o.key)).map((lecture) => ({ subject: s, lecture })))
+  const lists = subjects.map((s) => subjectStats(s, occurrences, now, termStart).backlog.filter((o) => !keysOf(o).some((k) => covered.has(k))).map((lecture) => ({ subject: s, lecture })))
   const out: Todo[] = []
   for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i])
   return out
@@ -122,13 +124,15 @@ export function planStudySessions(input: PlanInput): PlanResult {
   const plan = openPlan(input, minutes)
   const queue = backlogQueue(doc, occurrences, now, input.subjectIds).slice(0, input.limit === undefined ? undefined : Math.max(0, input.limit))
   const made = queue.flatMap(({ subject, lecture }) => {
-    const time = plan.place(minutes, subject.code)
-    return time ? [{ title: `Review ${subject.code} lecture from ${fmtDayShort(dayKey(lecture.start, doc.settings.timezone))}`, ...time, subjectId: subject.id, linkedLectureKeys: [lecture.key] }] : []
+    const time = plan.place(minutes, shortName(subject))
+    return time ? [{ title: `Review ${shortName(subject)} lecture from ${fmtDayShort(dayKey(lecture.start, doc.settings.timezone))}`, ...time, subjectId: subject.id, linkedLectureKeys: [lecture.key] }] : []
   })
   const placed = made.length
   const unplaced = queue.length - placed
   let rationale: string
-  if (!queue.length) rationale = 'You have no unreviewed lectures to plan. Nice.'
+  const behind = doc.subjects.some((s) => !s.archived && (!input.subjectIds || input.subjectIds.includes(s.id)) && subjectStats(s, occurrences, now, termStartOf(doc)).backlog.length)
+  if (!queue.length && behind) rationale = 'These are planned already, or wait for your answer.'
+  else if (!queue.length) rationale = 'You have no unreviewed lectures to plan. Nice.'
   else if (!placed) rationale = 'No free time fits a session under your planning rules this week. Loosen the rules or pick another week.'
   else {
     rationale = `Planned ${placed} review ${placed === 1 ? 'session' : 'sessions'}, lighter on your busiest days, classes with the nearest exam first. ${plan.summary()}`
@@ -159,14 +163,14 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
   const plan = openPlan({ ...input, from: now, to: deadline.dueAt }, SHORTEST)
   const made = parts.flatMap((minutes) => {
     const time = plan.place(minutes, fmtDuration(minutes))
-    return time ? [{ title: `Work on ${subject.code} ${deadline.title}`, ...time, subjectId: subject.id }] : []
+    return time ? [{ title: `Work on ${shortName(subject)} ${deadline.title}`, ...time, subjectId: subject.id }] : []
   })
   const placed = made.length
   const unplaced = parts.length - placed
   const missing = total - made.reduce((sum, s) => sum + (s.end - s.start) / MIN, 0)
   const rationale = !placed
     ? `There is no free time for ${deadline.title} before it is due under your planning rules.`
-    : `Planned ${fmtDuration(total - missing)} for ${subject.code} ${deadline.title} in ${sessions(placed)} before it is due. ${plan.summary()}${missing ? ` ${fmtDuration(missing)} did not fit.` : ''}`
+    : `Planned ${fmtDuration(total - missing)} for ${shortName(subject)} ${deadline.title} in ${sessions(placed)} before it is due. ${plan.summary()}${missing ? ` ${fmtDuration(missing)} did not fit.` : ''}`
   return { changes: session(doc, made), rationale, placed, unplaced }
 }
 
@@ -175,7 +179,7 @@ export function planHandIn(input: Omit<Window, 'from' | 'to'> & { subject: Subje
 /** Study sessions of the last week that are over, not ticked off and without a new time waiting for a yes, oldest first. */
 export function missedSessions(doc: Doc, occurrences: Occurrence[], now: number): LocalEvent[] {
   const study = new Map(occurrences.filter((o) => o.source === 'local' && o.category === 'study').map((o) => [o.eventId, o]))
-  const reviewed = new Set(occurrences.filter((o) => o.done).map((o) => o.key))
+  const reviewed = new Set(occurrences.filter((o) => o.done).flatMap(keysOf))
   const planned = plannedLectures(doc, now)
   const moving = new Set(doc.proposals.flatMap((p) => (p.status === 'pending' ? p.changes : [])).flatMap((c) => (c.op === 'update_event' && c.status === 'pending' && c.patch.start ? [c.eventId] : [])))
   return doc.events

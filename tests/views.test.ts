@@ -64,6 +64,12 @@ describe('what a view shows', () => {
     expect(titles(list, hide(list, 'Lab', both))).toEqual(['Lab', 'Lab'])
     expect(hide(list, 'Lab', one)).toEqual([])
   })
+  it('keeps a topic that comes later with its group', () => {
+    const list = [made('Group 1', '2026-10-19T08:15Z'), made('Group 2', '2026-10-19T08:15Z')]
+    const later = [...list, made('Group 2 Sorting', '2026-10-26T09:15Z'), made('Group 1 Sorting', '2026-10-26T09:15Z')]
+    expect(lectureRows(later, NOW, TZ).get(math.id)!.map((r) => r.titles)).toEqual([['Group 1', 'Group 1 Sorting'], ['Group 2', 'Group 2 Sorting']])
+    expect(titles(later, hide(list, 'Group 1'))).toEqual(['Group 2', 'Group 2 Sorting'])
+  })
   it('lets one group back when another came into an hour that was hidden', () => {
     const before = [made('Lab', '2026-10-19T08:15Z')]
     const after = [...before, made('Lab group B', '2026-10-19T08:15Z')]

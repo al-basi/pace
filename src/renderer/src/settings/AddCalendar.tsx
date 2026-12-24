@@ -45,6 +45,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
     if (!list.length) {
       // The undo message already says it was added.
       if (!res.events) toast(t('This calendar is empty so far.'))
+      else if (res.once?.length) toast(t('{names} has some of the same lectures. They show once.', { names: res.once.join(', ') }))
       return onClose()
     }
     setFound({ calendarId: res.calendarId!, list, events: res.events ?? 0 })
@@ -81,7 +82,8 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
     const said = [
       ...(added.missing?.length ? [t('Nothing yet for {codes}. It comes by itself when the school has it.', { codes: added.missing.join(', ') })] : []),
       ...(added.unknown?.length ? [t('The school does not have {codes}, so it was not added.', { codes: added.unknown.join(', ') })] : []),
-      ...(added.hid?.length ? [t('{names} had the same classes, so it is hidden now, not removed.', { names: added.hid.join(', ') })] : [])
+      ...(added.hid?.length ? [t('{names} had the same classes, so it is hidden now, not removed.', { names: added.hid.join(', ') })] : []),
+      ...(added.once?.length ? [t('{names} has some of the same lectures. They show once.', { names: added.once.join(', ') })] : [])
     ]
     return <PickActivities calendarId={added.calendarId!} said={said} onClose={onClose} />
   }
@@ -120,7 +122,7 @@ export function AddCalendar({ onClose }: { onClose(): void }) {
               </label>
               <strong>{s.code}</strong>
               <input value={s.name} placeholder={t('Name')} onChange={(e) => patch(s.code, { name: e.target.value })} aria-label={t('Name for {code}', { code: s.code })} />
-              <span className="suggest-count">{t('{l} lectures, {e} events', { l: s.lectures, e: s.events })}</span>
+              <span className="suggest-count">{`${plural(s.lectures, 'lecture', 'lectures')}, ${plural(s.events, 'event', 'events')}`}</span>
             </li>
           ))}
         </ul>

@@ -102,6 +102,8 @@ export interface FeedResult {
   unknown?: string[]
   /** Names of the calendars it took over from. */
   hid?: string[]
+  /** Calendars that have some of the same lectures. */
+  once?: string[]
 }
 export interface FileResult {
   ok: boolean

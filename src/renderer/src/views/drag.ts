@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { dragDays, type DayDragMode, type Span } from '../../../core/calendar-layout'
 import type { Action } from '../../../core/reducer'
 import { MIN, dayKey, diffDays } from '../../../core/time'
-import { defaultCalendarId, newEvent, useUi } from '../app-context'
+import { defaultCalendarId, newEvent, useUi, whyHidden } from '../app-context'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { openDue, type Due } from './due'
@@ -111,7 +111,7 @@ const dayAt = (x: number, y: number): string | undefined => {
  * `hourAt` gives the time under the pointer for something of that length, and null beside the hours.
  */
 export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number | null) {
-  const { doc, tz, dispatch, toast } = useStore()
+  const { doc, activeView, tz, dispatch, toast } = useStore()
   const ui = useUi()
   const [dropped, save] = useDropped()
   const spanOf = (d: DayDrag) => dragDays(d.occ, d.mode, diffDays(d.from, d.to), tz)
@@ -148,7 +148,7 @@ export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number
     const end = start + lengthOf(due) * MIN
     const event = asideFor(due)
     if (event) return dispatch({ type: 'event/update', id: event.id, patch: { start, end } })
-    const calendarId = defaultCalendarId(doc)
+    const calendarId = defaultCalendarId(doc, activeView)
     if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
     const about = due.subject ? { subjectId: due.subject.id } : {}
     if (due.kind === 'todo') dispatch({ type: 'todo/plan', id: due.id!, event: newEvent(calendarId, { title: due.title, start, end, ...about }) })
@@ -188,12 +188,15 @@ export type DayDragger = ReturnType<typeof useDayDrag>
 
 /** Makes an event and opens its panel. */
 export function useCreate() {
-  const { doc, startEvent, toast } = useStore()
+  const { doc, activeView, startEvent, toast } = useStore()
   const ui = useUi()
   return (when: Parameters<typeof newEvent>[1]) => {
-    const calendarId = defaultCalendarId(doc)
+    const calendarId = defaultCalendarId(doc, activeView)
     if (!calendarId) return toast('Add a calendar of your own first. Subscribed calendars are read-only.', { error: true })
     const event = newEvent(calendarId, when)
+    // Made all the same, it would be nowhere to be seen, and be made again.
+    const { why } = whyHidden(doc, activeView, event)
+    if (why) return toast(t('Not added. {why}.', { why }), { error: true })
     startEvent(event)
     ui.openEvent(`l:${event.id}`)
   }

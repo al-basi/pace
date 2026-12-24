@@ -5,6 +5,7 @@ import { attended, keyOf, nextOf, waitingFor, type NextOf } from './moments'
 import type { buildOccurrences } from './occurrences'
 import { DAY, HOUR, MIN, dayKey, diffDays, fmtDayLong, fmtTime } from './time'
 import type { Doc, Occurrence } from './types'
+import { inAny } from './views'
 
 type Occurrences = ReturnType<typeof buildOccurrences>
 
@@ -58,7 +59,7 @@ export function remindersDue(doc: Doc, occurrences: Occurrences, after: number, 
     return known.get(k)
   }
   for (const o of occurrences) {
-    if (o.allDay || o.done || !shown.has(o.calendarId) || (o.subjectId && hidden.get(o.subjectId)?.includes(o.category))) continue
+    if (o.allDay || o.done || !inAny(shown, o) || (o.subjectId && hidden.get(o.subjectId)?.includes(o.category))) continue
     add(reminders.events, o.start, o.label, [`${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''], few(waitingFor(o, doc.todos, upcoming).map((x) => x.title)))
   }
   for (const s of doc.subjects) {

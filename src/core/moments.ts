@@ -5,13 +5,14 @@
 // language. A guess is only ever offered. It is shown before anything is saved.
 
 import { fold, stem, wordsIn } from './desk'
-import { shortTitle } from './subjects'
+import { shortTitle, isKindWord } from './subjects'
 import type { Category, ID, Moment, Occurrence, Subject, Todo } from './types'
+import { inAny } from './views'
 
 const sameTitle = (a: string, b: string) => fold(a).trim() === fold(b).trim()
 
 export const isMoment = (m: Moment, o: Occurrence): boolean =>
-  !o.allDay && ('subjectId' in m ? o.subjectId === m.subjectId && o.category === m.category : o.calendarId === m.calendarId && sameTitle(o.title, m.title))
+  !o.allDay && ('subjectId' in m ? o.subjectId === m.subjectId && o.category === m.category : [o, ...(o.copies ?? [])].some((c) => c.calendarId === m.calendarId && sameTitle(c.title, m.title)))
 
 /** The one that is on, or else the next. Nothing when the calendar holds no more of them. */
 export function nextOf(m: Moment, occurrences: Occurrence[], now: number): Occurrence | undefined {
@@ -32,7 +33,7 @@ export function attended(occurrences: Occurrence[], calendars: { id: ID; visible
   const by = new Map(subjects.map((s) => [s.id, s]))
   return occurrences.filter((o) => {
     const s = o.subjectId ? by.get(o.subjectId) : undefined
-    return shown.has(o.calendarId) && !s?.archived && !s?.hide?.includes(o.category)
+    return inAny(shown, o) && !s?.archived && !s?.hide?.includes(o.category)
   })
 }
 
@@ -82,7 +83,7 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
     const s = o.subjectId ? subjects.find((x) => x.id === o.subjectId) : undefined
     const key = s ? `${s.id} ${o.category} ${fold(o.title)}` : `${o.calendarId} ${fold(o.title)}`
     if (out.has(key)) continue
-    const own = new Set(s ? wordsIn(`${s.alias ?? ''} ${s.code} ${s.name}`) : [])
+    const own = new Set(s ? wordsIn(`${s.alias && !isKindWord(s.alias) ? s.alias : ''} ${s.code} ${s.name}`) : [])
     // Groups, rooms and what stands in brackets are not what anybody calls it.
     const words = wordsIn(shortTitle(o.title, s).replace(/\([^)]*\)/g, ' ')).filter((w) => !own.has(w) && !/\d/.test(w))
     if (!words.length) continue

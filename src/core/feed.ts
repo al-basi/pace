@@ -61,6 +61,11 @@ function toOccurrence(ev: FeedEvent, r: Resolved, rid: string): RawOccurrence {
   return o
 }
 
+/** Midnight in UTC stands for its own date, any other time in UTC for the day it is here. */
+function dayMeant(t: IcalTime, tz: string): string {
+  return compactDate(t.tz === 'UTC' && (t.h || t.mi) ? zonedParts(instantOf(t, 'UTC'), tz) : t)
+}
+
 /**
  * All occurrences that overlap [from, to). `tz` is the user's zone: it decides
  * where all-day events and floating times land.
@@ -74,8 +79,10 @@ export function expandFeed(feed: FeedData, from: number, to: number, tz: string)
   for (const ev of feed.events) {
     if (ev.recurrenceId) {
       overrides.set(`${ev.uid}::${ridOf(ev.recurrenceId, zone(ev.recurrenceId))}`, ev)
-      // Some producers write the override id as a bare date for a timed series.
-      overrides.set(`${ev.uid}::D${compactDate(ev.recurrenceId)}`, ev)
+      // The day an all-day series is changed on may be written as a time in UTC.
+      overrides.set(`${ev.uid}::A${dayMeant(ev.recurrenceId, tz)}`, ev)
+      // Some producers write the override id as a bare date for a timed series. The date of a time in UTC can be the day beside it.
+      if (ev.recurrenceId.tz !== 'UTC') overrides.set(`${ev.uid}::D${compactDate(ev.recurrenceId)}`, ev)
     } else masters.add(ev.uid)
   }
   const usedOverrides = new Set<FeedEvent>()
@@ -114,7 +121,7 @@ export function expandFeed(feed: FeedData, from: number, to: number, tz: string)
     }
     const excluded = new Set<string>()
     for (const ex of ev.exdates ?? []) {
-      excluded.add(ex.isDate ? 'D' + compactDate(ex) : ridOf(ex, zone(ex)))
+      excluded.add(ex.isDate ? 'D' + compactDate(ex) : ev.start.isDate ? 'A' + dayMeant(ex, tz) : ridOf(ex, zone(ex)))
     }
 
     for (const fake of [...starts].sort((a, b) => a - b)) {
@@ -122,8 +129,8 @@ export function expandFeed(feed: FeedData, from: number, to: number, tz: string)
       const fp = zonedParts(fake, 'UTC')
       const rid = ev.start.isDate ? compactDate(fp) : ridOfInstant(start)
       const dateRid = 'D' + compactDate(fp)
-      if (excluded.has(rid) || excluded.has(dateRid)) continue
-      const ov = overrides.get(`${ev.uid}::${rid}`) ?? overrides.get(`${ev.uid}::${dateRid}`)
+      if (excluded.has(rid) || excluded.has(dateRid) || excluded.has('A' + compactDate(fp))) continue
+      const ov = overrides.get(`${ev.uid}::${rid}`) ?? overrides.get(`${ev.uid}::${dateRid}`) ?? (ev.start.isDate ? overrides.get(`${ev.uid}::A${compactDate(fp)}`) : undefined)
       if (ov) {
         usedOverrides.add(ov)
         if (ov.cancelled) continue

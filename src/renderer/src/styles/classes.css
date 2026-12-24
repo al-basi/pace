@@ -589,6 +589,7 @@
 }
 
 .sp-names .sp-name {
+  text-overflow: ellipsis;
   font-size: var(--text-2xl);
   font-weight: 600;
   letter-spacing: -0.02em;

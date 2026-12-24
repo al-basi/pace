@@ -1,7 +1,7 @@
 // What ticking something off does. A study session, the lectures it covers and
 // the to-do it was planned for belong together.
 
-import type { Doc, LocalEvent, Overlay, Todo } from './types'
+import type { Doc, LocalEvent, Occurrence, Overlay, Todo } from './types'
 
 export function setOverlay(overlays: Doc['overlays'], key: string, patch: Partial<Overlay>): Doc['overlays'] {
   const next: Overlay = { ...overlays[key], ...patch }
@@ -14,6 +14,16 @@ export function setOverlay(overlays: Doc['overlays'], key: string, patch: Partia
   else delete copy[key]
   return copy
 }
+
+/** What was put on a lecture. Every calendar that has it has a copy of its own, and the first that says something counts. */
+export function overlayOf(overlays: Doc['overlays'], keys: string[]): Overlay | undefined {
+  let out: Overlay | undefined
+  for (const key of keys) if (overlays[key.slice(2)]) out = { ...overlays[key.slice(2)], ...out }
+  return out
+}
+
+/** All keys of an event: its own, and those of its copies in other calendars. */
+export const keysOf = (o: Pick<Occurrence, 'key' | 'copies'>): string[] => [o.key, ...(o.copies ?? []).map((c) => c.key)]
 
 const tick = ({ doneAt: _, ...todo }: Todo, done: boolean, at: number): Todo => (done ? { ...todo, doneAt: at } : todo)
 

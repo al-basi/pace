@@ -1,5 +1,7 @@
 // Details and editing for one event, shown next to it.
 
+import { moveSpan } from '../../core/calendar-layout'
+import { keysOf, overlayOf } from '../../core/done'
 import { shortName } from '../../core/subjects'
 import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -11,7 +13,7 @@ import { newId } from '../../core/util'
 import { rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
-import { CommitInput, CommitTextarea, DateField, TimeField } from './fields'
+import { CommitInput, CommitTextarea, DateField, NumberField, TimeField } from './fields'
 import { Check, IconButton, Menu, Switch, colorVar, cx, useEscape } from './ui'
 
 const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
@@ -22,7 +24,7 @@ const MESSAGE_ROOM = 72
 
 export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor?: DOMRect; onClose(): void }) {
   const { visible, all } = useStore()
-  const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => o.key === occKey)
+  const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => keysOf(o).includes(occKey))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const seen = useRef(false)
@@ -147,15 +149,16 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const endMin = minutesOfDay(ev.end, tz)
   const lastDay = ev.allDay && ev.endDate ? addDays(ev.endDate, -1) : dayKey(ev.end, tz)
   const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
-  const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => o.key === k) }))
-  const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !ev.linkedLectureKeys?.includes(o.key)) : []
+  const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => keysOf(o).includes(k)) }))
+  const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !keysOf(o).some((k) => ev.linkedLectureKeys?.includes(k))) : []
 
   // Repeating makes real copies, so each one can be moved or ticked off on its own.
   const [repeating, setRepeating] = useState(false)
   const [every, setEvery] = useState(1)
   const [mode, setMode] = useState<'count' | 'until'>('count')
   const [count, setCount] = useState(4)
-  const [until, setUntil] = useState(addDays(day, 8 * 7))
+  const [picked, setUntil] = useState('')
+  const until = picked >= day ? picked : addDays(day, 8 * 7)
   const copies: string[] = []
   // Days the series already has are left alone, so adding again never doubles it.
   const taken = new Set(ev.seriesId ? doc.events.filter((e) => e.seriesId === ev.seriesId).map((e) => (e.allDay && e.date ? e.date : dayKey(e.start, tz))) : [])
@@ -172,10 +175,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       delete copy.doneAt
       delete copy.linkedLectureKeys
       if (ev.allDay && ev.date && ev.endDate) Object.assign(copy, { date: d, endDate: addDays(d, Math.max(1, diffDays(ev.date, ev.endDate))) })
-      else {
-        copy.start = atTime(d, startMin, tz)
-        copy.end = copy.start + duration
-      }
+      else Object.assign(copy, moveSpan(ev, diffDays(day, d), 0, tz))
       return copy
     })
     dispatch({ type: 'event/addMany', events, series: { eventId: ev.id, seriesId } })
@@ -185,8 +185,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const setDay = (next: string) => {
     if (!isDayKey(next)) return
     if (ev.allDay && ev.date && ev.endDate) return update({ date: next, endDate: addDays(next, Math.max(1, diffDays(ev.date, ev.endDate))) })
-    const start = atTime(next, startMin, tz)
-    update({ start, end: start + duration })
+    const { start, end } = moveSpan(ev, diffDays(day, next), 0, tz)
+    update({ start, end })
   }
   const setStart = (v: string) => {
     const m = parseHHMM(v, -1)
@@ -239,7 +239,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           {(ev.allDay || ev.end - ev.start > DAY) && (
             <>
               <span>{t('to')}</span>
-              <DateField value={lastDay} onCommit={setLastDay} aria-label={t('Last day')} />
+              <DateField value={lastDay} min={day} onCommit={setLastDay} aria-label={t('Last day')} />
             </>
           )}
         </div>
@@ -305,13 +305,13 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
       {repeating && (
         <div className="panel-repeat">
           <span>{t('Every')}</span>
-          <input type="number" min={1} max={8} value={every} onChange={(e) => setEvery(Math.max(1, Math.min(8, Number(e.target.value) || 1)))} aria-label={t('Weeks between')} />
+          <NumberField min={1} max={8} value={every} onChange={setEvery} aria-label={t('Weeks between')} />
           <span>{every === 1 ? t('week') : t('weeks')}</span>
           <select value={mode} onChange={(e) => setMode(e.target.value as 'count' | 'until')} aria-label={t('Ends')}>
             <option value="count">{t('this many times')}</option>
             <option value="until">{t('until')}</option>
           </select>
-          {mode === 'count' ? <input type="number" min={1} max={52} value={count} onChange={(e) => setCount(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label={t('How many more')} /> : <DateField value={until} onCommit={setUntil} aria-label={t('Last date')} />}
+          {mode === 'count' ? <NumberField min={1} max={52} value={count} onChange={setCount} aria-label={t('How many more')} /> : <DateField value={until} onCommit={(d) => setUntil(d < day ? day : d)} aria-label={t('Last date')} />}
           <button type="button" className="btn primary small" disabled={!copies.length} onClick={createCopies}>
             {t('Add {n}', { n: copies.length })}
           </button>
@@ -351,9 +351,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
 
 function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const { doc, feeds, tz, calendars, subjects, dispatch } = useStore()
-  const overlayKey = occ.key.slice(2)
-  const overlay = doc.overlays[overlayKey]
-  const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: overlayKey, patch })
+  const overlay = overlayOf(doc.overlays, keysOf(occ))
+  const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: occ.key.slice(2), also: occ.copies?.map((c) => c.key.slice(2)), patch })
   const subjectValue = overlay?.subjectId === null ? 'none' : (overlay?.subjectId ?? 'auto')
   const auto = overlay?.subjectId === undefined && occ.subjectId ? shortName(subjects.get(occ.subjectId)) : undefined
   const cal = calendars.get(occ.calendarId)
@@ -414,7 +413,7 @@ function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
     dispatch({ type: 'proposal/resolve', proposalId: g.proposalId, accept: accept ? [g.changeId] : [], reject: accept ? [] : [g.changeId], at: Date.now() })
     onClose()
   }
-  const linked = (occ.linkedLectureKeys ?? []).map((k) => all.find((o) => o.key === k)).filter(Boolean)
+  const linked = (occ.linkedLectureKeys ?? []).map((k) => all.find((o) => keysOf(o).includes(k))).filter(Boolean)
   return (
     <>
       <header className="panel-head">
@@ -431,7 +430,7 @@ function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         <p className="panel-meta">{g.kind === 'create' ? t('Proposed new event in {name}.', { name: calendars.get(occ.calendarId)?.name ?? occ.calendarName ?? '' }) : t('Proposed new time for an existing event.')}</p>
         {linked.length > 0 && (
           <p className="panel-meta">
-            <Link2 size={13} /> {t('Covers')}: {linked.map((l) => `${l!.title}, ${fmtDayShort(dayKey(l!.start, tz))}`).join('; ')}
+            <Link2 size={13} /> {t('Covers')}: {linked.map((l) => `${l!.label}, ${fmtDayShort(dayKey(l!.start, tz))}`).join('; ')}
           </p>
         )}
         {proposal?.rationale && <p className="panel-desc">{proposal.rationale}</p>}
