@@ -1,8 +1,13 @@
 // What a page is, what its steps are, what is written about it, and the order on the desk.
 
 import { describe, expect, it } from 'vitest'
+import { makeBackup, readBackup, sanitizeDoc } from '../src/core/backup'
+import { defaultDoc } from '../src/core/defaults'
 import { aboutPage, deskPages, guessPage, isPage, pageName, pagesOf, progressOf, setPage, stepsOf, waitingSteps } from '../src/core/pages'
-import type { Note, Todo } from '../src/core/types'
+import { reduce, type Action } from '../src/core/reducer'
+import { runTool } from '../src/core/tools'
+import { travel } from '../src/core/undo'
+import type { Doc, Note, Todo } from '../src/core/types'
 
 const note = (id: string, text: string, more: Partial<Note> = {}): Note => ({ id, text, createdAt: 1, ...more })
 const todo = (id: string, title: string, more: Partial<Todo> = {}): Todo => ({ id, title, createdAt: 1, ...more })
@@ -141,5 +146,57 @@ describe('the order of the pages on the desk', () => {
 
   it('says nothing when there are no pages at all', () => {
     expect(deskPages([], todos, notes)).toEqual([])
+  })
+})
+
+describe('the two fields a page is tied with', () => {
+  const TODAY = '2026-12-22'
+  const base = (): Doc => ({ ...defaultDoc(TODAY), notes: [note('p', '# Exchange to Lisbon\nAutumn next year.')], todos: [todo('t', 'Renew the passport', { pageId: 'p' })] })
+  const run = (doc: Doc, ...actions: Action[]) => actions.reduce(reduce, doc)
+
+  it('survives being written out and read back', () => {
+    const doc = { ...base(), notes: [...base().notes, note('n', 'The board meets in February', { pageId: 'p' })] }
+    const back = readBackup(JSON.stringify(makeBackup(doc, {}, 1)), TODAY).doc
+    expect(back.todos[0].pageId).toBe('p')
+    expect(back.notes[1].pageId).toBe('p')
+  })
+
+  it('leaves a document written before pages exactly as it was', () => {
+    const old = { ...defaultDoc(TODAY), notes: [note('n', 'plain')], todos: [todo('t', 'plain')] }
+    const back = sanitizeDoc(JSON.parse(JSON.stringify(old)), TODAY)
+    expect(back).toEqual(old)
+    expect('pageId' in back.notes[0]).toBe(false)
+    expect('pageId' in back.todos[0]).toBe(false)
+  })
+
+  it('is set and taken away through the reducer', () => {
+    const tied = run(base(), { type: 'note/update', id: 'p', patch: { pageId: undefined } }, { type: 'todo/update', id: 't', patch: { pageId: undefined } })
+    expect(tied.todos[0].pageId).toBeUndefined()
+    const again = run(tied, { type: 'todo/update', id: 't', patch: { pageId: 'p' } })
+    expect(again.todos[0].pageId).toBe('p')
+  })
+
+  it('leaves the steps and the notes behind when the page is deleted, and undo brings the ties back', () => {
+    const doc = base()
+    const gone = reduce(doc, { type: 'note/remove', id: 'p' })
+    expect(gone.todos[0].pageId).toBe('p')
+    // Nothing points at a page any more, so nothing is shown as one.
+    expect(pagesOf(gone.notes)).toEqual([])
+    expect([...waitingSteps(gone.todos, pagesOf(gone.notes))]).toEqual([])
+    const back = travel(run(gone, { type: 'todo/add', todo: todo('later', 'Something else', { createdAt: 9 }) }), gone, doc)
+    expect(back.notes.map((n) => n.id)).toEqual(['p'])
+    expect(stepsOf('p', back.todos).map((x) => x.id)).toEqual(['t'])
+    expect(back.todos.map((x) => x.id)).toEqual(['t', 'later'])
+  })
+
+  it('tells the assistant which page a note and a to-do belong to, and nothing more', () => {
+    const doc = { ...base(), notes: [...base().notes, note('n', 'Holm said he would write it', { pageId: 'p' }), note('loose', 'no page')] }
+    const out = runTool('get_notes', {}, { doc, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[]; notes: object[] }
+    expect(out.todos[0]).toMatchObject({ title: 'Renew the passport', page: 'Exchange to Lisbon' })
+    expect(out.notes.find((n) => (n as { text: string }).text === 'no page')).not.toHaveProperty('page')
+    // A tie to a note that is gone is not an error, it is simply not a tie.
+    const orphan = { ...doc, notes: doc.notes.filter((n) => n.id !== 'p') }
+    const after = runTool('get_notes', {}, { doc: orphan, feeds: {}, now: 1, source: 'test', addProposal: () => 'pending' }) as { todos: object[] }
+    expect(after.todos[0]).not.toHaveProperty('page')
   })
 })
