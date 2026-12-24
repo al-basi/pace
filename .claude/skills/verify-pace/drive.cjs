@@ -72,6 +72,7 @@ Module._load = function (request, parent, main) {
 }
 real.app.commandLine.appendSwitch('force-device-scale-factor', '1')
 
+const clipboard = { text: '' }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const KEYS = { Escape: 27, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32, Home: 36, End: 35 }
 
@@ -116,6 +117,30 @@ async function driver(win, main = true) {
       const r = e.getBoundingClientRect()
       return { left: r.left, top: r.top, width: r.width, height: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2 }
     })()`)
+  // The clipboard is the user's. A test that cut or copied for real would throw away what lies there,
+  // and find something else in it when the user copies. So Ctrl+C, X and V run on one of our own.
+  const clip = async (type) => {
+    if (type === 'paste') {
+      return js(`(() => {
+        const el = document.activeElement
+        const held = new DataTransfer()
+        held.setData('text/plain', ${JSON.stringify(clipboard.text)})
+        if (!el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: held, bubbles: true, cancelable: true }))) return
+        const how = { inputType: 'insertFromPaste', dataTransfer: held, bubbles: true, cancelable: true }
+        if (el.isContentEditable && !el.dispatchEvent(new InputEvent('beforeinput', how))) return
+        document.execCommand('insertText', false, held.getData('text/plain'))
+      })()`)
+    }
+    const text = await js(`(() => {
+      const el = document.activeElement
+      const held = new DataTransfer()
+      if (!el.dispatchEvent(new ClipboardEvent('${type}', { clipboardData: held, bubbles: true, cancelable: true }))) return held.getData('text/plain')
+      const words = 'selectionStart' in el ? el.value.slice(el.selectionStart, el.selectionEnd) : getSelection().toString()
+      if (words && '${type}' === 'cut') document.execCommand('delete')
+      return words
+    })()`)
+    if (text) clipboard.text = text
+  }
   let failed = 0
   const check = (what, pass, detail) => {
     if (!pass) failed++
@@ -160,6 +185,8 @@ async function driver(win, main = true) {
         await sleep(400)
       },
       key: async (key, ...modifiers) => {
+        const own = modifiers.length === 1 && modifiers[0] === 'control' && { c: 'copy', x: 'cut', v: 'paste' }[key.toLowerCase()]
+        if (own) return void (await clip(own), await sleep(200))
         const held = (modifiers.includes('control') ? 2 : 0) | (modifiers.includes('shift') ? 8 : 0)
         const text = key === 'Enter' ? '\r' : key === 'Space' ? ' ' : key.length === 1 && !(held & 2) ? key : undefined
         const event = { key: key === 'Space' ? ' ' : key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), modifiers: held }
