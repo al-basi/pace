@@ -9,7 +9,7 @@ import { noteParts } from './notes'
 import { isPage, pageName } from './pages'
 import { dayKey, diffDays } from './time'
 import { fold } from './paper'
-import { categorize, findSubject } from './subjects'
+import { categorize, findSubject, fullName } from './subjects'
 import type { ID, Note, Occurrence, Subject } from './types'
 
 // ---- Words ----
@@ -254,7 +254,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 export function findNotes(query: string, notes: Note[], subjects: Subject[], now: number): Found[] {
   const asked = wordsIn(query)
   if (!asked.length) return []
-  const name = new Map(subjects.map((s) => [s.id, `${s.name} ${s.code}`]))
+  const name = new Map(subjects.map((s) => [s.id, [s.alias, s.name, s.code].filter(Boolean).join(' ')]))
 
   if (query.trimStart().startsWith('#')) {
     const want = fold(query.trim().slice(1))
@@ -389,7 +389,7 @@ export function piles(notes: Note[], subjects: Subject[], found?: Note[]): Pile[
   // Pages have a block of their own, so the lines a pile shows are for the other notes first.
   const newest = (a: Note, b: Note) => Number(isPage(a)) - Number(isPage(b)) || b.createdAt - a.createdAt
   return [
-    ...subjects.filter((s) => !s.archived).map((s) => ({ id: s.id, subject: s, name: s.name || s.code })),
+    ...subjects.filter((s) => !s.archived).map((s) => ({ id: s.id, subject: s, name: fullName(s) })),
     { id: 'loose', name: LOOSE.loose },
     ...([...where.values()].includes('earlier') ? [{ id: 'earlier', name: LOOSE.earlier }] : [])
   ].map((p) => ({

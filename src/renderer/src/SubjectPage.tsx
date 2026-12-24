@@ -1,6 +1,7 @@
 // A class's own page: the exam, its lectures and other events on the left, and
 // what there is to do and remember on the right.
 
+import { fullName } from '../../core/subjects'
 import { ChevronDown, Eye, EyeOff, Plus, Settings2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { noteGroups, taskGroups } from '../../core/notes'
@@ -50,12 +51,15 @@ export function SubjectPage({ id, onClose }: { id: string; onClose(): void }) {
 
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <article className="sp" role="dialog" aria-modal="true" aria-label={s.name || s.code} style={colorVar(s.color)}>
+      <article className="sp" role="dialog" aria-modal="true" aria-label={fullName(s)} style={colorVar(s.color)}>
         <header className="sp-head">
           <ClassIconButton s={s} size={52} />
           <div className="sp-names">
-            <CommitInput className="sp-name" value={s.name} placeholder={t('Name')} onCommit={(v) => update({ name: v.trim() })} aria-label={t('Name')} />
+            <CommitInput className="sp-name" value={s.alias ?? ''} placeholder={s.name || s.code} onCommit={(v) => update({ alias: v.trim() || undefined })} aria-label={t('What you call it')} title={t('What you call it')} />
+            <div>
             <CommitInput className="sp-code" value={s.code} required onCommit={(v) => update({ code: v.trim(), ...(s.rule.match.length === 1 && s.rule.match[0] === s.code ? { rule: { ...s.rule, match: [v.trim()] } } : {}) })} aria-label={t('Code')} />
+              <CommitInput value={s.name} placeholder={t('Name')} onCommit={(v) => update({ name: v.trim() })} aria-label={t('Name')} />
+            </div>
           </div>
           <IconButton label={t('Class settings')} onClick={() => ui.openSettings('subjects', s.id)}>
             <Settings2 size={16} />
@@ -116,7 +120,7 @@ function Sessions({ s, onHide }: { s: Subject; onHide(hide: Category[]): void })
 
   const hidden = s.hide ?? []
   const list = groups.get(active)!
-  const title = usual(list.map((o) => o.title))
+  const title = usual(list.map((o) => o.label))
   const place = usual(list.map((o) => o.location))
   const past = list.filter((o) => o.end <= now)
   const upcoming = list.filter((o) => o.end > now)
@@ -129,10 +133,10 @@ function Sessions({ s, onHide }: { s: Subject; onHide(hide: Category[]): void })
   const row = (o: Occurrence) => (
     <li key={o.key} className={cx('sp-row', o.done && 'done')}>
       <Check small checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
-      <button type="button" title={[o.title, o.location].filter(Boolean).join('\n')} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+      <button type="button" title={[o.label, o.location].filter(Boolean).join('\n')} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
         <b>{fmtDayShort(dayKey(o.start, tz))}</b>
         <span>{o.allDay ? t('all day') : `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`}</span>
-        <span className="sp-title">{[o.title !== title && o.title, o.location !== place && o.location].filter(Boolean).join(', ')}</span>
+        <span className="sp-title">{[o.label !== title && o.label, o.location !== place && o.location].filter(Boolean).join(', ')}</span>
       </button>
     </li>
   )
@@ -182,7 +186,7 @@ function Side({ s }: { s: Subject }) {
   // Handed in, latest first, so a wrong tick can be taken back.
   const handedIn = s.deadlines.filter((d) => d.done).sort((a, b) => b.dueAt - a.dueAt)
   const notes = noteGroups(doc.notes.filter((n) => n.subjectId === s.id), [], today).flatMap((g) => g.notes)
-  const act = useCardActions({ label: s.name || s.code, go: () => ui.openSubject(s.id) })
+  const act = useCardActions({ label: fullName(s), go: () => ui.openSubject(s.id) })
   return (
     <section className="sp-side">
       <NewNote subject={s} small onKept={() => {}} onOpen={(id) => ui.openNotes(id)} />

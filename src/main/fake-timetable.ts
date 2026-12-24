@@ -1,8 +1,8 @@
 // A stand-in for the schools' timetables, used by the tests and the screenshots. It answers as TP
 // does: every group of a class, an empty calendar for a code it does not know, a no for a term that
-// is over, and new ids each time.
+// is over, new ids each time, and a list of every class with its name.
 
-import { demoIcs } from '../core/demo'
+import { demoIcs, demoNames } from '../core/demo'
 import { expandFeed } from '../core/feed'
 import { parseIcs } from '../core/ical'
 import { DAY } from '../core/time'
@@ -12,6 +12,7 @@ const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, 
 export const fakeTimetable: typeof fetch = async (input) => {
   const url = new URL(String(input))
   if (url.hostname !== 'tp.educloud.no') throw new TypeError('The tests stay off the net.')
+  if (url.pathname.endsWith('/info.php')) return Response.json(Object.entries(demoNames).map(([id, name]) => ({ id, name })))
   const codes = url.searchParams.getAll('id[]')
   const now = Date.now()
   // Only the term that is on and the next, once that is out: the rest is refused, as the schools do.

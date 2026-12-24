@@ -13,7 +13,7 @@ import { freeSlots } from '../../../core/freetime'
 import { leftToday, openDeadlines } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
-import { shortTitle, type SubjectStats } from '../../../core/subjects'
+import { type SubjectStats, shortName, fullName, shortLabel } from '../../../core/subjects'
 import type { WidgetInstance } from '../../../core/types'
 import { clamp } from '../../../core/util'
 import { setDone, useUi } from '../app-context'
@@ -89,7 +89,7 @@ function DueRow({ d }: { d: Due }) {
       <i className="dot" />
       <button type="button" className="row-main" onClick={() => openDue(ui, d)}>
         <b title={d.title}>{d.title}</b>
-        {d.subject && <span>{d.kind === 'handin' ? t('{code}, to hand in', { code: d.subject.code }) : d.subject.code}</span>}
+        {d.subject && <span>{d.kind === 'handin' ? t('{code}, to hand in', { code: shortName(d.subject) }) : shortName(d.subject)}</span>}
       </button>
       <DueTick d={d} />
     </li>
@@ -101,15 +101,15 @@ function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
   const kept = waitingFor(o, doc.todos, nextOf)
   const ui = useUi()
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
-  const code = subject?.code
-  const sub = [code && !o.title.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
+  const code = shortName(subject)
+  const sub = [code && !o.label.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
   const time = o.allDay ? t('All day') : fmtTime(o.start, tz, doc.settings.hour12)
   return (
     <li className={cx(o.done && 'done', past && 'past')} style={colorVar(o.color)}>
       <time>{time}</time>
       <i className="dot" />
       <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-        <b title={o.title}>{shortTitle(o.title, subject)}</b>
+        <b title={o.label}>{shortLabel(o, subject)}</b>
         <span>
           <i className="if-narrow">{time} </i>
           {sub || (o.allDay ? '' : fmtDuration((o.end - o.start) / MIN))}
@@ -135,14 +135,14 @@ function Now() {
     <button type="button" className="now" style={colorVar((current ?? next)?.color ?? 'var(--spark)')} onClick={() => ui.goTo(today, 'day')}>
       <span className="big">
         <strong>{current ? minutes(current.end - now) : next ? minutes(next.start - now) : t('Free')}</strong>{' '}
-        {current ? t('left of {title}', { title: current.title }) : next ? t('until {title}', { title: next.title }) : t('for the rest of the day')}
+        {current ? t('left of {title}', { title: current.label }) : next ? t('until {title}', { title: next.label }) : t('for the rest of the day')}
       </span>
       {current && (
         <span className="meter">
           <span className="meter-done" style={{ width: `${((now - current.start) / (current.end - current.start)) * 100}%` }} />
         </span>
       )}
-      {(current || next) && <span className="now-next">{current ? (next ? t('Then {title}, {time}', { title: next.title, time: fmtTime(next.start, tz, doc.settings.hour12) }) : t('Nothing more today')) : [fmtTime(next!.start, tz, doc.settings.hour12), next!.location].filter(Boolean).join(', ')}</span>}
+      {(current || next) && <span className="now-next">{current ? (next ? t('Then {title}, {time}', { title: next.label, time: fmtTime(next.start, tz, doc.settings.hour12) }) : t('Nothing more today')) : [fmtTime(next!.start, tz, doc.settings.hour12), next!.location].filter(Boolean).join(', ')}</span>}
     </button>
   )
 }
@@ -156,7 +156,7 @@ function Countdown({ w, configuring, onConfigure }: WidgetProps) {
   const mode = str(w.config, 'mode', 'exam')
   const subject = exams.find((s) => s.id === w.config.subjectId) ?? exams[0]
   const customDate = str(w.config, 'date')
-  const target = mode === 'date' && customDate ? { title: str(w.config, 'title', t('My date')), day: customDate, color: 'var(--accent)' } : subject ? { title: t('{code} exam', { code: subject.code }), day: dayKey(subject.examAt!, tz), color: subject.color, at: subject.examAt } : null
+  const target = mode === 'date' && customDate ? { title: str(w.config, 'title', t('My date')), day: customDate, color: 'var(--accent)' } : subject ? { title: t('{code} exam', { code: shortName(subject) }), day: dayKey(subject.examAt!, tz), color: subject.color, at: subject.examAt } : null
   const days = target ? diffDays(today, target.day) : 0
   if (configuring)
     return (
@@ -164,7 +164,7 @@ function Countdown({ w, configuring, onConfigure }: WidgetProps) {
         <select value={mode === 'date' ? 'date' : (subject?.id ?? '')} onChange={(e) => (e.target.value === 'date' ? setConfig({ mode: 'date' }) : setConfig({ mode: 'exam', subjectId: e.target.value }))} aria-label={t('Count down to')}>
           {exams.map((s) => (
             <option key={s.id} value={s.id}>
-              {t('{code} exam', { code: s.code })}
+              {t('{code} exam', { code: shortName(s) })}
             </option>
           ))}
           <option value="date">{t('A date I choose')}</option>
@@ -234,7 +234,7 @@ function ExamStatus() {
             </span>
             <span className="w-exam-main">
               <strong>
-                <ClassMark s={s} plain /> {s.code}
+                <ClassMark s={s} plain /> {shortName(s)}
               </strong>
               <span>
                 {pace.remaining === 0
@@ -291,7 +291,7 @@ function LectureProgress() {
           <li key={s.id} style={colorVar(s.color)}>
             <button type="button" onClick={() => ui.openSubject(s.id)}>
               <span className="lectures-head">
-                <b>{s.name || s.code}</b>
+                <b>{fullName(s)}</b>
                 <span>{t('{reviewed} of {held}', { reviewed: st.reviewed, held: st.held })}</span>
               </span>
               <LectureBar st={st} />
@@ -323,8 +323,8 @@ function Backlog() {
             <Check small checked={false} onChange={() => setDone(dispatch, o, true)} label={t('Mark as reviewed')} />
             <i className="dot" />
             <button type="button" className="row-main" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
-              <b className="if-wide">{s.name || s.code}</b>
-              <b className="if-narrow">{s.code}</b>
+              <b className="if-wide">{fullName(s)}</b>
+              <b className="if-narrow">{shortName(s)}</b>
             </button>
             {open.has(o.key) && <span className="pill">{t('planned')}</span>}
             <em>{fmtDayShort(dayKey(o.start, tz))}</em>
@@ -378,7 +378,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
           ))}
           {doc.subjects.map((s) => (
             <option key={s.id} value={`subject:${s.id}`}>
-              {t('Class: {name}', { name: s.code })}
+              {t('Class: {name}', { name: shortName(s) })}
             </option>
           ))}
         </select>
@@ -437,7 +437,7 @@ function Deadlines() {
               <b>{d.title}</b>
               <span>
                 {/* On its own line when it is narrow, so the title keeps its room. */}
-                <i className={cx('if-narrow', days < 2 && 'soon')}>{when}</i>                 {d.s.name || d.s.code}
+                <i className={cx('if-narrow', days < 2 && 'soon')}>{when}</i>                 {fullName(d.s)}
               </span>
             </button>
             <em className={cx(days < 2 && 'soon')}>{when}</em>
@@ -685,7 +685,7 @@ function FocusMeta() {
       <option value="">{t('No class')}</option>
       {subjects.map((s) => (
         <option key={s.id} value={s.id}>
-          {s.code}
+          {shortName(s)}
         </option>
       ))}
     </select>
@@ -731,9 +731,9 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
       {lanes.map(({ occ: o, col, cols, span, ...at }) => {
         const top = pct(at.top)
         const bottom = pct(at.bottom)
-        const title = shortTitle(o.title, o.subjectId ? subjects.get(o.subjectId) : undefined)
+        const title = shortLabel(o, o.subjectId ? subjects.get(o.subjectId) : undefined)
         return (
-          <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%`, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(span / cols) * 100}% - 4px)` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.title}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
+          <button key={o.key} type="button" className={cx('tl-ev', o.done && 'done')} style={{ ...colorVar(o.color), top: `${top}%`, height: `${Math.max(bottom - top, 3)}%`, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${(span / cols) * 100}% - 4px)` }} title={`${fmtTime(o.start, tz, doc.settings.hour12)} ${o.label}`} onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}>
             <span>{labels ? `${fmtTime(o.start, tz, doc.settings.hour12)} ${title}` : title}</span>
           </button>
         )
@@ -759,7 +759,7 @@ function useTops(days: string[]): TopItem[][] {
   return days.map((day) => {
     const [from, to] = [dayStart(day, tz), dayStart(addDays(day, 1), tz)]
     return [
-      ...visible.filter((o) => o.allDay && !o.ghost && o.end > from && o.start < to).map((o) => ({ key: o.key, title: o.title, className: cx('all-day', o.done && 'done'), style: colorVar(o.color), open: (e: React.MouseEvent<HTMLElement>) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect()) })),
+      ...visible.filter((o) => o.allDay && !o.ghost && o.end > from && o.start < to).map((o) => ({ key: o.key, title: o.label, className: cx('all-day', o.done && 'done'), style: colorVar(o.color), open: (e: React.MouseEvent<HTMLElement>) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect()) })),
       ...dues.filter((d) => d.day === day).sort((a, b) => Number(a.done) - Number(b.done)).map((d) => ({ key: d.key, title: d.title, className: dueClass(d), style: dueColor(d), open: () => openDue(ui, d) }))
     ]
   })

@@ -1,6 +1,7 @@
 // One note: a row in the list by day, or a card of its own on a class page.
 // Pressing it opens the sheet; the keys P, T and Delete do the three things worth doing here.
 
+import { fullName } from '../../../core/subjects'
 import { CalendarClock, Check as Tick, ListTodo, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useRef } from 'react'
 import { fold } from '../../../core/desk'
@@ -122,9 +123,9 @@ export function DeskCard({ note, lit, act, row }: CardProps) {
         ))}
         {subject && !row && <ClassMark s={subject} size={18} />}
         {subject && row && !row.hideClass && (
-          <span className="card-chip" title={subject.name || subject.code}>
+          <span className="card-chip" title={fullName(subject)}>
             <ClassMark s={subject} size={14} />
-            <span>{subject.name || subject.code}</span>
+            <span>{fullName(subject)}</span>
           </span>
         )}
         {!row && <span>{dayText(dayKey(note.createdAt, tz), today)}</span>}

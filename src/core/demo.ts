@@ -75,6 +75,8 @@ function lectureBack(code: string, back: number, today: string, now: number, tz:
   return now - (back + 1) * DAY
 }
 
+export const demoNames: Record<string, string> = { MATH2100: 'Calculus 3', COMP2200: 'Algorithms and data structures', PHYS1250: 'Physics', COMP2410: 'Computer networks' }
+
 export function demoIcs(now: number, tz: string): { timetable: string; personal: string } {
   const today = dayKey(now, tz)
   const monday = startOfWeek(today, 1)
@@ -112,20 +114,20 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
   }
 
   const at = (dayOffset: number, time: string) => atTime(addDays(today, dayOffset), Number(time.slice(0, 2)) * 60 + Number(time.slice(3)), tz)
-  const subject = (code: string, name: string, color: string, examIn: number, examTime: string, deadlines: [string, number][]): Subject => ({
+  const subject = (code: string, color: string, examIn: number, examTime: string, deadlines: [string, number][]): Subject => ({
     id: newId(),
     code,
-    name,
+    name: demoNames[code],
     color,
     examAt: at(examIn, examTime),
     deadlines: deadlines.map(([title, inDays]) => ({ id: newId(), title, dueAt: at(inDays, '23:59') })),
     rule: defaultRule(code)
   })
   doc.subjects = [
-    subject('MATH2100', 'Calculus 3', '#3D6BFF', 19, '09:00', [['Exercise 10', 3]]),
-    subject('COMP2200', 'Algorithms and data structures', '#F0B429', 26, '15:00', [['Exercise 9: Shortest paths', 5]]),
-    subject('PHYS1250', 'Physics', '#FF5D8F', 31, '09:00', [['Lab report 4', 8]]),
-    subject('COMP2410', 'Computer networks', '#16A37B', 38, '09:00', [])
+    subject('MATH2100', '#3D6BFF', 19, '09:00', [['Exercise 10', 3]]),
+    subject('COMP2200', '#F0B429', 26, '15:00', [['Exercise 9: Shortest paths', 5]]),
+    subject('PHYS1250', '#FF5D8F', 31, '09:00', [['Lab report 4', 8]]),
+    subject('COMP2410', '#16A37B', 38, '09:00', [])
   ]
 
   // Mark most past lectures as reviewed, leaving a believable backlog per subject.

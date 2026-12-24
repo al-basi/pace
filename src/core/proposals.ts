@@ -41,7 +41,7 @@ export function findCalendar(calendars: Calendar[], ref: string): Calendar | und
 
 export function findSubjectRef(subjects: Subject[], ref: string | undefined): Subject | undefined {
   if (!ref) return undefined
-  return subjects.find((s) => s.id === ref) ?? subjects.find((s) => sameName(s.code, ref)) ?? subjects.find((s) => sameName(s.name, ref))
+  return subjects.find((s) => s.id === ref) ?? subjects.find((s) => sameName(s.code, ref)) ?? subjects.find((s) => sameName(s.alias ?? '', ref) || sameName(s.name, ref))
 }
 
 function localEventId(ref: string | undefined): string {

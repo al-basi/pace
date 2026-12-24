@@ -48,12 +48,18 @@ const termOf = (day: string): string => {
   return `${String(y % 100).padStart(2, '0')}${m >= 7 ? 'h' : 'v'}`
 }
 
-/** One link for each term that matters now: the last one while its exams are near, and the next as soon as it is close. */
+/** The terms that matter now: the last one while its exams are near, and the next as soon as it is close. */
+const termsNear = (today: string): string[] => [...new Set([addDays(today, -45), today, addDays(today, 60)].map(termOf))]
+
+/** Where a school lists every class of a term with its name, the next term first. It takes no codes. */
+export const nameLinks = (school: string, today: string): string[] =>
+  SCHOOLS.some((s) => s.id === school) ? termsNear(today).reverse().map((sem) => `https://tp.educloud.no/${school}/ws/timeplan/info.php?type=course&sem=${sem}`) : []
+
+/** One link for each term. */
 export function timetableLinks(school: string, codes: string[], today: string): string[] {
   if (!codes.length || !SCHOOLS.some((s) => s.id === school)) return []
-  const terms = [...new Set([addDays(today, -45), today, addDays(today, 60)].map(termOf))]
   const ids = [...new Set(codes)].sort().map((c) => `&id%5B%5D=${encodeURIComponent(c)}`)
-  return terms.map((sem) => `https://tp.educloud.no/${school}/timeplan/ical.php?type=course&sem=${sem}${ids.join('')}`)
+  return termsNear(today).map((sem) => `https://tp.educloud.no/${school}/timeplan/ical.php?type=course&sem=${sem}${ids.join('')}`)
 }
 
 /**

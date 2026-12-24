@@ -149,6 +149,8 @@ export interface Subject {
   id: ID
   code: string
   name: string
+  /** What the student calls it. It stands in for the code and the name wherever the class is shown. */
+  alias?: string
   color: string
   /** Missing = a symbol suggested by the name. */
   icon?: ClassIcon
@@ -490,7 +492,10 @@ export interface Occurrence {
   source: 'local' | 'feed'
   calendarId: ID
   eventId?: ID
+  /** As the calendar has it: what events are recognised by. */
   title: string
+  /** As it is shown, with the alias of the class in it. */
+  label: string
   start: number
   end: number
   allDay: boolean

@@ -1,5 +1,6 @@
 // Details and editing for one event, shown next to it.
 
+import { shortName } from '../../core/subjects'
 import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activitiesOf } from '../../core/timetable'
@@ -109,7 +110,7 @@ function SubjectSelect({ value, onChange, auto, open }: { value: string; onChang
         .filter((s) => !s.archived)
         .map((s) => (
           <option key={s.id} value={s.id}>
-            {s.code} {s.name}
+            {shortName(s)} {s.alias ? s.code : s.name}
           </option>
         ))}
     </select>
@@ -262,7 +263,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
               ))}
           </select>
           <span>{t('Class')}</span>
-          <SubjectSelect open={occ.subjectId} value={ev.subjectId === null ? 'none' : (ev.subjectId ?? 'auto')} auto={ev.subjectId === undefined ? autoSubject?.code : undefined} onChange={(v) => update({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
+          <SubjectSelect open={occ.subjectId} value={ev.subjectId === null ? 'none' : (ev.subjectId ?? 'auto')} auto={ev.subjectId === undefined ? shortName(autoSubject) : undefined} onChange={(v) => update({ subjectId: v === 'auto' ? undefined : v === 'none' ? null : v })} />
           <span>{t('Type')}</span>
           <TypeSelect value={ev.category ?? 'auto'} onChange={(v) => update({ category: v === 'auto' ? undefined : (v as Category) })} />
           <span>{t('Where')}</span>
@@ -277,7 +278,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             </div>
             {linked.map(({ key, occ: l }) => (
               <div key={key} className="panel-link">
-                <span>{l ? `${l.title}, ${fmtDayShort(dayKey(l.start, tz))}` : t('A lecture that is no longer in the calendar')}</span>
+                <span>{l ? `${l.label}, ${fmtDayShort(dayKey(l.start, tz))}` : t('A lecture that is no longer in the calendar')}</span>
                 <IconButton label={t('Unlink')} onClick={() => update({ linkedLectureKeys: ev.linkedLectureKeys!.filter((k) => k !== key) })}>
                   <X size={13} />
                 </IconButton>
@@ -292,7 +293,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
                 <option value="">{t('Link an unreviewed lecture…')}</option>
                 {candidates.map((o) => (
                   <option key={o.key} value={o.key}>
-                    {fmtDayShort(dayKey(o.start, tz))}: {o.title}
+                    {fmtDayShort(dayKey(o.start, tz))}: {o.label}
                   </option>
                 ))}
               </select>
@@ -354,13 +355,13 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const overlay = doc.overlays[overlayKey]
   const set = (patch: Partial<Overlay>) => dispatch({ type: 'overlay/set', key: overlayKey, patch })
   const subjectValue = overlay?.subjectId === null ? 'none' : (overlay?.subjectId ?? 'auto')
-  const auto = overlay?.subjectId === undefined && occ.subjectId ? subjects.get(occ.subjectId)?.code : undefined
+  const auto = overlay?.subjectId === undefined && occ.subjectId ? shortName(subjects.get(occ.subjectId)) : undefined
   const cal = calendars.get(occ.calendarId)
   return (
     <>
       <header className="panel-head">
         <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} label={occ.category !== 'lecture' ? undefined : occ.done ? t('Reviewed') : t('Mark as reviewed')} />
-        <h3 className="panel-title">{occ.title}</h3>
+        <h3 className="panel-title">{occ.label}</h3>
         <IconButton label={t('Close')} onClick={onClose}>
           <X size={16} />
         </IconButton>
@@ -390,7 +391,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           <button
             type="button"
             className="btn ghost"
-            title={t('Hides every “{title}”. Settings, Calendars has them all.', { title: occ.title })}
+            title={t('Hides every “{title}”. Settings, Calendars has them all.', { title: occ.label })}
             onClick={() => {
               const { title } = activitiesOf(cal, feeds[cal.id]).find((a) => a.titles.includes(occ.title))!
               dispatch({ type: 'calendar/update', id: cal.id, patch: { shown: { ...cal.shown, [title]: false } } })
@@ -420,7 +421,7 @@ function GhostBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         <span className="panel-spark">
           <Sparkles size={16} />
         </span>
-        <h3 className="panel-title">{occ.title}</h3>
+        <h3 className="panel-title">{occ.label}</h3>
         <IconButton label={t('Close')} onClick={onClose}>
           <X size={16} />
         </IconButton>

@@ -1,6 +1,7 @@
 // The sheet of paper at the top of the desk: always there, always ready.
 // It says how it understood the line before it is kept, and a guess can be refused.
 
+import { shortName, fullName } from '../../../core/subjects'
 import { CornerDownLeft, ListTodo, Maximize2, Milestone, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { guessClass, noteWords, type Lecture } from '../../../core/desk'
@@ -156,10 +157,10 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
           {target && (
             <span className="new-class">
               <ClassMark s={target} size={20} />
-              <span>{onLecture && !has ? t('{name}, lecture until {time}', { name: target.name || target.code, time: fmtTime(lecture!.end, tz, doc.settings.hour12) }) : target.name || target.code}</span>
+              <span>{onLecture && !has ? t('{name}, lecture until {time}', { name: fullName(target), time: fmtTime(lecture!.end, tz, doc.settings.hour12) }) : fullName(target)}</span>
               {has && !subject && (
                 <IconButton
-                  label={t('Not about {code}', { code: target.code })}
+                  label={t('Not about {code}', { code: shortName(target) })}
                   onClick={() => {
                     setRefused(true)
                     paper.current?.focus()

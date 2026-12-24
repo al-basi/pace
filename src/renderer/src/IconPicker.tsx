@@ -1,6 +1,7 @@
 // The mark of a class as a button, and what it opens: a symbol, an emoji, the
 // user's own picture or letters, and the colour they stand on.
 
+import { shortName } from '../../core/subjects'
 import { ImagePlus, Pencil, Search } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { findEmoji, searchGlyphs, suggestGlyph, type Glyph } from '../../core/class-icon'
@@ -20,7 +21,7 @@ export function ClassIconButton({ s, size }: { s: Subject; size: number }) {
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
-      <button ref={button} type="button" className="mark-btn" aria-label={t('Icon and colour of {code}', { code: s.code })} title={t('Icon and colour')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className="mark-btn" aria-label={t('Icon and colour of {code}', { code: shortName(s) })} title={t('Icon and colour')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ClassMark s={s} size={size} />
         <span className="mark-edit">
           <Pencil />

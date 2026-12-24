@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtTime, weekdayOf } from '../../../core/time'
-import { shortTitle } from '../../../core/subjects'
+import { shortTitle, shortName } from '../../../core/subjects'
 import { reviewedWeek, weekReview, type ComingItem } from '../../../core/week-review'
 import { useUi } from '../app-context'
 import { t } from '../i18n'
@@ -82,7 +82,7 @@ function Coming({ x }: { x: ComingItem }) {
   const { doc, tz, today } = useStore()
   const ui = useUi()
   const s = x.subject
-  const title = !x.title ? t('{code} exam', { code: s!.code }) : x.kind === 'exam' ? shortTitle(x.title, s) : x.title
+  const title = !x.title ? t('{code} exam', { code: shortName(s!) }) : x.kind === 'exam' && !s?.alias ? shortTitle(x.title, s) : x.title
   const when = dayText(x.day, today) + (x.kind === 'exam' && x.at ? ` ${fmtTime(x.at, tz, doc.settings.hour12)}` : '')
   const open = (e: React.MouseEvent) => (x.key ? ui.openEvent(x.key, e.currentTarget.getBoundingClientRect()) : x.kind === 'todo' ? ui.openNotes(x.id) : ui.openSubject(s!.id))
   return (

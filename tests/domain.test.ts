@@ -654,7 +654,7 @@ describe('repeat, views and layout', () => {
 
   it('sums up the day in one sentence', () => {
     const subject = { id: 's', code: 'MA', name: '', color: '#000000', deadlines: [{ id: 'd', title: 'Exercise 2', dueAt: NOW + DAY }], rule: defaultRule('MA') }
-    const occ = (start: number, done = false) => ({ key: String(start), source: 'local' as const, calendarId: 'c', title: 'Gym', start, end: start + HOUR, allDay: false, done, category: 'other' as const, color: '#000000' })
+    const occ = (start: number, done = false) => ({ key: String(start), source: 'local' as const, calendarId: 'c', title: 'Gym', label: 'Gym', start, end: start + HOUR, allDay: false, done, category: 'other' as const, color: '#000000' })
     expect(homeHeadline([occ(NOW + HOUR), occ(NOW - 3 * HOUR), occ(NOW + HOUR, true)], [subject], NOW, OSLO)).toEqual({ fact: 'One left today.', next: 'Exercise 2 is due tomorrow.' })
     expect(homeHeadline([], [], NOW, OSLO)).toEqual({ fact: 'Nothing left today.', next: 'The calendar is clear.' })
     // Trouble comes first: an exam that is close, then what is late.

@@ -1,5 +1,6 @@
 // Which reminders fall due between two moments. The clock and the notifications live in main.
 
+import { shortName } from './subjects'
 import { attended, keyOf, nextOf, waitingFor, type NextOf } from './moments'
 import type { buildOccurrences } from './occurrences'
 import { DAY, HOUR, MIN, dayKey, diffDays, fmtDayLong, fmtTime } from './time'
@@ -58,13 +59,13 @@ export function remindersDue(doc: Doc, occurrences: Occurrences, after: number, 
   }
   for (const o of occurrences) {
     if (o.allDay || o.done || !shown.has(o.calendarId) || (o.subjectId && hidden.get(o.subjectId)?.includes(o.category))) continue
-    add(reminders.events, o.start, o.title, [`${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''], few(waitingFor(o, doc.todos, upcoming).map((x) => x.title)))
+    add(reminders.events, o.start, o.label, [`${fmtTime(o.start, tz, hour12)} to ${fmtTime(o.end, tz, hour12)}`, away(now, o.start, tz), o.location ?? ''], few(waitingFor(o, doc.todos, upcoming).map((x) => x.title)))
   }
   for (const s of doc.subjects) {
     if (s.archived) continue
     const when = (at: number) => `${fmtDayLong(dayKey(at, tz))} at ${fmtTime(at, tz, hour12)}`
-    if (s.examAt) add(reminders.exams, s.examAt, `${s.code} exam ${away(now, s.examAt, tz)}`, [when(s.examAt)])
-    for (const d of s.deadlines) if (!d.done) add(reminders.handIns, d.dueAt, `${s.code} ${d.title} is due ${away(now, d.dueAt, tz)}`, [when(d.dueAt)])
+    if (s.examAt) add(reminders.exams, s.examAt, `${shortName(s)} exam ${away(now, s.examAt, tz)}`, [when(s.examAt)])
+    for (const d of s.deadlines) if (!d.done) add(reminders.handIns, d.dueAt, `${shortName(s)} ${d.title} is due ${away(now, d.dueAt, tz)}`, [when(d.dueAt)])
   }
   return out.sort((a, b) => a.start - b.start).map(({ start: _, ...r }) => r)
 }

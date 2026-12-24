@@ -2,6 +2,7 @@
 // proposal is pending. In the views the suggestions light up and everything
 // else steps back; "Current" flips to the calendar as it is now, to compare.
 
+import { shortName } from '../../core/subjects'
 import { CalendarPlus, Check as CheckIcon, ChevronDown, ListTodo, MessageSquare, MoveRight, Pencil, Sparkles, StickyNote, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { dayKey, fmtDayShort, fmtTime } from '../../core/time'
@@ -42,7 +43,7 @@ export function describeChange(ch: Change, doc: Doc, tz: string, hour12: boolean
   if (ch.op === 'create_todo' || ch.op === 'update_todo' || ch.op === 'create_note') {
     const todo = ch.op === 'update_todo' ? doc.todos.find((x) => x.id === ch.todoId) : undefined
     const subject = doc.subjects.find((s) => s.id === (ch.op === 'update_todo' ? (ch.patch.subjectId ?? todo?.subjectId) : ch.subjectId))
-    const base = { detail: subject?.code || subject?.name || '', color: subject?.color }
+    const base = { detail: shortName(subject) || subject?.name || '', color: subject?.color }
     if (ch.op === 'create_note') {
       const { title, body } = notePreview(ch.text)
       return { ...base, icon: 'note', title: title ?? body }

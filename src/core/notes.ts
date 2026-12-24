@@ -36,7 +36,7 @@ const MARK_ONLY = /^(?:#{1,6}|>+|[-*+]|\d+[.)])$/
 /** The class "#fys" or "#math2100" means. */
 function taggedClass(tag: string, subjects: Subject[]): Subject | undefined {
   const want = plain(tag)
-  const names = (s: Subject) => [s.code, s.name].map(plain)
+  const names = (s: Subject) => [s.alias ?? '', s.code, s.name].map(plain).filter(Boolean)
   return subjects.find((s) => names(s).includes(want)) ?? subjects.find((s) => names(s).some((n) => n.startsWith(want)))
 }
 
@@ -58,7 +58,7 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
   // A mark with no words behind it is nothing to keep: "# " on its own is the start of a
   // heading, not a note, as "- " is the start of a to-do and not one.
   if (!text || MARK_ONLY.test(text)) return null
-  subject ??= active.find((s) => hasWord(text, s.code) || (s.name.length > 3 && hasWord(text, s.name)))
+  subject ??= active.find((s) => hasWord(text, s.code) || (!!s.alias && hasWord(text, s.alias)) || (s.name.length > 3 && hasWord(text, s.name)))
   const out: Thought = { kind, text, ...(subject ? { subjectId: subject.id } : {}) }
   if (kind === 'note') return out
 

@@ -1,5 +1,6 @@
 // Ctrl+K: find anything, go anywhere, or save what was typed.
 
+import { shortName } from '../../../core/subjects'
 import { ArrowRight, Bell, CalendarDays, FileUp, GraduationCap, ListTodo, Search as SearchIcon, StickyNote } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { classOf } from '../../../core/canvas'
@@ -63,7 +64,7 @@ export function Search({ onClose }: { onClose(): void }) {
       event: <CalendarDays size={16} />,
       class: s ? <ClassMark s={s} size={20} /> : null
     }[h.kind]
-    const said = h.kind === 'class' ? [h.title === s?.code ? '' : s?.code] : [h.text, h.kind !== 'event' && s?.code, 'done' in h && h.done ? t('done') : when]
+    const said = h.kind === 'class' ? [h.title === s?.code ? '' : s?.code] : [h.text, h.kind !== 'event' && shortName(s), 'done' in h && h.done ? t('done') : when]
     return { id: `${h.kind}:${h.id}`, icon, title: h.title, meta: said.filter(Boolean).join(', '), run: () => open(h) }
   }
 
@@ -76,7 +77,7 @@ export function Search({ onClose }: { onClose(): void }) {
     rows.push(...hits.map(row))
     const note = readThought(text, 'note', doc.subjects, today)
     const todo = readThought(text, 'todo', doc.subjects, today)
-    const about = (x: typeof note) => [doc.subjects.find((s) => s.id === x?.subjectId)?.code, x?.dueOn && dayText(x.dueOn, today)].filter(Boolean).join(', ')
+    const about = (x: typeof note) => [shortName(doc.subjects.find((s) => s.id === x?.subjectId)), x?.dueOn && dayText(x.dueOn, today)].filter(Boolean).join(', ')
     if (note?.kind === 'note') rows.push({ id: 'save-note', icon: <StickyNote size={16} />, title: t('Save as a note'), meta: about(note), run: () => saveThought(note), first: true })
     if (todo) rows.push({ id: 'save-todo', icon: <ListTodo size={16} />, title: t('Add as a to-do'), meta: about(todo), run: () => saveThought(todo), first: note?.kind !== 'note' })
   }

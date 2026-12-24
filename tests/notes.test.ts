@@ -202,7 +202,7 @@ describe('saved data', () => {
 })
 
 describe('search', () => {
-  const event = (key: string, title: string, start: number, more: Partial<Occurrence> = {}) => ({ key, title, start, end: start + 3_600_000, allDay: false, calendarId: 'c', color: '#fff', category: 'lecture', source: 'feed', done: false, ...more }) as Occurrence
+  const event = (key: string, title: string, start: number, more: Partial<Occurrence> = {}) => ({ key, title, label: title, start, end: start + 3_600_000, allDay: false, calendarId: 'c', color: '#fff', category: 'lecture', source: 'feed', done: false, ...more }) as Occurrence
   const d = doc({ subjects: [{ ...math, deadlines: [{ id: 'd', title: 'Øving 10', dueAt: now }] }, physics], notes: [note('n', 'Exam\nBring the formula sheet', { subjectId: 'm' })], todos: [todo('t', 'Return books'), todo('td', 'Return keys', { doneAt: 1 })] })
   const occurrences = [event('past', 'Fysikk lecture', now - 9e7), event('next', 'Fysikk lecture', now + 9e7), event('later', 'Fysikk lecture', now + 9e8)]
   const find = (q: string) => search(q, { doc: d, occurrences, now }).map((h) => h.id)
