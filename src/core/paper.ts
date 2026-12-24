@@ -6,11 +6,11 @@
 // and written back comes out character for character the same. `src/core/notes.ts`
 // reads the same marks from this file.
 
-export type Mark = 'plain' | 'list' | 'tick'
+export type Mark = 'plain' | 'list' | 'tick' | 'head' | 'quote' | 'number' | 'rule'
 
 export interface Line {
   kind: Mark
-  /** The characters the mark is written with, as they stand: '', '- ', '  [x] '. */
+  /** The characters the mark is written with, as they stand: '', '- ', '  [x] ', '## '. */
   mark: string
   /** Only a line with a box. */
   done: boolean
@@ -38,9 +38,19 @@ export interface Edit {
 /** A box to tick, with an optional dash before it. */
 export const TICK = /^(\s*(?:[-*]\s+)?)\[([ xX]?)\]\s+/
 /** Any line that is already a list of some kind. */
-export const LIST = /^\s*(?:[-*]\s|\[[ xX]?\]\s)/
+export const LIST = /^\s*(?:[-*]\s|\[[ xX]?\]\s|\d{1,3}[.)]\s)/
 const BULLET = /^\s*[-*]\s+/
 const BOX = /\[([ xX]?)\]/
+/** "# " to "###### ". A heading needs the space: "#topic" stays a topic. */
+const HEAD = /^(#{1,6})[ \t]+/
+/** "> " at the start. ">word" is an arrow someone wrote, not a quote. */
+const QUOTE = /^(\s*>)[ \t]+/
+/** "1. " or "1) ". Three digits at most, so "1995. I was born" keeps its full stop. */
+const NUMBER = /^(\s*)(\d{1,3})([.)])[ \t]+/
+/** Three dashes alone on a line: a line drawn across the paper. */
+const RULE = /^-{3,}$/
+/** A line with a shape of its own is never read as the title of a note. */
+const NOT_TITLE = /^(?:\s*>[ \t]|-{3,}$)/
 
 const put = <T>(list: T[], at: number, value: T): T[] => {
   const out = list.slice()
@@ -53,10 +63,22 @@ export const plainLine = (text = ''): Line => ({ kind: 'plain', mark: '', done: 
 export function readLine(raw: string): Line {
   const tick = TICK.exec(raw)
   if (tick) return { kind: 'tick', mark: tick[0], done: /x/i.test(tick[2]), text: raw.slice(tick[0].length) }
-  const list = BULLET.exec(raw)
-  if (list) return { kind: 'list', mark: list[0], done: false, text: raw.slice(list[0].length) }
-  return plainLine(raw)
+  const worn = (kind: Mark, m: RegExpExecArray | null): Line | null => (m ? { kind, mark: m[0], done: false, text: raw.slice(m[0].length) } : null)
+  return (
+    worn('list', BULLET.exec(raw)) ??
+    worn('number', NUMBER.exec(raw)) ??
+    worn('head', HEAD.exec(raw)) ??
+    worn('quote', QUOTE.exec(raw)) ??
+    worn('rule', RULE.exec(raw)) ??
+    plainLine(raw)
+  )
 }
+
+/** How large a heading is: 1, 2 or 3. A deeper one is drawn like the third. 0 on any other line. */
+export const levelOf = (line: Line): number => (line.kind === 'head' ? Math.min(3, /^#+/.exec(line.mark)![0].length) : 0)
+
+/** How far a line stands in: two spaces, or one tab, to a step. */
+export const depthOf = (line: Line): number => Math.floor(/^[ \t]*/.exec(line.mark)![0].replace(/\t/g, '  ').length / 2)
 
 export const writeLine = (line: Line): string => line.mark + line.text
 export const readText = (text: string): Line[] => text.split('\n').map(readLine)
@@ -67,7 +89,7 @@ export const setDone = (line: Line, done: boolean): Line =>
   line.kind === 'tick' ? { ...line, done, mark: line.mark.replace(BOX, `[${done ? 'x' : ' '}]`) } : line
 
 /** Puts a mark on a line or takes it off. `shift` is how far the caret moves with the words. */
-export function setMark(line: Line, kind: Mark): { line: Line; shift: number } {
+export function setMark(line: Line, kind: 'plain' | 'list' | 'tick'): { line: Line; shift: number } {
   if (kind === line.kind) return { line, shift: 0 }
   const wasPlain = line.kind === 'plain'
   const lead = /^[ \t]*/.exec(wasPlain ? line.text : line.mark)![0]
@@ -105,20 +127,32 @@ export function replace(lines: Line[], { from, to }: Span, insert: string[]): Ed
   return { lines: [...lines.slice(0, from.line), ...fresh, ...lines.slice(to.line + 1)], caret: { line: from.line + last, at } }
 }
 
-/** "- " and "[ ] " at the start of a line turn into the mark they stand for. */
+/** "- ", "[ ] ", "## ", "> ", "1. " and "---" at the start of a line turn into the mark they stand for. */
 export function shape(lines: Line[], caret: Spot): Edit {
   const line = lines[caret.line]
   const read = readLine(line.text)
-  const grew = read.kind === 'tick' ? line.kind !== 'tick' : read.kind === 'list' && line.kind === 'plain'
-  if (!grew || caret.at < read.mark.length) return { lines, caret }
-  return { lines: put(lines, caret.line, read), caret: { line: caret.line, at: caret.at - read.mark.length } }
+  if (read.kind === 'plain' || read.kind === line.kind || caret.at < read.mark.length) return { lines, caret }
+  // A mark written inside a line that already wears one keeps both, so the text is untouched.
+  const grown = { ...read, mark: line.mark + read.mark }
+  return { lines: put(lines, caret.line, grown), caret: { line: caret.line, at: caret.at - read.mark.length } }
+}
+
+/** The mark the line under this one gets from Enter. '' when the shape does not carry on. */
+export function carryOn(line: Line): string {
+  if (line.kind === 'list' || line.kind === 'quote') return line.mark
+  if (line.kind === 'tick') return line.mark.replace(BOX, '[ ]')
+  if (line.kind === 'number') return line.mark.replace(NUMBER, (_m, lead: string, n: string, dot: string) => `${lead}${Number(n) + 1}${dot} `)
+  // A heading and a line across stand alone: under them a student writes ordinary words.
+  return ''
 }
 
 /** Enter: a list carries on, an empty item ends it, and anything marked is split. */
 export function enter(lines: Line[], { from, to }: Span): Edit {
   const line = lines[from.line]
   const flat = from.line === to.line && from.at === to.at
-  if (flat && line.kind !== 'plain' && !line.text.trim()) {
+  const on = carryOn(line)
+  // An empty item ends the list. A heading or a line across keeps standing, and Enter writes under it.
+  if (flat && on && !line.text.trim()) {
     const { line: next, shift } = setMark(line, 'plain')
     return { lines: put(lines, from.line, next), caret: { line: from.line, at: Math.max(0, from.at + shift) } }
   }
@@ -126,15 +160,59 @@ export function enter(lines: Line[], { from, to }: Span): Edit {
   if (line.kind === 'plain') return cut
   const at = cut.caret.line
   const out = cut.lines.slice()
-  if (from.at > 0) {
-    // The next line carries the list on, with nothing ticked yet.
-    out[at] = setMark({ ...out[at], done: false }, line.kind).line
-  } else {
-    // Enter before the words pushes the item down and leaves an empty one above it.
-    out[at] = setMark({ ...out[at], done: line.done }, line.kind).line
+  if (from.at === 0 && line.text) {
+    // Enter before the words pushes the line down and leaves an empty one of the same shape above it.
+    out[at] = { ...out[at], kind: line.kind, mark: line.mark, done: line.done }
     out[at - 1] = setDone(out[at - 1], false)
+  } else if (on) {
+    // The next line carries the list on, with nothing ticked yet.
+    out[at] = { ...out[at], kind: line.kind, mark: on, done: false }
   }
   return { lines: out, caret: { line: at, at: 0 } }
+}
+
+/** The number to draw beside each numbered line: a run counts on from the number its first line was given. */
+export function numbers(lines: Line[]): number[] {
+  const out: number[] = []
+  const run: number[] = []
+  for (const line of lines) {
+    const deep = depthOf(line)
+    if (line.kind === 'number') {
+      const seen = run[deep]
+      run.length = deep + 1
+      out.push((run[deep] = seen === undefined ? Number(/\d+/.exec(line.mark)![0]) : seen + 1))
+      continue
+    }
+    out.push(0)
+    // A bullet or a box ends the numbering it stands among; words under it end all of it. An empty line ends nothing.
+    if (line.kind === 'list' || line.kind === 'tick') run.length = deep
+    else if (line.text.trim() || line.kind === 'rule') run.length = 0
+  }
+  return out
+}
+
+/** Tab and Shift+Tab: the marked lines step in or out, two spaces at a time, and the words stay where they are. */
+export function indent(lines: Line[], { from, to }: Span, by: 1 | -1): Edit | null {
+  const nests = (line: Line) => line.kind === 'list' || line.kind === 'tick' || line.kind === 'number'
+  if (!lines.slice(from.line, to.line + 1).some(nests)) return null
+  // A line may not stand more than one step deeper than the line above it, so no item is left hanging.
+  let over = 0
+  for (let i = from.line - 1; i >= 0; i--) {
+    if (!nests(lines[i])) break
+    over = depthOf(lines[i]) + 1
+    break
+  }
+  const room = by > 0 ? Math.max(0, over - depthOf(lines[from.line])) : Math.max(0, depthOf(lines[from.line]))
+  if (!room) return null
+  const out = lines.slice()
+  for (let i = from.line; i <= to.line; i++) {
+    const line = out[i]
+    if (!nests(line)) continue
+    const lead = /^[ \t]*/.exec(line.mark)![0]
+    const deep = Math.max(0, depthOf(line) + by)
+    out[i] = { ...line, mark: '  '.repeat(deep) + line.mark.slice(lead.length) }
+  }
+  return { lines: out, caret: from, end: to }
 }
 
 /** Backspace at the very start of a marked line takes the mark off instead of joining lines. */
@@ -164,6 +242,31 @@ export function toggle(lines: Line[], { from, to }: Span, kind: 'list' | 'tick',
   return { lines: out, caret: { line: from.line, at: Math.max(0, from.at + head) }, end: { line: to.line, at: Math.max(0, to.at + foot) } }
 }
 
+/** Ctrl+B and Ctrl+I: the mark goes round the words that are picked out, or comes off when it is already there. */
+export function wrap(lines: Line[], { from, to }: Span, mark: string): Edit | null {
+  if (from.line !== to.line) return null
+  const text = lines[from.line].text
+  let a = Math.min(from.at, to.at)
+  let b = Math.max(from.at, to.at)
+  // Marks must sit against the words: "** word **" is not bold anywhere.
+  while (a < b && !text[a].trim()) a++
+  while (b > a && !text[b - 1].trim()) b--
+  const m = mark.length
+  const at = (i: number) => text.slice(i, i + m) === mark
+  const spot = (i: number): Spot => ({ line: from.line, at: i })
+  const said = (body: string, start: number, end: number): Edit => ({
+    lines: put(lines, from.line, { ...lines[from.line], text: body }),
+    caret: spot(start),
+    end: spot(end)
+  })
+  // Already marked, from just outside the words or from the marks themselves: the marks come off.
+  if (a < b && at(a - m) && at(b)) return said(text.slice(0, a - m) + text.slice(a, b) + text.slice(b + m), a - m, b - m)
+  if (b - a > 2 * m && at(a) && at(b - m)) return said(text.slice(0, a) + text.slice(a + m, b - m) + text.slice(b), a, b - 2 * m)
+  const marked = text.slice(0, a) + mark + text.slice(a, b) + mark + text.slice(b)
+  // With nothing picked out the marks are written empty and the caret waits between them.
+  return said(marked, a + m, a === b ? a + m : b + m)
+}
+
 /** The line to draw as a title: the first line with words, when more follows it. -1 when there is none. */
 export function titleAt(raw: string[]): number {
   let end = raw.length
@@ -175,8 +278,95 @@ export function titleAt(raw: string[]): number {
   }
   const top = full(0)
   const first = raw[top].trim()
-  return full(top + 1) < end && first.length <= 90 && !LIST.test(first) ? top : -1
+  return full(top + 1) < end && first.length <= 90 && !LIST.test(first) && !NOT_TITLE.test(first) ? top : -1
 }
+
+// ---- The marks inside a line ----
+
+export type Shape = 'bold' | 'italic' | 'strike' | 'code' | 'link'
+
+export interface Shaped {
+  kind: Shape
+  /** The whole piece, the marks included. */
+  from: number
+  to: number
+  /** The words inside. The mark characters are [from, open) and [close, to). */
+  open: number
+  close: number
+  kids: Piece[]
+  /** Where a link points. */
+  href?: string
+}
+export type Piece = { kind: 'words'; from: number; to: number } | Shaped
+
+const WORDY = /[\p{L}\p{N}]/u
+/** "**" is tried before "*", so three stars are read from the outside in. */
+const PAIRS: { mark: string; kind: Shape }[] = [
+  { mark: '**', kind: 'bold' },
+  { mark: '~~', kind: 'strike' },
+  { mark: '*', kind: 'italic' },
+  { mark: '_', kind: 'italic' }
+]
+
+/** The shape that opens at `i`, if it closes again before the end of `text`. */
+function shapeAt(text: string, i: number): Shaped | null {
+  const ch = text[i]
+  if (ch === '`') {
+    // What is inside a code mark is taken as it stands, marks and all.
+    const end = text.indexOf('`', i + 2)
+    if (end < 0) return null
+    return { kind: 'code', from: i, to: end + 1, open: i + 1, close: end, kids: [{ kind: 'words', from: i + 1, to: end }] }
+  }
+  if (ch === '[') {
+    const shut = text.indexOf('](', i + 2)
+    const end = shut < 0 ? -1 : text.indexOf(')', shut + 2)
+    const href = end > 0 ? text.slice(shut + 2, end) : ''
+    if (!href || /\s/.test(href)) return null
+    return { kind: 'link', from: i, to: end + 1, open: i + 1, close: shut, kids: pieces(text.slice(0, shut), i + 1), href }
+  }
+  for (const { mark, kind } of PAIRS) {
+    if (!text.startsWith(mark, i)) continue
+    const body = i + mark.length
+    // A mark that opens has words right after it, and "snake_case" is one word, not an italic.
+    if (body >= text.length || !text[body].trim() || text[body] === mark[0] || (mark === '_' && WORDY.test(text[i - 1] ?? ''))) continue
+    for (let j = body + 1; j + mark.length <= text.length; j++) {
+      if (!text.startsWith(mark, j) || !text[j - 1].trim() || text[j - 1] === mark[0]) continue
+      if (mark === '_' && WORDY.test(text[j + mark.length] ?? '')) continue
+      return { kind, from: i, to: j + mark.length, open: body, close: j, kids: pieces(text.slice(0, j), body) }
+    }
+  }
+  return null
+}
+
+/** A line's words cut into plain pieces and shaped ones. `from` is where `text` starts in the line. */
+export function pieces(text: string, from = 0): Piece[] {
+  const out: Piece[] = []
+  let word = from
+  const words = (end: number): void => {
+    if (end > word) out.push({ kind: 'words', from: word, to: end })
+  }
+  for (let i = from; i < text.length; ) {
+    const made = shapeAt(text, i)
+    if (!made) {
+      i++
+      continue
+    }
+    words(i)
+    out.push(made)
+    i = word = made.to
+  }
+  words(text.length)
+  return out
+}
+
+/** The words alone, with every mark inside them taken off. */
+export function bare(text: string): string {
+  const read = (list: Piece[]): string => list.map((p) => (p.kind === 'words' ? text.slice(p.from, p.to) : read(p.kids))).join('')
+  return read(pieces(text))
+}
+
+/** A whole written line as words alone, for a title or a short look where no shape can be drawn. */
+export const bareLine = (raw: string): string => bare(readLine(raw).text)
 
 // ---- One step back is one stretch of writing, not one letter ----
 
