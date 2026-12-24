@@ -85,15 +85,18 @@ export function useEscape(onEscape: () => void, active = true) {
 /** Keeps a panel on screen until its way out is over. The movement itself is `.slide` in app.css. */
 export function Slide({ open, className, children }: { open: boolean; className: string; children: ReactNode }) {
   const [here, setHere] = useState(open)
+  // Open already when its screen came up, it is simply there.
+  const [still, setStill] = useState(open)
   useEffect(() => {
     if (open) return setHere(true)
+    setStill(false)
     const timer = window.setTimeout(() => setHere(false), 260)
     return () => window.clearTimeout(timer)
   }, [open])
   if (!open && !here) return null
   // On its way out it takes no clicks and no focus. React 18 only passes `inert` on as a plain attribute.
   return (
-    <div className={cx('slide', className, open && 'open')} {...(open ? {} : { inert: '' })}>
+    <div className={cx('slide', className, open && 'open', open && still && 'still')} {...(open ? {} : { inert: '' })}>
       {children}
     </div>
   )

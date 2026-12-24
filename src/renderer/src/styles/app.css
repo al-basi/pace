@@ -669,6 +669,10 @@ input[type='radio'] {
   margin-left: var(--gap);
 }
 
+.slide.still {
+  transition: none;
+}
+
 @starting-style {
   .slide.open {
     width: 0;
@@ -916,6 +920,26 @@ input[type='radio'] {
 .side-section h2 {
   font: 600 var(--text-sm) var(--font-ui);
   color: var(--muted);
+}
+
+.side-section h2 button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  font: inherit;
+}
+
+.side-section h2 button:hover {
+  color: var(--ink);
+}
+
+.side-section h2 svg {
+  transition: transform var(--med) var(--ease);
+}
+
+.side-section h2 [aria-expanded='false'] svg {
+  transform: rotate(-90deg);
 }
 
 .side-section .icon-btn {

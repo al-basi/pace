@@ -1,5 +1,5 @@
 import { ClassMark } from './ClassMark'
-import { AlertCircle, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
+import { AlertCircle, ChevronDown, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from './app-context'
 import { t } from './i18n'
@@ -7,7 +7,7 @@ import { MiniMonth } from './MiniMonth'
 import { api, useStore } from './store'
 import { IconButton, colorVar, cx } from './ui'
 
-/** Beside every screen: a small month, what is shown, and the classes. */
+/** Beside the calendar: a small month, what is shown, and the classes. */
 export function Sidebar() {
   const { doc, stats, activeView, dispatch } = useStore()
   const ui = useUi()
@@ -120,12 +120,17 @@ export function Sidebar() {
 
       <section className="side-section">
         <header>
-          <h2>{t('Classes')}</h2>
+          <h2>
+            <button type="button" aria-expanded={doc.ui.sideClasses} onClick={() => dispatch({ type: 'ui/update', patch: { sideClasses: !doc.ui.sideClasses } })}>
+              {t('Classes')}
+              <ChevronDown size={14} />
+            </button>
+          </h2>
           <IconButton label={t('Add a class')} onClick={() => ui.openSettings('subjects', 'new')}>
             <Plus size={15} />
           </IconButton>
         </header>
-        {subjects.length ? (
+        {!doc.ui.sideClasses ? null : subjects.length ? (
           <ul>
             {subjects.map((s) => {
               const st = stats.get(s.id)

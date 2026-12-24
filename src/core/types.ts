@@ -247,7 +247,10 @@ export interface UiState {
   viewId: ID | null
   date: string // YYYY-MM-DD
   dockOpen: boolean
+  /** Beside the calendar. It stays as it was left while other screens are open. */
   sidebarOpen: boolean
+  /** Whether the classes in it are folded out. */
+  sideClasses: boolean
   /** The conversation in the chat. null = a new one, which starts with the next message. */
   conversationId: ID | null
   /** Whether the overdue hand-ins from Canvas are folded out. */

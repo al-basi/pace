@@ -314,15 +314,7 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   look({}, 'dark')
   go({ sidebarOpen: true })
   await shot('both-week')
-  for (const [screen, name] of [['dashboard', 'both-home'], ['classes', 'both-classes']] as const) {
-    go({ screen })
-    await shot(name)
-  }
   win.setContentSize(1100, 720)
-  await shot('both-small-classes')
-  go({ screen: 'dashboard' })
-  await shot('both-small-home')
-  go({ screen: 'calendar' })
   await shot('both-small-week')
   go({ dockOpen: false })
   await shot('side-small-week')

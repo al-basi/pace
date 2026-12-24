@@ -127,17 +127,30 @@ export async function shell({ userData, showUpdate, dispatch, getDoc, win, js, c
 
   // ---- The side bar ----
   await key('B', ['control'])
+  check('Ctrl+B leaves the other screens alone', !ui().sidebarOpen && !(await has('.side-btn')))
+  await key('2')
+  await key('B', ['control'])
   check('Ctrl+B opens the side bar', ui().sidebarOpen && (await has('.side .mini')) && (await has('.side-btn[aria-pressed="true"]')))
-  for (const screen of ['1', '3', '4']) {
+  await press('.side h2 button')
+  check('the classes in it fold', !ui().sideClasses && (await gone('.side-subject')))
+  for (const screen of ['1', '3', '4', '5']) {
     await key(screen)
-    if (!(await has('.side .mini'))) check(`the side bar stays on screen ${screen}`, false)
+    if (await has('.side')) check(`the side bar belongs to the calendar, not to screen ${screen}`, false)
+    await key('2')
+    if (!(await has('.side .mini')) || (await has('.side-subject'))) check(`the side bar is as it was left after screen ${screen}`, false)
   }
-  await key('1')
+  await press('.side h2 button')
+  check('and fold out again', ui().sideClasses && (await has('.side-subject')))
   await press('.mini-day:not(.other):not(.today)')
-  check('a day in the small month goes to the calendar, side bar still open', ui().screen === 'calendar' && ui().date.endsWith('-01') && ui().sidebarOpen)
+  check('a day in the small month is shown, side bar still open', ui().screen === 'calendar' && ui().date.endsWith('-01') && ui().sidebarOpen)
   await key('I', ['control'])
   await key('B', ['control'])
   check('Ctrl+B closes it, also while typing', !ui().sidebarOpen && ui().dockOpen && (await gone('.side')))
+  dispatch({ type: 'ui/update', patch: { screen: 'dashboard' } })
+  await wait(200)
+  dispatch({ type: 'ui/update', patch: { screen: 'calendar' } })
+  await wait(400)
+  check('left closed, it is closed on the way back', await gone('.side'))
   await press('.side-btn')
   check('the button in the rail opens it', ui().sidebarOpen)
 

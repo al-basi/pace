@@ -47,17 +47,6 @@ module.exports = async (d) => {
   check('the message stands clear of the classes', over.toast <= over.piles || over.right <= over.left, JSON.stringify(over))
   await shot('3-message')
 
-  const width = () => js(`document.querySelector('.desk').getBoundingClientRect().width`)
-  const before = await width()
-  await key('b', 'control')
-  await wait(700)
-  check('the side bar opens beside the desk', (await width()) < before - 100, `${before} to ${await width()}`)
-  const out = await js(`(() => { const edge = document.querySelector('.desk').getBoundingClientRect().right; return [...document.querySelectorAll('.desk *')].map((e) => [e.className.baseVal ?? e.className, Math.round(e.getBoundingClientRect().right - edge)]).filter((x) => x[1] > 1).slice(0, 6) })()`)
-  check('nothing sticks out past the desk with the side bar open', !out.length, JSON.stringify(out))
-  await shot('4-side-bar')
-
-  await key('b', 'control')
-  await wait(500)
   await press('.rail button', 'Home')
   await wait(500)
   await act({ type: 'note/remove', id: 'reach' })
