@@ -21,6 +21,7 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 | | |
 |---|---|
 | ![Week with a suggestion](docs/screenshots/chat-proposal.jpg) | ![Month](docs/screenshots/month.jpg) |
+| ![Notes and to-dos](docs/screenshots/notes.jpg) | ![Week](docs/screenshots/week.jpg) |
 | ![Classes](docs/screenshots/classes.jpg) | ![Changing the look](docs/screenshots/look.jpg) |
 | ![Dusk](docs/screenshots/home-dusk.jpg) | ![Light](docs/screenshots/home-light.jpg) |
 

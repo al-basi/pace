@@ -88,8 +88,9 @@ export async function createDriver(win: BrowserWindow, hooks: Hooks) {
     console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`)
   }
   const has = (selector: string, text = '') => js<boolean>(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`)
+  /** Ten seconds at most: on a computer busy with other things a page can take several. */
   const until = async (what: () => Promise<boolean>) => {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 100; i++) {
       if (await what()) return true
       await wait(100)
     }

@@ -26,7 +26,7 @@ interface Hooks {
   school: ReturnType<typeof fakeCanvas>
 }
 
-const README = new Set(['home', 'home-dusk', 'home-light', 'week', 'month', 'classes', 'chat-proposal', 'look'])
+const README = new Set(['home', 'home-dusk', 'home-light', 'week', 'month', 'classes', 'notes', 'chat-proposal', 'look'])
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -237,6 +237,8 @@ export async function runScreenshots(win: BrowserWindow, { dispatch, getDoc, get
   }
   go({ screen: 'classes' })
   await shot('classes')
+  go({ screen: 'notes' })
+  await shot('notes')
 
   // ---- What opens on top ----
   go({ screen: 'dashboard' })

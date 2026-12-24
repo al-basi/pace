@@ -1,5 +1,5 @@
 /* The sheet you write on. The surface around it sets --ink, --muted and --accent,
-   so the same lines sit on the small off-white paper and on the large sheet, in
+   so the same lines sit on the small paper and on the large sheet, in
    both themes, without a colour of their own. */
 
 .paper-write {

@@ -1,4 +1,4 @@
-// The bright sheet of paper at the top of the desk: always there, always ready.
+// The sheet of paper at the top of the desk: always there, always ready.
 // It says how it understood the line before it is kept, and a guess can be refused.
 
 import { CornerDownLeft, ListTodo, Maximize2, X } from 'lucide-react'

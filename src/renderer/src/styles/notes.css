@@ -135,15 +135,14 @@
   white-space: nowrap;
 }
 
-/* ---- The bright sheet of paper, always ready ---- */
+/* ---- The sheet of paper at the top, always ready: a shade lighter than the cards, in either theme ---- */
 .new-note {
-  --ink-on-paper: #15161b;
   position: relative;
   border-radius: var(--r);
   padding: 16px 18px 10px;
-  background: #f2f0ec;
-  color: var(--ink-on-paper);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 40%) inset, 0 10px 30px rgb(0 0 0 / 22%);
+  background: color-mix(in srgb, var(--surface) 90%, #ffffff);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 10px 30px rgb(0 0 0 / 22%);
   cursor: text;
   display: flex;
   flex-direction: column;
@@ -151,9 +150,6 @@
 }
 
 .new-note .paper-write {
-  --ink: var(--ink-on-paper);
-  --ink-2: var(--ink-on-paper);
-  --muted: #6c6b68;
   min-height: 60px;
   max-height: 260px;
   overflow-y: auto;
@@ -174,7 +170,7 @@
   align-items: center;
   gap: 14px;
   font-size: var(--text-sm);
-  color: #46464a;
+  color: var(--ink-2);
 }
 
 .new-read > span {
@@ -201,20 +197,6 @@
 .new-note:hover .new-tools,
 .new-note:focus-within .new-tools {
   opacity: 1;
-}
-
-.new-note .icon-btn,
-.new-note .btn {
-  color: var(--ink-on-paper);
-}
-
-.new-note .icon-btn:hover,
-.new-note .btn:hover {
-  background: rgb(20 20 24 / 10%);
-}
-
-.new-note .btn.small {
-  background: rgb(20 20 24 / 8%);
 }
 
 .new-tries {
