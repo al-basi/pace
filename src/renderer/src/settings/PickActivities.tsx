@@ -1,5 +1,6 @@
 // Which lectures and groups of a school's timetable are the student's. The school lists them all.
 
+import { shortName } from '../../../core/subjects'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { activitiesOf, type Activity } from '../../../core/timetable'
@@ -23,6 +24,7 @@ export function PickActivities({ calendarId, said = [], onClose }: { calendarId:
   const byClass = new Map<string, Activity[]>()
   const all = activitiesOf(cal, feeds[calendarId])
   for (const a of all) byClass.set(a.code, [...(byClass.get(a.code) ?? []), a])
+  const mine = (code: string) => doc.subjects.find((s) => s.code.replace(/\s+/g, '').toUpperCase() === code.toUpperCase())
   const save = () => {
     // A group left alone was seen and left out, so nobody asks about it again.
     const left = Object.fromEntries(all.filter((a) => a.choice && !(a.title in (cal.shown ?? {}))).map((a) => [a.title, a.shown]))
@@ -48,7 +50,7 @@ export function PickActivities({ calendarId, said = [], onClose }: { calendarId:
       ))}
       {[...byClass].map(([code, list]) => (
         <fieldset className="pick-class" key={code}>
-          <legend>{[code, doc.subjects.find((s) => s.code.replace(/\s+/g, '').toUpperCase() === code.toUpperCase())?.name].filter(Boolean).join(' ')}</legend>
+          <legend>{[...new Set([shortName(mine(code)), code, mine(code)?.alias ? '' : mine(code)?.name])].filter(Boolean).join(' ')}</legend>
           {list.map((a) => (
             <label key={a.title} className={cx(!on(a) && 'off')}>
               <input type="checkbox" checked={on(a)} onChange={(e) => setChanged({ ...changed, [a.title]: e.target.checked })} />

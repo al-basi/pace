@@ -2,6 +2,7 @@
 // to-dos on one side and your pages and classes on the other. One press opens a note into a
 // large sheet.
 
+import { shortName, fullName } from '../../../core/subjects'
 import { Hash, Milestone, NotebookPen, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LOOSE, findNotes, fold, lectureNow, listByDay, noteLectures, noteWords, pileOf, piles, withEarlier } from '../../../core/desk'
@@ -172,7 +173,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
           <div className="desk-list">
             <Lists lists={lists} open={openNote?.id} pagesAbout={pagesAbout} hideClass={!!subject} lit={(n) => hits.get(n.id) ?? lit} act={act} onPage={(id) => setOpen({ id })} />
             {/* With nothing kept at all, the paper and what it offers to write already say so. */}
-            {!lists.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
+            {!lists.length && (find.trim() || chosen) && <Nothing find={find} where={(subject && fullName(subject)) || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
           </div>
         </div>
         {wide ? (
@@ -422,7 +423,7 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
   const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
   // The name goes beside the mark where every one of them fits. Once one does not, they all drop
   // to a line of their own, which is the whole width of the chip: a nameless chip is a riddle.
-  const beside = all.map((p) => chipLabel(name(p.name), p.subject?.code, chip - CHIP_TAKEN))
+  const beside = all.map((p) => chipLabel(name(p.name), shortName(p.subject), chip - CHIP_TAKEN))
   const under = !inColumn && beside.some((x) => !x)
   // With no classes there is only "Everything else", and one pile says nothing.
   if (all.length < 2) return null
@@ -433,7 +434,7 @@ function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { not
       {shown.map((p, i) => {
         const count = found ? p.found! : p.notes.length
         // On its own line the shortest of the two that fits, and failing both the name, cut short by the box.
-        const label = inColumn ? name(p.name) : under ? chipLabel(name(p.name), p.subject?.code, chip - 24) || p.subject?.code || name(p.name) : beside[i]
+        const label = inColumn ? name(p.name) : under ? chipLabel(name(p.name), shortName(p.subject), chip - 24) || shortName(p.subject) || name(p.name) : beside[i]
         return (
           <button
             key={p.id}

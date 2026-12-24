@@ -1,6 +1,7 @@
 // The top of every screen: one sentence that says where you stand, and the
 // controls that belong to the screen. It is also the window's drag area.
 
+import { fullName } from '../../core/subjects'
 import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, Sparkles, X } from 'lucide-react'
 import { canvasHeadline } from '../../core/canvas'
 import { LOOSE, findNotes, pileOf } from '../../core/desk'
@@ -33,7 +34,7 @@ function calendarHeadline(view: ViewKind, date: string, weekStart: number): { fa
 function deskHeadline(doc: Doc, pile: string, now: number, tz: string): { fact: string; next: string } {
   const s = doc.subjects.find((x) => x.id === pile && !x.archived)
   const notes = doc.notes.filter((n) => (pile.startsWith('#') ? hasTopic(n.text, pile.slice(1)) : pileOf(n, doc.subjects) === pile))
-  return pileHeadline(s ? s.name || s.code : LOOSE[pile] ? t(LOOSE[pile]) : pile, notes.length, s?.examAt, now, tz)
+  return pileHeadline(s ? fullName(s) : LOOSE[pile] ? t(LOOSE[pile]) : pile, notes.length, s?.examAt, now, tz)
 }
 
 export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { editing: boolean; onEdit(on: boolean): void; onToggleChat(): void; find: string; onFind(q: string): void; pile: string }) {

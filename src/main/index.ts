@@ -31,7 +31,7 @@ import { listModels, type ApiDeps } from './chatgpt/responses'
 import { iconFile, startBackground } from './background'
 import { startCapture } from './capture'
 import { fakeTimetable } from './fake-timetable'
-import { fetchLink, fetchSchool, normalizeUrl, readFeed } from './feeds'
+import { fetchLink, fetchNames, fetchSchool, normalizeUrl, readFeed } from './feeds'
 import { startToolServer } from './mcpServer'
 import { runScreenshots } from './screenshots'
 import { bringOldData } from './old-data'
@@ -201,6 +201,7 @@ async function refreshFeed(cal: Calendar): Promise<void> {
     store.saveFeed(cal.id, feed)
     broadcastFeeds()
     dispatch({ type: 'calendar/update', id: cal.id, patch: { lastFetched: feed.fetchedAt, lastError: undefined } }, true)
+    if (cal.school) nameClasses(cal.school)
     // A class that came along by itself has groups nobody was asked about.
     const asked = last ? unchosen(now, last) : []
     const groups = unchosen(now, feed).filter((c) => !asked.includes(c))
@@ -213,6 +214,25 @@ async function refreshFeed(cal: Calendar): Promise<void> {
   }
   const still = doc.calendars.find((c) => c.id === cal.id)
   if (still?.school && linksNow(still).join() !== links.join()) await refreshFeed(still)
+}
+
+/** What the school answered, also when it does not know the code. */
+const schoolNames = new Map<string, string>()
+let naming = Promise.resolve()
+
+/** Gives the classes without a name the one the school has. One at a time: the list is long. */
+function nameClasses(school: string): void {
+  const nameless = () => doc.subjects.flatMap((s) => (!s.archived && !s.name.trim() ? [{ id: s.id, code: readCodes(s.code)[0] ?? '' }] : []))
+  naming = naming.then(async () => {
+    const codes = [...new Set(nameless().map((s) => s.code))].filter((c) => c && !schoolNames.has(`${school} ${c}`))
+    // Nobody waits for it, and the next update asks again.
+    const found = codes.length ? await fetchNames(school, codes, today(), ask).catch(() => null) : null
+    if (found) for (const c of codes) schoolNames.set(`${school} ${c}`, found.get(c) ?? '')
+    for (const { id, code } of nameless()) {
+      const name = schoolNames.get(`${school} ${code}`)
+      if (name) dispatch({ type: 'subject/update', id, patch: { name } }, true)
+    }
+  })
 }
 
 function refreshDue(force = false, id?: string): Promise<void[]> {
@@ -262,6 +282,7 @@ async function addSchool(input: { school: string; codes: string; color?: string 
   broadcastFeeds()
   const hid = doc.calendars.filter((c) => instead.calendars.includes(c.id)).map((c) => c.name)
   dispatch({ type: 'calendar/add', calendar: { ...cal, lastFetched: feed.fetchedAt }, ...(hid.length ? { instead } : {}) })
+  nameClasses(school.id)
   return { ok: true as const, calendarId: cal.id, events: feed.events.length, missing: missing.filter((c) => mine.includes(c)), unknown: missing.filter((c) => !mine.includes(c)), hid }
 }
 
@@ -398,7 +419,7 @@ async function runChatGpt(command: ChatGptCommand): Promise<void> {
 function chatPrompt(text: string): string {
   const tz = doc.settings.timezone
   const now = Date.now()
-  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
+  const subjects = doc.subjects.filter((s) => !s.archived).map((s) => `${s.code} (${s.alias ? `the student calls it ${s.alias}, use that name, ` : ''}${s.name}${s.examAt ? `, exam ${toLocalIso(s.examAt, tz).slice(0, 16)}` : ''})`)
   const history = (currentConversation(doc)?.messages ?? [])
     .filter((m) => !m.pending && !m.error && m.text.trim())
     .slice(-12)

@@ -206,6 +206,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
             id: s.id,
             code: s.code,
             name: s.name,
+            ...(s.alias ? { alias: s.alias } : {}),
             ...(s.examAt ? { exam: local(s.examAt, tz), days_to_exam: Math.ceil((s.examAt - ctx.now) / DAY) } : {}),
             deadlines: s.deadlines.filter((d) => !d.done).map((d) => ({ title: d.title, due: local(d.dueAt, tz) })),
             lectures: { total: st.total, held: st.held, reviewed: st.reviewed, backlog: st.backlog.length },
@@ -218,7 +219,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       const occ = allOccurrences(ctx)
       const term = termStartOf(doc)
       const ref = typeof args.subject === 'string' ? args.subject.trim().toLowerCase() : ''
-      const subjects = doc.subjects.filter((s) => !s.archived && (!ref || s.id === ref || s.code.toLowerCase() === ref || s.name.toLowerCase() === ref))
+      const subjects = doc.subjects.filter((s) => !s.archived && (!ref || s.id === ref || s.code.toLowerCase() === ref || s.alias?.toLowerCase() === ref || s.name.toLowerCase() === ref))
       if (ref && !subjects.length) throw new ToolError(`No subject called "${args.subject}". Use list_subjects to see the subjects.`)
       // Lectures that already have an upcoming, unfinished study session.
       const planned = new Map<string, string>()
@@ -245,7 +246,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       const courses = new Map(
         snapshot.courses.flatMap((c) => {
           const s = classOf(c, doc)
-          const names = [c.code, c.name, s?.id, s?.code, s?.name].map((n) => n?.toLowerCase())
+          const names = [c.code, c.name, s?.id, s?.code, s?.alias, s?.name].map((n) => n?.toLowerCase())
           return !states[c.id].show || (ref && !names.includes(ref)) ? [] : [[c.id, { subject: s?.code ?? c.code, name: s?.name || c.name, ...(c.score !== undefined ? { total_percent: c.score } : {}), ...(c.grade ? { total_grade: c.grade } : {}) }] as const]
         })
       )

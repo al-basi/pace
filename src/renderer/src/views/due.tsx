@@ -1,6 +1,7 @@
 // Exams, hand-ins and to-dos with a day, shown on that day in every view. They are
 // not blocks of time, so they sit on top of the day instead of among the hours.
 
+import { shortName } from '../../../core/subjects'
 import { useMemo } from 'react'
 import { GraduationCap } from 'lucide-react'
 import type { Action } from '../../../core/reducer'
@@ -43,7 +44,7 @@ export function useDues(): Due[] {
       if (s.archived || left.has(s.id)) continue
       if (s.examAt !== undefined && showExams && !s.hide?.includes('exam')) {
         const day = dayKey(s.examAt, tz)
-        if (!booked.has(`${s.id} ${day}`)) out.push({ key: `x:${s.id}`, kind: 'exam', title: t('{code} exam', { code: s.code }), at: s.examAt, day, done: false, subject: s })
+        if (!booked.has(`${s.id} ${day}`)) out.push({ key: `x:${s.id}`, kind: 'exam', title: t('{code} exam', { code: shortName(s) }), at: s.examAt, day, done: false, subject: s })
       }
       for (const d of s.deadlines) out.push({ key: `d:${d.id}`, kind: 'handin', id: d.id, title: d.title, at: d.dueAt, day: dayKey(d.dueAt, tz), done: !!d.done, subject: s })
     }
@@ -92,7 +93,7 @@ export function DueChip({ d, place, drag }: { d: Due; place: React.CSSProperties
   const { doc, tz, dispatch } = useStore()
   const ui = useUi()
   const time = fmtTime(d.at, tz, doc.settings.hour12)
-  const label = d.kind === 'exam' ? t('{title}, {time}', { title: d.title, time }) : d.kind === 'todo' ? t('To-do: {title}', { title: d.title }) : t('{code}: {title}, due {time}', { code: d.subject!.code, title: d.title, time })
+  const label = d.kind === 'exam' ? t('{title}, {time}', { title: d.title, time }) : d.kind === 'todo' ? t('To-do: {title}', { title: d.title }) : t('{code}: {title}, due {time}', { code: shortName(d.subject!), title: d.title, time })
   const open = () => openDue(ui, d)
   return (
     <div data-key={d.key} role="button" tabIndex={0} aria-label={d.done ? `${label}, ${t('done')}` : label} title={label} className={cx('due', dueClass(d), drag.dragging === d.key && 'dragging')} style={{ ...dueColor(d), ...place }} onPointerDown={(e) => drag.startDue(e, d)} onClick={(e) => e.detail === 0 && e.target === e.currentTarget && open()} onKeyDown={itemKeys(open, d.kind !== 'exam' ? () => tickDue(dispatch, d) : undefined)}>
@@ -101,7 +102,7 @@ export function DueChip({ d, place, drag }: { d: Due; place: React.CSSProperties
         {d.subject && <ClassMark s={d.subject} plain />}
         {d.kind === 'exam' ? (
           <>
-            {d.subject!.code}
+            {shortName(d.subject!)}
             <span className="due-word"> {t('exam')}</span>
           </>
         ) : (

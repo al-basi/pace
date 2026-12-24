@@ -1,6 +1,7 @@
 // Finds things by what is written in them: notes, to-dos, hand-ins, classes,
 // events and announcements. Every word has to match, in any order.
 
+import { fullName } from './subjects'
 import { fold, joinedHit, wordHit, wordsIn } from './desk'
 import { pageName } from './pages'
 import { bareLine } from './paper'
@@ -57,13 +58,13 @@ export function search(query: string, { doc, occurrences, announcements = [], no
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (!words.length) return []
   const hits: Hit[] = []
-  const className = new Map(doc.subjects.map((s) => [s.id, `${s.code} ${s.name}`]))
+  const className = new Map(doc.subjects.map((s) => [s.id, [s.alias, s.code, s.name].filter(Boolean).join(' ')]))
   const add = (hit: Hit) => hit.score > 0 && hits.push(hit)
 
   for (const s of doc.subjects) {
     // The name of a class finds the class first, then what belongs to it.
-    const score = Math.max(rate(words, s.code, s.name), rate(words, s.name, s.code))
-    add({ kind: 'class', id: s.id, title: s.name || s.code, subjectId: s.id, score: score && score + (s.archived ? 0 : 1.5) })
+    const score = Math.max(rate(words, s.code, s.name), rate(words, s.name, s.code), s.alias ? rate(words, s.alias, `${s.code} ${s.name}`) : 0)
+    add({ kind: 'class', id: s.id, title: fullName(s), subjectId: s.id, score: score && score + (s.archived ? 0 : 1.5) })
     if (s.examAt && !s.archived) add({ kind: 'exam', id: s.id, title: 'Exam', subjectId: s.id, at: s.examAt, score: rate(words, 'Exam', className.get(s.id)) - (s.examAt < now ? 0.6 : 0) })
     for (const d of s.deadlines) add({ kind: 'handIn', id: d.id, title: d.title, subjectId: s.id, at: d.dueAt, done: !!d.done, score: rate(words, d.title, className.get(s.id)) - (d.done ? 0.5 : 0) })
   }
@@ -90,10 +91,10 @@ export function search(query: string, { doc, occurrences, announcements = [], no
   const answer = (o: Occurrence) => {
     const about = `${o.location ?? ''} ${className.get(o.subjectId ?? '') ?? ''}`
     // The line of its notes is shown only for a word that is nowhere else in the answer.
-    const seen = fold(`${o.title} ${about}`)
+    const seen = fold(`${o.label} ${about}`)
     const line = o.notes && lineWith(o.notes, words.filter((w) => !seen.includes(w)))
-    const score = rate(words, o.title, `${about} ${o.notes ?? ''}`) - (o.end <= now ? 0.6 : 0)
-    return { line, hit: { kind: 'event', id: o.key, title: o.title, ...(line ? { text: bareLine(line) } : {}), subjectId: o.subjectId, at: o.start, allDay: o.allDay, color: o.color, score } satisfies Hit }
+    const score = rate(words, o.label, `${about} ${o.notes ?? ''}`) - (o.end <= now ? 0.6 : 0)
+    return { line, hit: { kind: 'event', id: o.key, title: o.label, ...(line ? { text: bareLine(line) } : {}), subjectId: o.subjectId, at: o.start, allDay: o.allDay, color: o.color, score } satisfies Hit }
   }
   // What was written on one time of it is found on that time, or it could not be found at all.
   const said = new Set<string>()

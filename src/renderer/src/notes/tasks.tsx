@@ -1,5 +1,6 @@
 // One line of a to-do list. Clicking its text opens it for editing: words, class, day, and time set aside.
 
+import { shortName, fullName } from '../../../core/subjects'
 import { CalendarClock, CalendarPlus, FileUp, NotebookPen, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { findNotes } from '../../../core/desk'
@@ -39,7 +40,7 @@ export function ClassSelect({ value, onChange }: { value?: string; onChange(id: 
       <option value="">{t('No class')}</option>
       {subjects.map((s) => (
         <option key={s.id} value={s.id}>
-          {s.name || s.code}
+          {fullName(s)}
         </option>
       ))}
     </select>
@@ -47,9 +48,9 @@ export function ClassSelect({ value, onChange }: { value?: string; onChange(id: 
 }
 
 export const ClassTag = ({ s, mark }: { s: Subject; mark?: boolean }) => (
-  <span className={cx('class-tag', mark && 'mark')} style={colorVar(s.color)} title={s.name || s.code}>
+  <span className={cx('class-tag', mark && 'mark')} style={colorVar(s.color)} title={fullName(s)}>
     <ClassMark s={s} size={16} plain />
-    {!mark && <span>{s.code}</span>}
+    {!mark && <span>{shortName(s)}</span>}
   </span>
 )
 

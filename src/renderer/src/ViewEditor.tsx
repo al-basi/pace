@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { shortTitle } from '../../core/subjects'
+import { shortName, shortTitle } from '../../core/subjects'
 import { WEEKDAYS, dayKey, fmtDayShort, fmtTime } from '../../core/time'
 import type { Category, LectureSlot, SavedView, Subject } from '../../core/types'
 import { newId } from '../../core/util'
@@ -95,11 +95,11 @@ export function ViewEditor({ id, onClose }: { id: string; onClose(): void }) {
                     <input type="checkbox" checked={on} onChange={() => setHideClasses(flip(hideClasses, s.id))} />
                     <ClassMark s={s} size={22} />
                     <span>
-                      <b>{s.code}</b> {s.name !== s.code && s.name}
+                      <b>{shortName(s)}</b> {s.alias ? s.code : s.name !== s.code && s.name}
                     </span>
                   </label>
                   {list.length > 0 && (
-                    <button type="button" className="view-more" aria-expanded={open === s.id} aria-label={[t('Lectures in {code}', { code: s.code }), less && t('{n} hidden', { n: less })].filter(Boolean).join(', ')} onClick={() => setOpen(open === s.id ? '' : s.id)}>
+                    <button type="button" className="view-more" aria-expanded={open === s.id} aria-label={[t('Lectures in {code}', { code: shortName(s) }), less && t('{n} hidden', { n: less })].filter(Boolean).join(', ')} onClick={() => setOpen(open === s.id ? '' : s.id)}>
                       {less ? t('{n} hidden', { n: less }) : t('Lectures')} <ChevronDown size={14} />
                     </button>
                   )}

@@ -57,6 +57,33 @@ export function shortTitle(title: string, subject: Pick<Subject, 'code' | 'name'
   return after && hasWord(`${before} ${after}`, subject.code) ? `${before} ${after}`.trim().replace(/^\(([^)]*)\)/, '$1') : title
 }
 
+type Named = Pick<Subject, 'code' | 'name' | 'alias'>
+
+/** What a class is called where room is short. */
+export function shortName(s: Named): string
+export function shortName(s: Named | null | undefined): string | undefined
+export function shortName(s: Named | null | undefined): string | undefined {
+  return s ? s.alias || s.code : undefined
+}
+
+/** What a class is called where there is room. */
+export const fullName = (s: Named): string => s.alias || s.name || s.code
+
+/** The title as it is shown: "MATH2100 Calculus 3 - Lecture" is "Calc - Lecture" to a student who calls it that. */
+export function labelFor(title: string, s: (Named & Pick<Subject, 'rule'>) | undefined): string {
+  if (!s?.alias) return title
+  const short = shortTitle(title, s)
+  for (const word of [s.code, ...s.rule.match, s.name]) {
+    if (!word.trim()) continue
+    const found = new RegExp(`(?<![\\p{L}\\p{N}])${word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu')
+    if (found.test(short)) return short.replace(found, () => s.alias!)
+  }
+  return title
+}
+
+/** The label where room is short. */
+export const shortLabel = (o: Pick<Occurrence, 'title' | 'label'>, s: Named | undefined): string => (s?.alias ? o.label : shortTitle(o.title, s))
+
 export function defaultRule(code: string): SubjectRule {
   return { calendarIds: [], match: code ? [code] : [], lectureWords: [], excludeWords: [], countUnlabeled: false }
 }
@@ -70,8 +97,12 @@ export function matchesSubject(subject: Subject, calendarId: string, text: strin
   return terms.some((m) => hasWord(text, m))
 }
 
+/** "Calc with Sam" is about the class called Calc, unless it names the code of another one. */
+const byAlias = (subjects: Subject[], calendarId: string, text: string): Subject | undefined =>
+  subjects.find((s) => s.alias && !s.archived && (!s.rule.calendarIds.length || s.rule.calendarIds.includes(calendarId)) && hasWord(text, s.alias) && !findCourseCodes(text).length)
+
 export function findSubject(subjects: Subject[], calendarId: string, text: string): Subject | undefined {
-  return subjects.find((s) => matchesSubject(s, calendarId, text))
+  return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? byAlias(subjects, calendarId, text)
 }
 
 /** Category of an event that belongs to `subject` (or to no subject). */

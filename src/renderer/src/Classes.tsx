@@ -1,6 +1,7 @@
 // One column per class: when it meets, what is left to review and to do, and
 // what was written down about it.
 
+import { shortName, fullName } from '../../core/subjects'
 import { GraduationCap, GripVertical, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { noteGroups, notePreview, taskGroups } from '../../core/notes'
@@ -68,17 +69,17 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
   const examDays = s.examAt ? diffDays(today, dayKey(s.examAt, tz)) : null
 
   return (
-    <section className={cx('class glass', held && 'held')} style={colorVar(s.color)} aria-label={s.name || s.code} data-item={s.id}>
+    <section className={cx('class glass', held && 'held')} style={colorVar(s.color)} aria-label={fullName(s)} data-item={s.id}>
       <header className="class-top" onPointerDown={onGrab}>
         <button type="button" className="class-head" onClick={() => ui.openSubject(s.id)} title={t('Open this class')}>
           <ClassMark s={s} size={48} />
           <span>
-            <b>{s.name || s.code}</b>
-            {s.name && <span>{s.code}</span>}
+            <b>{fullName(s)}</b>
+            {(s.alias || s.name) && <span>{s.code}</span>}
           </span>
         </button>
         {onGrab && (
-          <button type="button" className="class-grip" aria-label={t('Move {code}', { code: s.code })} title={t('Drag to move, or use the arrow keys')} onKeyDown={onArrows}>
+          <button type="button" className="class-grip" aria-label={t('Move {code}', { code: shortName(s) })} title={t('Drag to move, or use the arrow keys')} onKeyDown={onArrows}>
             <GripVertical size={16} />
           </button>
         )}
@@ -190,7 +191,7 @@ function ToDo({ s }: { s: Subject }) {
     <div className="class-todo task-group">
       <h3>
         {t('To do')}
-        <button ref={add} type="button" className="class-add" aria-label={t('Add a hand-in to {code}', { code: s.code })} title={t('Add a hand-in')} aria-expanded={adding} onClick={() => setAdding(!adding)}>
+        <button ref={add} type="button" className="class-add" aria-label={t('Add a hand-in to {code}', { code: shortName(s) })} title={t('Add a hand-in')} aria-expanded={adding} onClick={() => setAdding(!adding)}>
           <Plus size={16} />
         </button>
       </h3>

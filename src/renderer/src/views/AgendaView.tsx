@@ -1,3 +1,4 @@
+import { shortName } from '../../../core/subjects'
 import { MapPin } from 'lucide-react'
 import { useMemo, useRef } from 'react'
 import { addDays, dayKey, dayStart, diffDays, fmtDayLong } from '../../../core/time'
@@ -74,7 +75,7 @@ export function AgendaView() {
                       {d.subject && <ClassMark s={d.subject} plain />}
                       {d.title}
                     </span>
-                    {d.subject && <span className="agenda-cal">{d.subject.code}</span>}
+                    {d.subject && <span className="agenda-cal">{shortName(d.subject)}</span>}
                   </button>
                 </li>
               ))}
@@ -93,7 +94,7 @@ export function AgendaView() {
                       <span className="agenda-bar" />
                       <span className="agenda-title">
                         {subject && <ClassMark s={subject} plain />}
-                        {o.title}
+                        {o.label}
                       </span>
                       {o.location && (
                         <span className="agenda-loc">
@@ -101,7 +102,7 @@ export function AgendaView() {
                           {o.location}
                         </span>
                       )}
-                      <span className="agenda-cal">{subject?.code ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</span>
+                      <span className="agenda-cal">{shortName(subject) ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</span>
                     </button>
                   </li>
                 )

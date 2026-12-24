@@ -5,7 +5,7 @@ import { attended, guessMoments, nextOf, type NextOf } from '../../core/moments'
 import { buildOccurrences, localEventTimes, termStartOf } from '../../core/occurrences'
 import { previewEvent } from '../../core/proposals'
 import type { Action } from '../../core/reducer'
-import { subjectStats, type SubjectStats } from '../../core/subjects'
+import { subjectStats, type SubjectStats, labelFor } from '../../core/subjects'
 import { DAY, dayKey } from '../../core/time'
 import type { Calendar, Change, Doc, Feeds, LocalEvent, Moment, Occurrence, Proposal, SavedView, Settings, Subject } from '../../core/types'
 import type { UpdateView } from '../../core/update'
@@ -300,6 +300,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           calendarId: ev.calendarId,
           calendarName: ev.calendarName,
           title: ev.title,
+          label: labelFor(ev.title, subject),
           ...localEventTimes(ev, tz),
           allDay: !!ev.allDay,
           notes: ev.notes,

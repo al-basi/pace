@@ -1,5 +1,6 @@
 // The one line everything goes in through. It says how it understood the words before they are saved.
 
+import { shortName } from '../../../core/subjects'
 import { CalendarDays, Milestone, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { hasTopic, readThought, thoughtAction, type Thought } from '../../../core/notes'
@@ -85,7 +86,7 @@ export function CaptureLine({ subject, topic, autoFocus, subjects, pages, made, 
           <span>
             <ClassTag s={target} />
             {guessed && (
-              <IconButton label={t('Not about {code}', { code: guessed.code })} onClick={() => (setRefused(true), field.current?.focus())}>
+              <IconButton label={t('Not about {code}', { code: shortName(guessed) })} onClick={() => (setRefused(true), field.current?.focus())}>
                 <X size={13} />
               </IconButton>
             )}

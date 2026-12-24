@@ -3,7 +3,7 @@
 
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { defaultRule, matchesSubject } from '../../../core/subjects'
+import { defaultRule, matchesSubject, shortName, fullName } from '../../../core/subjects'
 import type { Subject, SubjectRule } from '../../../core/types'
 import { newId, pickColor } from '../../../core/util'
 import { ClassMark } from '../ClassMark'
@@ -45,12 +45,12 @@ export function SubjectsTab({ initial }: { initial?: string }) {
         <div key={s.id} className={cx('set-row set-item set-class', s.archived && 'archived')}>
           <button type="button" onClick={() => setSelected(s.id)}>
             <ClassMark s={s} />
-            <span className="set-name">{s.name || s.code}</span>
-            <span className="set-about">{s.archived ? t('Archived') : s.name && s.code}</span>
+            <span className="set-name">{fullName(s)}</span>
+            <span className="set-about">{s.archived ? t('Archived') : (s.alias || s.name) && s.code}</span>
             <ChevronRight size={16} />
           </button>
           <Menu
-            label={t('More for {name}', { name: s.code })}
+            label={t('More for {name}', { name: shortName(s) })}
             items={[
               { label: t('Move up'), disabled: i === 0, onSelect: () => dispatch({ type: 'subject/move', id: s.id, to: i - 1 }) },
               { label: t('Move down'), disabled: i === doc.subjects.length - 1, onSelect: () => dispatch({ type: 'subject/move', id: s.id, to: i + 1 }) },
@@ -99,7 +99,7 @@ function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): voi
       </button>
       <header>
         <ClassIconButton s={s} size={48} />
-        <CommitInput className="set-title" value={s.name} onCommit={(v) => update({ name: v.trim() })} placeholder={t('Name')} aria-label={t('Name')} />
+        <CommitInput className="set-title" value={s.alias ?? ''} onCommit={(v) => update({ alias: v.trim() || undefined })} placeholder={s.name || s.code} aria-label={t('What you call it')} title={t('What you call it')} />
       </header>
       <Group>
         <Row label={t('Code')}>
@@ -116,6 +116,9 @@ function SubjectEditor({ subject: s, onBack }: { subject: Subject; onBack(): voi
             autoFocus={s.code === 'NEW101'}
             onFocus={(e) => s.code === 'NEW101' && e.currentTarget.select()}
           />
+        </Row>
+        <Row label={t('Name')}>
+          <CommitInput value={s.name} onCommit={(v) => update({ name: v.trim() })} placeholder={t('Name')} aria-label={t('Name')} />
         </Row>
         <Row label={t('Colour')}>
           <ColorDot value={s.color} label={t('Colour')} onChange={(color) => update({ color })} />

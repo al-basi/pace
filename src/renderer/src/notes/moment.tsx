@@ -1,6 +1,7 @@
 // What a to-do waits for, as it is shown: "Exercise class, Wednesday". While a line is written
 // it is a guess with a cross on it. Once kept, it says why the to-do stands on that day.
 
+import { shortName } from '../../../core/subjects'
 import { CalendarClock, X } from 'lucide-react'
 import { useState } from 'react'
 import { goneName, keyOf, momentName } from '../../../core/moments'
@@ -77,7 +78,7 @@ export function MomentGuess({ guess, onDone }: { guess: ReturnType<typeof useMom
   return guess.choices.map((m) => (
     <button key={keyOf(m)} type="button" className="new-moment choice" onClick={() => (guess.pick(m), onDone())}>
       {which(m) && <ClassMark s={which(m)!} size={16} plain />}
-      <span>{[which(m)?.code || which(m)?.name, line(m)].filter(Boolean).join(' ')}</span>
+      <span>{[shortName(which(m)) || which(m)?.name, line(m)].filter(Boolean).join(' ')}</span>
     </button>
   ))
 }

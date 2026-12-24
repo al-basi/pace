@@ -1,3 +1,4 @@
+import { fullName } from '../../core/subjects'
 import { Canvas } from './canvas/Canvas'
 import { CalendarPlus, FlaskConical, Rss } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -146,7 +147,7 @@ export function App() {
   const cameFrom = useRef<() => Back>(() => ({ label: t('Desk'), go: () => setNoteFocus(null) }))
   cameFrom.current = () => {
     const s = doc.subjects.find((x) => overlay?.kind === 'subject' && x.id === overlay.id)
-    if (s) return { label: s.name || s.code, go: () => setOverlay({ kind: 'subject', id: s.id }) }
+    if (s) return { label: fullName(s), go: () => setOverlay({ kind: 'subject', id: s.id }) }
     const name = { dashboard: 'Home', calendar: 'Calendar', classes: 'Classes', canvas: 'Canvas', notes: 'Desk' }[screen]
     return { label: t(name), go: () => (setNoteFocus(null), screen !== 'notes' && dispatch({ type: 'ui/update', patch: { screen } })) }
   }

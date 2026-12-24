@@ -84,7 +84,7 @@ function comingUp(doc: Doc, all: Occurrence[], now: number, end: string): Coming
   const away = new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id))
   const listed = all
     .filter((o) => o.category === 'exam' && !o.done && visible.has(o.calendarId) && !away.has(o.subjectId!))
-    .map((o): ComingItem => ({ kind: 'exam', id: o.key, title: o.title, day: dayKey(o.start, tz), at: o.allDay ? undefined : o.start, subject: active.find((s) => s.id === o.subjectId), key: o.key }))
+    .map((o): ComingItem => ({ kind: 'exam', id: o.key, title: o.label, day: dayKey(o.start, tz), at: o.allDay ? undefined : o.start, subject: active.find((s) => s.id === o.subjectId), key: o.key }))
     .filter((x) => !x.subject || !known.has(x.subject.id + x.day))
   const handIns = active.flatMap((s) => s.deadlines.filter((d) => !d.done).map((d): ComingItem => ({ kind: 'handIn', id: d.id, title: d.title, day: dayKey(d.dueAt, tz), at: d.dueAt, subject: s })))
   const todos = doc.todos.flatMap((x): ComingItem[] => (x.dueOn && !x.doneAt ? [{ kind: 'todo', id: x.id, title: x.title, day: x.dueOn, subject: active.find((s) => s.id === x.subjectId) }] : []))

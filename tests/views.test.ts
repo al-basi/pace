@@ -19,7 +19,7 @@ const lectures = (list: Occurrence[]) => list.filter((o) => o.subjectId === math
 
 const made = (title: string, start: string, more: Partial<Occurrence> = {}): Occurrence => {
   const at = Date.parse(start)
-  return { key: `${title}${start}`, source: 'feed', calendarId: 'c', title, start: at, end: at + 36e5, allDay: false, done: false, subjectId: math.id, category: 'exercise', color: '', ...more }
+  return { key: `${title}${start}`, source: 'feed', calendarId: 'c', title, label: title, start: at, end: at + 36e5, allDay: false, done: false, subjectId: math.id, category: 'exercise', color: '', ...more }
 }
 
 describe('what a view shows', () => {

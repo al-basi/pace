@@ -82,7 +82,7 @@ function kinds(occurrences: Occurrence[], subjects: Subject[], now: number): Kin
     const s = o.subjectId ? subjects.find((x) => x.id === o.subjectId) : undefined
     const key = s ? `${s.id} ${o.category} ${fold(o.title)}` : `${o.calendarId} ${fold(o.title)}`
     if (out.has(key)) continue
-    const own = new Set(s ? wordsIn(`${s.code} ${s.name}`) : [])
+    const own = new Set(s ? wordsIn(`${s.alias ?? ''} ${s.code} ${s.name}`) : [])
     // Groups, rooms and what stands in brackets are not what anybody calls it.
     const words = wordsIn(shortTitle(o.title, s).replace(/\([^)]*\)/g, ' ')).filter((w) => !own.has(w) && !/\d/.test(w))
     if (!words.length) continue

@@ -3,7 +3,7 @@
 
 import type { Calendar, Doc, Feeds, LocalEvent, Occurrence, Subject } from './types'
 import { expandFeed, occurrenceKey, overlayKey, type RawOccurrence } from './feed'
-import { categorize, findSubject } from './subjects'
+import { categorize, findSubject, labelFor } from './subjects'
 import { dayStart, isDayKey } from './time'
 import { hiddenTitles } from './timetable'
 
@@ -25,6 +25,7 @@ function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: 
     calendarId: e.calendarId,
     eventId: e.id,
     title: e.title,
+    label: labelFor(e.title, subject),
     start,
     end,
     allDay: !!e.allDay,
@@ -51,6 +52,7 @@ function decorateFeed(raw: RawOccurrence, cal: Calendar, doc: Doc, byId: Map<str
     source: 'feed',
     calendarId: cal.id,
     title: raw.summary,
+    label: labelFor(raw.summary, subject),
     start: raw.start,
     end: raw.end,
     allDay: raw.allDay,

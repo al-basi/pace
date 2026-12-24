@@ -1,3 +1,4 @@
+import { shortName } from '../../core/subjects'
 import { ClassMark } from './ClassMark'
 import { AlertCircle, ChevronDown, Eye, EyeOff, Pencil, Plus, RefreshCw, Rss } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -149,7 +150,7 @@ export function Sidebar() {
                   <button type="button" onClick={() => ui.openSubject(s.id)} title={t('{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.held ?? 0 })}>
                     <ClassMark s={s} />
                     <span className="side-subject-text">
-                      <span className="side-name">{s.code}</span>
+                      <span className="side-name">{shortName(s)}</span>
                       <span className="side-sub">{s.name}</span>
                     </span>
                     {st && st.backlog.length > 0 ? <span className="side-debt">{st.backlog.length}</span> : st && st.held > 0 ? <span className="side-ok">✓</span> : null}

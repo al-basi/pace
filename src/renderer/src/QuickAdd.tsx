@@ -1,5 +1,6 @@
 // Type an event in plain words. The preview shows how it was understood before anything is added.
 
+import { shortName } from '../../core/subjects'
 import { CalendarPlus, EyeOff, Repeat, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { buildOccurrences } from '../../core/occurrences'
@@ -45,7 +46,7 @@ export function useQuickAdd(text: string, day?: string): { draft: Draft | null; 
     let hidden: string | undefined
     if (activeView && leavesOut(activeView, tz)(first)) hidden = t('Hidden by the view "{name}"', { name: activeView.name })
     else if (!activeView?.calendarIds && !calendar.visible) hidden = t('{name} is hidden', { name: calendar.name })
-    else if (subject?.hide?.includes(first.category)) hidden = t('{code} hides this type of event', { code: subject.code })
+    else if (subject?.hide?.includes(first.category)) hidden = t('{code} hides this type of event', { code: shortName(subject) })
     // The day panel shows its own day, weekend or not. So do day view and the list.
     else if (!doc.settings.showWeekends && ['week', 'month'].includes(doc.ui.view) && events.some((e, i) => (parsed.dates?.[i] ?? parsed.date) !== day && inWeekend(e))) hidden = t('Weekends are hidden')
     return { parsed, events, first, calendar, hidden }
@@ -108,7 +109,7 @@ export function QuickPreview({ draft: { parsed, events, first, calendar, hidden 
           {subject && (
             <span className="quick-class">
               <ClassMark s={subject} plain />
-              {subject.code}
+              {shortName(subject)}
             </span>
           )}
         </span>

@@ -2,7 +2,7 @@
 
 import { keepIds } from '../core/feed-ids'
 import { parseIcs } from '../core/ical'
-import { codesOf, notAsked, timetableLinks } from '../core/timetable'
+import { codesOf, nameLinks, notAsked, timetableLinks } from '../core/timetable'
 import type { FeedData, Subject } from '../core/types'
 
 export const USER_AGENT = 'Pace (study calendar)'
@@ -47,6 +47,22 @@ export async function fetchSchool(school: string, subjects: Subject[], today: st
   const fresh = keepIds({ events, fetchedAt: now, ...(timezone ? { timezone } : {}) }, last && { ...last, events: last.events.filter((e) => !held.has(e)) })
   const has = new Set(fresh.events.map((e) => e.uid))
   return { ...fresh, events: [...fresh.events, ...kept.filter((e) => !has.has(e.uid))] }
+}
+
+/** What the school calls the classes. The file with the lectures has only the codes. */
+export async function fetchNames(school: string, codes: string[], today: string, ask: typeof fetch = fetch): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  for (const url of nameLinks(school, today)) {
+    if (codes.every((c) => names.has(c))) break
+    const res = await ask(url, { signal: AbortSignal.timeout(25_000), headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } })
+    if (res.status >= 500) throw new Error(`The server answered ${res.status}.`)
+    const list: unknown = res.ok ? await res.json() : []
+    for (const c of Array.isArray(list) ? list : []) {
+      const [id, name] = [String(c?.id).toUpperCase(), typeof c?.name === 'string' ? c.name.trim().slice(0, 200) : '']
+      if (name && codes.includes(id) && !names.has(id)) names.set(id, name)
+    }
+  }
+  return names
 }
 
 export async function fetchFeed(url: string, now: number, ask: typeof fetch = fetch): Promise<FeedData> {

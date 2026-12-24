@@ -2,7 +2,7 @@
 // and in the month every event. The all-day row and the month use the same pieces.
 
 import { daysOf, fitLanes, isBar, layLanes, type Lane, type Span } from '../../../core/calendar-layout'
-import { shortTitle } from '../../../core/subjects'
+import { shortLabel } from '../../../core/subjects'
 import { diffDays, fmtDayShort, fmtTime } from '../../../core/time'
 import { setDone, useUi } from '../app-context'
 import { t } from '../i18n'
@@ -66,7 +66,7 @@ function EventChip({ occ: o, lane, place, drag }: { occ: ViewOcc; lane: Lane<Day
   const { doc, tz, affected, subjects, dispatch } = useStore()
   const ui = useUi()
   const leaving = o.eventId && affected.get(o.eventId)
-  const label = [o.title, whenText(o, tz, doc.settings.hour12), o.done && t('done'), o.ghost && t('proposed')].filter(Boolean).join(', ')
+  const label = [o.label, whenText(o, tz, doc.settings.hour12), o.done && t('done'), o.ghost && t('proposed')].filter(Boolean).join(', ')
   const stretch = isBar(o) && o.source === 'local'
   return (
     <div
@@ -83,7 +83,7 @@ function EventChip({ occ: o, lane, place, drag }: { occ: ViewOcc; lane: Lane<Day
       onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
     >
       {!o.allDay && <span className="mchip-time">{fmtTime(o.start, tz, doc.settings.hour12)}</span>}
-      <span className="mchip-title">{shortTitle(o.title, o.subjectId ? subjects.get(o.subjectId) : undefined)}</span>
+      <span className="mchip-title">{shortLabel(o, o.subjectId ? subjects.get(o.subjectId) : undefined)}</span>
       {stretch && !lane.before && <span className="grip first" onPointerDown={(e) => drag.start(e, o, 'first')} />}
       {stretch && !lane.after && <span className="grip last" onPointerDown={(e) => drag.start(e, o, 'last')} />}
     </div>

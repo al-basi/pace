@@ -1,5 +1,6 @@
 // What the school's Canvas has for the user: hand-ins, announcements and grades.
 
+import { shortName } from '../../../core/subjects'
 import { Check as CheckIcon, ChevronDown, ExternalLink, Star } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { classOf, gradeText, groupHandIns, isStarred, isUnread, plainName, starredAnnouncements, unreadAnnouncements, type CanvasAnnouncement, type CanvasCourse, type CanvasKind, type CanvasSnapshot, type CanvasView, type HandInGroup, type HandInRow } from '../../../core/canvas'
@@ -73,7 +74,7 @@ function CourseFilter({ snapshot, items, value, onChange }: { snapshot: CanvasSn
     <div className="cv-filter" role="group" aria-label={t('Show one course')}>
       {courses.map((c) => {
         const subject = classOf(c, doc)
-        const code = subject?.code ?? c.code
+        const code = shortName(subject) ?? c.code
         const on = c.id === value
         return (
           <button key={c.id} type="button" className={cx(value && !on && 'off')} aria-pressed={on} aria-label={code} title={on ? t('Show all courses') : t('Only {name}', { name: subject?.name || c.name })} onClick={() => onChange(on ? null : c.id)}>
@@ -154,7 +155,7 @@ function HandInItem({ row }: { row: HandInRow }) {
   const ui = useUi()
   const { handIn, course, subject, deadline, done } = row
   const state = stateOf(row)
-  const code = subject?.code ?? course.code
+  const code = shortName(subject) ?? course.code
   const day = dayKey(handIn.dueAt, tz)
   return (
     <li className={cx('cv-row', done && 'done')}>
@@ -275,7 +276,7 @@ function AnnouncementItem({ a, course }: { a: CanvasAnnouncement; course?: Canva
           }}
         >
           <b>{a.title}</b>
-          <span>{[subject?.code ?? course?.code, a.author, `${fmtDayShort(dayKey(a.postedAt, tz))}, ${fmtTime(a.postedAt, tz, doc.settings.hour12)}`].filter(Boolean).join(', ')}</span>
+          <span>{[shortName(subject) ?? course?.code, a.author, `${fmtDayShort(dayKey(a.postedAt, tz))}, ${fmtTime(a.postedAt, tz, doc.settings.hour12)}`].filter(Boolean).join(', ')}</span>
         </button>
         {unread && (
           <IconButton label={t('Mark {title} as read', { title: a.title })} className="cv-read" onClick={read}>
@@ -342,7 +343,7 @@ function Grades({ snapshot }: { snapshot: CanvasSnapshot }) {
               <span className="cv-main">
                 <b>{g.title}</b>
                 <span>
-                  {classOf(course, doc)?.code ?? course.code}, {fmtDayShort(dayKey(g.gradedAt, tz))}
+                  {shortName(classOf(course, doc)) ?? course.code}, {fmtDayShort(dayKey(g.gradedAt, tz))}
                 </span>
               </span>
               <b>{gradeText(g)}</b>
@@ -432,7 +433,7 @@ function CourseRow({ course, add, onHide }: { course: CanvasCourse; add?: ClassT
     <li className={cx('cv-row', !s && !add && 'open')}>
       <CourseMark course={course} subject={s} size={24} />
       <span className="cv-name" title={course.name}>
-        {s?.name || plainName(course) || course.name}
+        {s?.alias || s?.name || plainName(course) || course.name}
       </span>
       {s && (course.score !== undefined || course.grade) && (
         <span className="cv-score">
@@ -448,7 +449,7 @@ function CourseRow({ course, add, onHide }: { course: CanvasCourse; add?: ClassT
               .filter((x) => !x.archived || x.id === s?.id)
               .map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.code}
+                  {shortName(x)}
                 </option>
               ))}
             {!add && <option value={CREATE}>{t('Make a class')}</option>}

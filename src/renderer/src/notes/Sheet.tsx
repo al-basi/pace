@@ -4,6 +4,7 @@
 // A note whose first line is a heading is a page. Then the side holds its steps instead of the
 // notes that go with it, and what has been written about it stands under its own text.
 
+import { fullName } from '../../../core/subjects'
 import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Check as Tick, List, ListChecks, Link2, ListTodo, Milestone, Pin, PinOff, Plus, Presentation, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { lectureOf, relatedNotes, withEarlier, type Words as NoteWords } from '../../../core/desk'
@@ -242,13 +243,13 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           items={[
             ...doc.subjects
               .filter((s) => !s.archived)
-              .map((s) => ({ label: s.name || s.code, checked: s.id === note.subjectId, onSelect: () => update({ subjectId: s.id }) })),
+              .map((s) => ({ label: fullName(s), checked: s.id === note.subjectId, onSelect: () => update({ subjectId: s.id }) })),
             { label: t('No class'), checked: !subject, onSelect: () => update({ subjectId: undefined }) }
           ]}
         >
           {subject ? <ClassMark s={subject} size={26} /> : <span className="class-mark loose" />}
           <span className="beside-who">
-            <b>{subject ? subject.name || subject.code : t('No class')}</b>
+            <b>{subject ? fullName(subject) : t('No class')}</b>
             {left >= 0 && <small>{t('Exam in {n} days', { n: left })}</small>}
           </span>
           <ChevronDown size={14} />

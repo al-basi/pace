@@ -95,7 +95,7 @@ Your calendar lives in the app's data folder (Settings, Data and templates, "Sho
 
 Saving is automatic and atomic. The previous save is kept as `pace.json.bak`, a snapshot is taken once a day (ten are kept) and before every restore. A file that cannot be read is moved aside, never overwritten, and the newest readable backup is loaded instead. "Export backup" writes everything to one JSON file; "Restore from backup" validates the file completely before it replaces anything.
 
-The only network traffic is fetching the calendars you subscribe to (your school's timetable is asked for by class code, with nothing about you), reading your school's Canvas if you connect it, asking GitHub for a newer version (this can be switched off), and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background pictures are kept one folder up, outside `data`, and are not in backups.
+The only network traffic is fetching the calendars you subscribe to (your school's timetable is asked for by class code, with nothing about you, and the names come from its list of all classes), reading your school's Canvas if you connect it, asking GitHub for a newer version (this can be switched off), and what the assistant sends to OpenAI or your AI tool sends to its provider. Your ChatGPT sign-in, Canvas login and background pictures are kept one folder up, outside `data`, and are not in backups.
 
 ## How the code is organised
 

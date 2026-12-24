@@ -107,6 +107,7 @@ function subject(v: unknown): Subject | null {
     id: str(v.id),
     code,
     name: str(v.name),
+    alias: str(v.alias).trim() || undefined,
     color: isHexColor(v.color) ? v.color : '#3D6BFF',
     icon: readClassIcon(v.icon, v.emoji),
     examAt: optNum(v.examAt),

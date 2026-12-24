@@ -20,7 +20,7 @@ const lecture = (subjectId: string, start: number, end: number, key = `k${start}
   key,
   source: 'feed',
   calendarId: 'c',
-  title: 'Lecture',
+  title: 'Lecture', label: 'Lecture',
   start,
   end,
   allDay: false,

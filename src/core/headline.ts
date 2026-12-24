@@ -1,5 +1,6 @@
 // The one sentence at the top of each screen: a fact in bold, then what follows from it.
 
+import { shortName } from './subjects'
 import type { NextOf } from './moments'
 import { taskGroups } from './notes'
 import type { Doc, Occurrence, Subject } from './types'
@@ -30,7 +31,7 @@ function examSoon(subjects: Subject[], now: number, tz: string): { code: string;
   const next = subjects
     .filter((s): s is Subject & { examAt: number } => !s.archived && s.examAt !== undefined && [0, 1].includes(diffDays(dayKey(now, tz), dayKey(s.examAt, tz))))
     .sort((a, b) => a.examAt - b.examAt)[0]
-  return next ? { code: next.code, when: whenDay(next.examAt, now, tz) } : null
+  return next ? { code: shortName(next), when: whenDay(next.examAt, now, tz) } : null
 }
 
 /** "today", "tomorrow", "on Friday", or a date once it is a week away. */
@@ -62,7 +63,7 @@ export function homeHeadline(occurrences: Occurrence[], subjects: Subject[], now
   if (late) return { fact, next: late }
   if (due) return { fact, next: `${due.title} is due ${whenDay(due.dueAt, now, tz)}.` }
   const upcoming = occurrences.filter((o) => !o.allDay && o.start > now).sort((a, b) => a.start - b.start)[0]
-  return { fact, next: upcoming ? `${upcoming.title} is ${whenDay(upcoming.start, now, tz)}.` : 'The calendar is clear.' }
+  return { fact, next: upcoming ? `${upcoming.label} is ${whenDay(upcoming.start, now, tz)}.` : 'The calendar is clear.' }
 }
 
 export function classesHeadline(subjects: Subject[], now: number, tz: string): { fact: string; next: string } {

@@ -1,6 +1,7 @@
 // One day in a side panel: tick things off, open an event, add something
 // quickly. The rest of the screen steps back while it is open.
 
+import { shortName, fullName } from '../../core/subjects'
 import { ClassMark } from './ClassMark'
 import { ArrowUpRight, MapPin, Plus, X } from 'lucide-react'
 import { useState } from 'react'
@@ -67,7 +68,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
                 </span>
                 <span className="peek-meta">
                   {dueWhen(d, tz, doc.settings.hour12)}
-                  {d.subject && <em>{d.kind === 'exam' ? d.subject.name : d.subject.code}</em>}
+                  {d.subject && <em>{d.kind === 'exam' ? fullName(d.subject) : shortName(d.subject)}</em>}
                 </span>
               </button>
             </li>
@@ -80,7 +81,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
                 <button type="button" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())} onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}>
                   <span className="peek-title">
                     {subject && <ClassMark s={subject} plain />}
-                    {o.title}
+                    {o.label}
                   </span>
                   <span className="peek-meta">
                     {whenText(o, tz, doc.settings.hour12)}
@@ -89,7 +90,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
                         <MapPin size={11} /> {o.location}
                       </>
                     )}
-                    <em>{subject?.code ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</em>
+                    <em>{shortName(subject) ?? calendars.get(o.calendarId)?.name ?? o.calendarName}</em>
                   </span>
                 </button>
               </li>

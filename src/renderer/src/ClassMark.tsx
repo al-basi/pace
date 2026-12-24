@@ -1,5 +1,6 @@
 // The mark a class is recognised by: its symbol, emoji, picture or letters, on its colour.
 
+import { shortName } from '../../core/subjects'
 import { Atom, Binary, BookOpen, Bot, Brain, Building2, Camera, ChartLine, CircuitBoard, CodeXml, Cog, Coins, Cpu, Database, Dices, Dna, Dumbbell, FlaskConical, Gamepad2, Globe, Handshake, HeartPulse, Landmark, Languages, Leaf, Lightbulb, Magnet, Microscope, Mountain, Music, Network, Palette, PenTool, Pi, Plane, Radio, Rocket, Ruler, Scale, Shield, Ship, Sigma, SquareFunction, Telescope, Terminal, Thermometer, Users, Waves, Wind, Wrench, Zap } from 'lucide-react'
 import { classIcon, classLetters, type Glyph } from '../../core/class-icon'
 import type { Subject } from '../../core/types'
@@ -14,14 +15,14 @@ export const GLYPH_ICONS: Record<Glyph, typeof Atom> = {
 }
 
 /** `plain` draws only the symbol in the colour of the text around it, for tight places. */
-export function ClassMark({ s, size = 28, plain }: { s: Pick<Subject, 'code' | 'name' | 'color' | 'icon'>; size?: number; plain?: boolean }) {
+export function ClassMark({ s, size = 28, plain }: { s: Pick<Subject, 'code' | 'name' | 'alias' | 'color' | 'icon'>; size?: number; plain?: boolean }) {
   const icon = classIcon(s)
   // Letters repeat the code that stands next to it, so in tight places they say nothing.
   if (plain && icon.kind === 'letters') return null
   const Glyph = icon.kind === 'glyph' ? GLYPH_ICONS[icon.name] : null
   return (
     <span className={cx('class-mark', plain && 'plain', icon.kind, icon.kind === 'picture' && icon.plate && `plate-${icon.plate}`)} style={{ ...colorVar(s.color), '--mark': plain ? '1.15em' : `${size}px`, '--mark-ink': inkOn(s.color) } as React.CSSProperties} aria-hidden="true">
-      {Glyph ? <Glyph /> : icon.kind === 'picture' ? <img src={icon.dataUrl} alt="" /> : icon.kind === 'emoji' ? icon.value : classLetters(s.code)}
+      {Glyph ? <Glyph /> : icon.kind === 'picture' ? <img src={icon.dataUrl} alt="" /> : icon.kind === 'emoji' ? icon.value : classLetters(shortName(s))}
     </span>
   )
 }
