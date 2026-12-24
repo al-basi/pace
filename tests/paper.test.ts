@@ -425,3 +425,8 @@ describe('marks a line can wear', () => {
     expect(setMark(readLine('- a'), 'list').shift).toBe(0)
   })
 })
+
+it('never folds away a link that has no words', () => {
+  for (const s of ['[](https://a.b)', 'see [](https://a.b) here', '[ ](https://a.b)']) expect(bare(s)).toBe(s)
+  expect(bare('see [the notes](https://a.b)')).toBe('see the notes')
+})
