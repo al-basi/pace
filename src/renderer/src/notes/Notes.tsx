@@ -119,7 +119,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   // and stand side by side, so a short desk still holds more than one note. The paper and a large
   // card together take about 400 px, so under that much again there is no room for a second row.
   const grand = room.height >= 560
-  const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0)
+  const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0, columns === 3 ? pagesTall(shownPages) : 0)
 
   const act: CardActions = {
     open: (note, from) => setOpen({ id: note.id, from }),
@@ -264,10 +264,13 @@ const UNDER_LEAD = 430
 /** The lines of a note a card shows, past which it stops growing (`-webkit-line-clamp` in notes.css). */
 const LINES = 7
 
-/** Fills the columns one card at a time, always the one standing lowest. The first is the one beside. */
-function spreadOut(list: DeskNote[], columns: number, head: number): DeskNote[][] {
+/**
+ * Fills the columns one card at a time, always the one standing lowest. The first is the one
+ * beside, which starts under the block of pages when there is one.
+ */
+function spreadOut(list: DeskNote[], columns: number, head: number, side: number): DeskNote[][] {
   const out: DeskNote[][] = Array.from({ length: columns }, () => [])
-  const tall = out.map((_, i) => (columns === 3 && i === 0 ? 0 : head))
+  const tall = out.map((_, i) => (columns === 3 && i === 0 ? side : head))
   for (const x of list) {
     const i = tall.indexOf(Math.min(...tall))
     out[i].push(x)
@@ -333,6 +336,16 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
 
 /** Pages worth a row before the rest fold away. Past this the block would be the desk. */
 const PAGES_SHOWN = 4
+
+/**
+ * About how far down the block of pages reaches, so the cards beside it start under it and not
+ * behind it. A row with a next step takes two lines, one without takes one.
+ */
+function pagesTall(rows: DeskPage[]): number {
+  if (!rows.length) return 0
+  const shown = rows.slice(0, PAGES_SHOWN)
+  return 62 + shown.reduce((h, r) => h + (r.next ? 52 : 33), 0) + (rows.length > shown.length ? 34 : 0)
+}
 
 /**
  * The plans that are running, at the top of the right column: the name, how far it has come,

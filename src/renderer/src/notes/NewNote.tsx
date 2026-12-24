@@ -17,7 +17,7 @@ import { Paper, type PaperHandle } from './Paper'
 import { dayText } from './tasks'
 
 /** What a first day looks like: three lines, and what each becomes. */
-const TRIES = ['Room 214 on Thursday, not 112', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
+const TRIES = ['# Exchange next autumn', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
 
 /**
  * A half-written thought waits where it was left. Changing screen takes the paper off the page and
