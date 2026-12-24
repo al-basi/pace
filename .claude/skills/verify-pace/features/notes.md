@@ -9,6 +9,9 @@ The desk lays out what is worth looking at now. One paper at the top takes notes
 - `sheet` opens one note large, with its class, where it came from, when to bring it back, and what goes with it.
 - `topic` groups what has the same `#topic`.
 - `list` has boxes to tick inside a note, on the desk and on the sheet.
+- `markdown` shows what is written as what it means, while it is written: `# ` to `### ` headings, `**bold**`, `*italic*`,
+  `_italic_`, `~~struck~~`, `` `code` ``, `[words](address)`, `> ` quotes, `1. ` numbered lists, `---` a line across, and
+  Tab to step a list in. The text itself stays plain markdown, character for character.
 - `come-back` shows a note again on a day.
 - `piles` are one per class, plus everything else, and narrow the desk to one.
 - `anywhere` opens the same line in a small window while another program is in front.
@@ -27,6 +30,7 @@ Preconditions: a fresh build, and the demo week (`--demo`).
 
 ```sh
 npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/notes.cjs --demo
+npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/paper.cjs --demo
 node .claude/skills/verify-pace/check.cjs notes
 ```
 
@@ -37,6 +41,12 @@ node .claude/skills/verify-pace/check.cjs notes
 - **Find.** `.finder input` in the header for notes; `key('k', 'control')` then `.find .quick-option` for everything.
 - **Anywhere.** Switch it on in the settings, call `shortcuts['Alt+Shift+N']()`, and drive the small window with `const small = await other()`.
 - **Proof.** `doc().notes` and `doc().todos`, then find the same item through the field.
+- **Markdown.** Type the mark and its space with char events, then read `.paper-write` back: a line wears `pl-head pl-h2`,
+  `pl-quote`, `pl-number` (with `data-n`, the number it is drawn with), `pl-rule`, `pl-list`, `pl-tick`, and `pl-in1` to
+  `pl-in4` for how far it stands in. The marks inside a line are `span.pl-mark` under `strong.pl-bold`, `em.pl-italic`,
+  `s.pl-strike`, `code.pl-code` or `span.pl-link`; a mark is `display: none` unless the caret stands in that piece, where
+  it also wears `pl-seen`. A note that is only read uses `nl-head nl-h1`, `nl-quote`, `nl-number`, `nl-rule` and `li`.
+  Always check `doc().notes` as well: what is drawn may never change what is stored.
 
 ## Gotchas
 
@@ -45,5 +55,14 @@ node .claude/skills/verify-pace/check.cjs notes
 - A class can be guessed from the text. The small x in `.new-read` refuses it.
 - A whole sitting on the sheet is one step of undo: the note is written once, when the sheet closes.
 - Ticking a line on a card shows no message on purpose, and does not open the note. Undo still works.
+- A mark takes shape only once it is closed and only at the place it belongs: `#topic` is a topic, `>word` is an arrow,
+  `snake_case` is one word, `2 * 3` is arithmetic, and `1995. I was born` keeps its full stop.
+- The numbers beside a list are counted for the run the line stands in, not taken from the text, so `1. 1. 1.` is drawn
+  1, 2, 3 and a line stepped in with Tab starts at 1. The text keeps the numbers that were typed.
+- The marks fold away when the caret leaves the piece, so the words after them move by the width of the marks. Stepping
+  over a folded mark with an arrow key lands against the words: the caret never stands inside a mark it cannot see.
+- Ctrl+B and Ctrl+I are bold and italic while the caret is in a note, and the side bar and the chat everywhere else.
+  Tab steps a list in and out; on any other line it moves the keyboard on, as it must.
+- A heading that is the first line of a note is the title of the note on its card and in Ctrl+K, with the hashes gone.
 - Only whole cards lie open: how many depends on the window. On the whole desk the rest waits in the piles; narrowed to one pile or to what was found, it is lines by month under "Older".
 

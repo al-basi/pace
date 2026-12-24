@@ -173,6 +173,11 @@ describe('Ctrl+K is no worse than it was', () => {
   it('still says nothing for a word nobody wrote', () => {
     expect(look('kangaroo')).toEqual([])
   })
+  it('says a note written in markdown in words alone', () => {
+    const md = { notes: [note('## Shortest paths\nwith **Dijkstra** and a `queue`')], todos: [], subjects: classes }
+    const hits = search('dijkstra', { doc: md, occurrences: [], now })
+    expect([hits[0].title, hits[0].text]).toEqual(['Shortest paths', 'with Dijkstra and a queue'])
+  })
 })
 
 describe('what lies on the desk', () => {

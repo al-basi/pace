@@ -5,6 +5,7 @@ import { NotebookPen, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, piles, type DeskNote } from '../../../core/desk'
 import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
+import { bareLine } from '../../../core/paper'
 import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
 import type { ID, Note } from '../../../core/types'
 import { newId } from '../../../core/util'
@@ -295,7 +296,7 @@ function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolea
           <div className="desk-lines">
             {r.notes.map((n) => {
               const s = doc.subjects.find((x) => x.id === n.subjectId && !x.archived)
-              const title = noteParts(n.text).title || n.text.split('\n')[0]
+              const title = noteParts(n.text).title || bareLine(n.text.split('\n')[0])
               return (
                 <button key={n.id} type="button" className="desk-line" data-nav data-id={n.id} onClick={() => onOpen(n.id)}>
                   {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
@@ -391,7 +392,7 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
                 {p.notes.length > 0 && (
                   <span className="pile-top">
                     {p.notes.slice(0, 2).map((n) => (
-                      <span key={n.id}>{noteParts(n.text).title || n.text.split('\n')[0]}</span>
+                      <span key={n.id}>{noteParts(n.text).title || bareLine(n.text.split('\n')[0])}</span>
                     ))}
                   </span>
                 )}

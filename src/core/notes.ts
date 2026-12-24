@@ -2,7 +2,7 @@
 // Nothing here has folders. A note belongs to a class or to none, any #word in it
 // is a topic it can be found by, and a to-do is sorted by the day it is due.
 
-import { TICK, TOPIC, URL, titleAt } from './paper'
+import { TICK, TOPIC, URL, bare, bareLine, levelOf, numbers, readText, titleAt } from './paper'
 import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
 import { hasWord } from './subjects'
@@ -134,7 +134,8 @@ export function noteParts(text: string): { title?: string; body: string; from: n
   const top = full(0)
   if (titleAt(lines) === top) {
     const next = full(top + 1)
-    return { title: lines[top].trim(), body: lines.slice(next).join('\n'), from: next }
+    // The title is shown wherever only a string can be: a heading mark must never be read as characters.
+    return { title: bareLine(lines[top].trim()), body: lines.slice(next).join('\n'), from: next }
   }
   return { body: lines.slice(top).join('\n'), from: top }
 }
@@ -193,21 +194,45 @@ export function topics(doc: Pick<Doc, 'notes' | 'todos'>): string[] {
 const lineStart = (text: string, at: number) => (at ? text.lastIndexOf('\n', at - 1) + 1 : 0)
 
 export interface NoteLine {
+  /** The words, with the mark that shapes the line taken off and the marks inside them kept. */
   text: string
   /** Set on a line that can be ticked. */
   ticked?: boolean
+  /** The shape the line has, where it has one. */
+  kind?: 'list' | 'head' | 'quote' | 'number' | 'rule'
+  /** How large a heading is, 1 to 3. */
+  level?: number
+  /** The number a numbered line shows, counted for the run it stands in. */
+  n?: number
 }
 
-export const noteLines = (text: string): NoteLine[] =>
-  text.split('\n').map((line) => {
-    const m = TICK.exec(line)
-    return m ? { text: line.slice(m[0].length), ticked: /x/i.test(m[2]) } : { text: line.replace(/^(\s*)[-*]\s+(?=\S)/, '$1\u2022 ') }
+/** A note read line by line, each with the shape it was written in. */
+export function noteLines(text: string): NoteLine[] {
+  const lines = readText(text)
+  const count = numbers(lines)
+  return lines.map((line, i) => {
+    if (line.kind === 'tick') return { text: line.text, ticked: line.done }
+    if (line.kind === 'plain') return { text: line.text }
+    return {
+      text: line.text,
+      kind: line.kind,
+      ...(line.kind === 'head' ? { level: levelOf(line) } : {}),
+      ...(count[i] ? { n: count[i] } : {})
+    }
   })
+}
 
-/** The words alone, for a short look at a note: a ticked line says so with a sign, never as an emoji. */
+/** The words alone, where only a string can be shown: no mark is ever left to read as a character. */
 export function notePreview(text: string): { title?: string; body: string } {
   const { title, body } = noteParts(text)
-  const plain = noteLines(body).map((l) => (l.ticked === undefined ? l.text : `${l.ticked ? '\u2611\ufe0e' : '\u2610'} ${l.text}`))
+  const plain = noteLines(body).map((l) => {
+    const words = bare(l.text)
+    if (l.ticked !== undefined) return `${l.ticked ? '\u2611\ufe0e' : '\u2610'} ${words}`
+    if (l.kind === 'list') return `\u2022 ${words}`
+    if (l.kind === 'number') return `${l.n}. ${words}`
+    if (l.kind === 'rule') return ''
+    return words
+  })
   return { ...(title ? { title } : {}), body: plain.join('\n') }
 }
 

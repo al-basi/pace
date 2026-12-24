@@ -10,9 +10,15 @@ import {
   TOPIC,
   URL,
   WORD,
+  depthOf,
   enter,
   fold,
+  indent,
+  levelOf,
+  MARKED,
   noHistory,
+  numbers,
+  pieces,
   plainLine,
   readLine,
   readText,
@@ -25,12 +31,15 @@ import {
   titleAt,
   toggle as toggleMark,
   unmark,
+  wrap,
   writeLine,
   writeText,
   type Doing,
   type Edit,
   type History,
   type Line,
+  type Piece,
+  type Shape,
   type Span,
   type Spot
 } from '../../../core/paper'
@@ -79,6 +88,10 @@ const swap = (lines: Line[], at: number, line: Line): Line[] => {
   return out
 }
 
+/** The element each shape inside a line is drawn with. */
+const TAGS: Record<Shape, string> = { bold: 'strong', italic: 'em', strike: 's', code: 'code', link: 'span' }
+const ONE_URL = /^https?:\/\/[^\s<>"]+$/
+
 // One registry for every sheet on the screen: the browser keeps highlights by name, not by field.
 const live = new Set<Sheet>()
 const KINDS = ['topic', 'link', 'hit'] as const
@@ -97,6 +110,12 @@ class Sheet {
   private lit = new Set<string>()
   /** The text as the outside last saw it. */
   private clean = ''
+  /** Where the caret stands, so the piece it is in shows its marks. */
+  private open: Spot | null = null
+  /** The words and the shown marks each line was last drawn with. */
+  private drawn = new WeakMap<Element, string>()
+  /** True while an input method is still writing a word. Nothing is drawn under it. */
+  private writing = false
   private scroller: HTMLElement | null | undefined
   private soon = 0
   private off: (() => void)[] = []
@@ -111,12 +130,23 @@ class Sheet {
     }
     on('beforeinput', (e) => this.before(e))
     on('keydown', (e) => this.keys(e))
-    on('compositionend', () => this.readBack())
+    on('compositionstart', () => {
+      this.writing = true
+    })
+    on('compositionend', () => {
+      this.writing = false
+      this.readBack()
+    })
     on('input', (e) => {
       if (!(e as InputEvent).isComposing) this.readBack()
     })
     // An input method that is left half way finishes when the field does.
-    on('blur', () => this.readBack())
+    on('blur', () => {
+      this.readBack()
+      if (!this.open) return
+      this.open = null
+      this.draw()
+    })
     on('mousedown', (e) => {
       if (boxOf(e.target)) e.preventDefault()
     })
@@ -124,6 +154,10 @@ class Sheet {
       root.style.cursor = boxOf(e.target) || this.wordAt(e.clientX, e.clientY) ? 'pointer' : ''
     })
     on('click', (e) => this.pressed(e))
+    // The marks of the piece the caret stands in are shown, and hidden again when it leaves.
+    const moved = () => this.caretMoved()
+    document.addEventListener('selectionchange', moved)
+    this.off.push(() => document.removeEventListener('selectionchange', moved))
     for (const type of ['copy', 'cut'] as const)
       on(type, (e) => {
         const where = this.selection()
@@ -158,9 +192,30 @@ class Sheet {
     while (el && el.parentNode !== this.root) el = el.parentNode
     const line = el ? [...this.root.children].indexOf(el as Element) : -1
     if (line < 0) return spotAt(0, 0)
-    // A text node gives the place straight. A line break or a box is the start or the end of the line.
-    const at = node.nodeType === Node.TEXT_NODE ? offset : offset ? this.lines[line].text.length : 0
-    return spotAt(line, Math.min(at, this.lines[line].text.length))
+    // How many characters of the line stand before this place, hidden marks counted with the rest.
+    const run = document.createRange()
+    run.setStart(el as Element, 0)
+    run.setEnd(node, offset)
+    return spotAt(line, Math.min(run.toString().length, this.lines[line].text.length))
+  }
+
+  /** Every piece of text in one line, in writing order, with where it begins. */
+  private runs(el: Element): { node: Text; from: number; mark: boolean; hidden: boolean }[] {
+    const out: { node: Text; from: number; mark: boolean; hidden: boolean }[] = []
+    let at = 0
+    const walk = (parent: Node, mark: boolean, hidden: boolean): void => {
+      for (const kid of parent.childNodes) {
+        if (kid.nodeType === Node.TEXT_NODE) {
+          out.push({ node: kid as Text, from: at, mark, hidden })
+          at += (kid as Text).length
+        } else if (kid instanceof HTMLElement && !(kid instanceof HTMLButtonElement)) {
+          const own = kid.classList.contains('pl-mark')
+          walk(kid, mark || own, hidden || (own && !kid.classList.contains('pl-seen')))
+        }
+      }
+    }
+    walk(el, false, false)
+    return out
   }
 
   private selection(): Span | null {
@@ -173,8 +228,10 @@ class Sheet {
 
   private place({ line, at }: Spot): [Node, number] {
     const el = this.root.children[line]
-    const first = el?.firstChild
-    return first?.nodeType === Node.TEXT_NODE ? [first, Math.min(at, (first as Text).length)] : [el ?? this.root, 0]
+    if (!el) return [this.root, 0]
+    // The first piece of text the place falls in that a reader can see: never a mark that is folded away.
+    for (const run of this.runs(el)) if (!run.hidden && run.from <= at && at <= run.from + run.node.length) return [run.node, at - run.from]
+    return [el, 0]
   }
 
   private point(from: Spot, to = from): void {
@@ -207,7 +264,9 @@ class Sheet {
   private draw(caret?: Spot, end?: Spot): void {
     const kids = this.root.children
     while (kids.length > this.lines.length) this.root.lastElementChild!.remove()
+    if (caret) this.open = end ?? caret
     const top = this.host.titled() ? titleAt(this.lines.map(writeLine)) : -1
+    const count = numbers(this.lines)
     this.lines.forEach((line, i) => {
       let el = kids[i] as HTMLElement | undefined
       if (!el) {
@@ -215,26 +274,35 @@ class Sheet {
         el.dir = 'auto'
         this.root.append(el)
       }
-      const cls = cx('pl-line', `pl-${line.kind}`, line.done && 'pl-done', i === top && 'pl-title')
+      const deep = Math.min(4, depthOf(line))
+      // A heading of its own size is already the largest words on the page, so it is never also the title.
+      const cls = cx(
+        'pl-line',
+        `pl-${line.kind}`,
+        line.done && 'pl-done',
+        line.kind === 'head' && `pl-h${levelOf(line)}`,
+        deep > 0 && `pl-in${deep}`,
+        i === top && line.kind === 'plain' && 'pl-title'
+      )
       if (el.className !== cls) el.className = cls
-      const first = el.firstChild
-      let wrote = !first
-      if (line.text) {
-        if (first?.nodeType === Node.TEXT_NODE) {
-          if ((first as Text).data !== line.text) {
-            ;(first as Text).data = line.text
-            wrote = true
-          }
-        } else {
-          this.fill(el, document.createTextNode(line.text))
-          wrote = true
-        }
-      } else if (!(first instanceof HTMLBRElement)) {
-        this.fill(el, document.createElement('br'))
-        wrote = true
+      this.numberOn(el, line, count[i])
+      // A screen reader hears a heading as a heading, with how deep it sits.
+      if (line.kind === 'head') {
+        el.setAttribute('role', 'heading')
+        el.setAttribute('aria-level', String(levelOf(line)))
+      } else if (el.hasAttribute('role')) {
+        el.removeAttribute('role')
+        el.removeAttribute('aria-level')
+      }
+      const shown = this.open?.line === i ? this.open.at : -1
+      const key = `${line.text}\u0000${shown}`
+      // Only a line whose words or shown marks moved is drawn again: with 300 lines that is the whole cost of a key press.
+      const wrote = this.drawn.get(el) !== key
+      if (wrote) {
+        this.fill(el, line, shown)
+        this.drawn.set(el, key)
       }
       this.boxOn(el, line, i)
-      // Only a line whose words moved is read again: with 300 lines that is the whole cost of a key press.
       if (wrote || !this.spans[i]) this.spans[i] = this.scan(el)
     })
     this.spans.length = this.lines.length
@@ -243,10 +311,74 @@ class Sheet {
     paint()
   }
 
-  /** Puts the words in, leaving the box where it is. */
-  private fill(el: HTMLElement, node: Node): void {
-    if (el.firstChild) el.replaceChild(node, el.firstChild)
-    else el.append(node)
+  /** The number a numbered line wears, counted for the run it stands in rather than taken from the text. */
+  private numberOn(el: HTMLElement, line: Line, n: number): void {
+    const says = n ? n + (line.mark.includes(')') ? ')' : '.') : ''
+    if ((el.dataset.n ?? '') === says) return
+    if (says) el.dataset.n = says
+    else delete el.dataset.n
+  }
+
+  /** Puts the words in with their shapes drawn, leaving the box where it is. `shown` is where the caret stands, or -1. */
+  private fill(el: HTMLElement, line: Line, shown: number): void {
+    const text = line.text
+    const list = pieces(text)
+    const first = el.firstChild
+    // Words with no mark in them keep the very text node they had, so an input method is never pulled out from under.
+    if (text && list.length === 1 && list[0].kind === 'words' && first?.nodeType === Node.TEXT_NODE) {
+      if ((first as Text).data !== text) (first as Text).data = text
+      while (first.nextSibling && !(first.nextSibling instanceof HTMLButtonElement)) first.nextSibling.remove()
+      return
+    }
+    const box = el.lastElementChild instanceof HTMLButtonElement ? el.lastElementChild : null
+    while (el.firstChild && el.firstChild !== box) el.firstChild.remove()
+    const made = document.createDocumentFragment()
+    if (!text) made.append(document.createElement('br'))
+    else this.build(list, made, text, shown)
+    el.insertBefore(made, box)
+  }
+
+  /** The mark characters themselves: folded away unless the caret is in the piece they belong to. */
+  private build(list: Piece[], into: Node, text: string, shown: number): void {
+    const marked = (chars: string, seen: boolean): Node => {
+      const span = document.createElement('span')
+      span.className = seen ? 'pl-mark pl-seen' : 'pl-mark'
+      span.textContent = chars
+      return span
+    }
+    for (const piece of list) {
+      if (piece.kind === 'words') {
+        into.appendChild(document.createTextNode(text.slice(piece.from, piece.to)))
+        continue
+      }
+      const seen = shown >= piece.from && shown <= piece.to
+      const box = document.createElement(TAGS[piece.kind])
+      box.className = `pl-${piece.kind}`
+      if (piece.href) {
+        box.dataset.href = piece.href
+        box.title = piece.href
+      }
+      box.append(marked(text.slice(piece.from, piece.open), seen))
+      this.build(piece.kids, box, text, shown)
+      box.append(marked(text.slice(piece.close, piece.to), seen))
+      into.appendChild(box)
+    }
+  }
+
+  /** The caret moved on its own: the piece it left folds its marks away, the one it entered shows them. */
+  private caretMoved(): void {
+    if (this.writing || document.activeElement !== this.root) return
+    const sel = getSelection()
+    // While words are being picked out nothing folds, or the text would shift under the pointer.
+    if (!sel?.isCollapsed) return
+    const where = this.selection()
+    const was = this.open
+    this.open = where ? where.to : null
+    if (was?.line === this.open?.line && was?.at === this.open?.at) return
+    const stays = (spot: Spot | null) => !spot || !MARKED.test(this.lines[spot.line]?.text ?? '')
+    if (stays(was) && stays(this.open)) return
+    // The line is drawn again under the caret, so the caret is put back in the same place among the words.
+    this.draw(this.open ?? undefined)
   }
 
   /** The box is a real control, after the words so that no caret can stand before it. */
@@ -278,21 +410,23 @@ class Sheet {
     paint()
   }
 
-  /** The topics, web addresses and searched-for words in one line. */
+  /** The topics, web addresses and searched-for words in one line. A mark is never lit: it is not a word. */
   private scan(el: Element): Record<Kind, Range[]> {
     const out: Record<Kind, Range[]> = { topic: [], link: [], hit: [] }
-    const node = el.firstChild
-    if (!window.CSS?.highlights || node?.nodeType !== Node.TEXT_NODE) return out
-    const text = (node as Text).data
-    const add = (kind: Kind, from: number, len: number) => {
-      const range = document.createRange()
-      range.setStart(node, from)
-      range.setEnd(node, from + len)
-      out[kind].push(range)
+    if (!window.CSS?.highlights) return out
+    for (const { node, mark } of this.runs(el)) {
+      if (mark) continue
+      const text = node.data
+      const add = (kind: Kind, from: number, len: number) => {
+        const range = document.createRange()
+        range.setStart(node, from)
+        range.setEnd(node, from + len)
+        out[kind].push(range)
+      }
+      for (const m of text.matchAll(URL)) add('link', m.index, m[0].length)
+      for (const m of text.matchAll(TOPIC)) add('topic', m.index + m[1].length, m[2].length + 1)
+      if (this.lit.size) for (const m of text.matchAll(WORD)) if (this.lit.has(fold(m[0]))) add('hit', m.index, m[0].length)
     }
-    for (const m of text.matchAll(URL)) add('link', m.index, m[0].length)
-    for (const m of text.matchAll(TOPIC)) add('topic', m.index + m[1].length, m[2].length + 1)
-    if (this.lit.size) for (const m of text.matchAll(WORD)) if (this.lit.has(fold(m[0]))) add('hit', m.index, m[0].length)
     return out
   }
 
@@ -316,6 +450,8 @@ class Sheet {
     }
     // Picking out words with a double click, or dragging over them, is not a press.
     if (e.detail > 1 || !getSelection()?.isCollapsed) return
+    const named = e.target instanceof Element ? e.target.closest<HTMLElement>('.pl-link[data-href]') : null
+    if (named?.dataset.href) return api.openExternal(named.dataset.href)
     const word = this.wordAt(e.clientX, e.clientY)
     if (word?.url) api.openExternal(word.url)
     else if (word?.topic) this.host.topic(word.topic)
@@ -379,11 +515,22 @@ class Sheet {
       // Backspace before the words takes the mark off instead of pulling the line up.
       const strip = flat && /Backward$/.test(type) && now.from.at === 0 && line.kind !== 'plain'
       this.keep(strip ? 'mark' : type === 'deleteByDrag' ? 'drag' : flat ? 'delete' : 'paste', now.from)
-      return this.apply(strip ? unmark(this.lines, now.from) : replace(this.lines, where, ['']))
+      if (strip) return this.apply(unmark(this.lines, now.from))
+      // Rubbing out whole lines takes their marks with them, exactly as cutting them would.
+      const whole = !where.from.at && (where.to.line > where.from.line || where.to.at >= this.lines[where.to.line].text.length)
+      const gone = replace(this.lines, where, [''])
+      return this.apply(whole && !flat ? unmark(gone.lines, gone.caret) : gone)
     }
     const data = e.data ?? e.dataTransfer?.getData('text/plain')
     if (data == null) return
     this.keep(type === 'insertText' ? 'type' : type === 'insertFromDrop' ? 'drag' : 'paste', now.from)
+    // A web address dropped over words that were picked out makes those words the link.
+    const held = !flat && now.from.line === now.to.line ? line.text.slice(Math.min(now.from.at, now.to.at), Math.max(now.from.at, now.to.at)) : ''
+    if (held && !/[\n[\]]/.test(held) && ONE_URL.test(data.trim())) {
+      const at = (x: number) => spotAt(now.from.line, x)
+      const span = { from: at(Math.min(now.from.at, now.to.at)), to: at(Math.max(now.from.at, now.to.at)) }
+      return this.apply(replace(this.lines, span, [`[${held}](${data.trim()})`]))
+    }
     const edit = replace(this.lines, where, data.replace(/\r\n?/g, '\n').split('\n'))
     this.apply(shape(edit.lines, edit.caret))
   }
@@ -413,8 +560,27 @@ class Sheet {
     if (e.key === 'Enter' && !e.shiftKey && !mod && !e.isComposing && this.host.submit()) return e.preventDefault()
     // Esc is the page's unless it asked for it here.
     if (e.key === 'Escape' && this.host.leave()) return e.stopPropagation()
-    // Nothing here is bold or italic.
-    if (mod && (k === 'b' || k === 'i' || k === 'u')) e.preventDefault()
+    // Bold and italic belong to the field while the caret is in it. Elsewhere the same keys still
+    // open the side bar and the chat, so nothing is taken away from a student who is not writing.
+    if (mod && !e.altKey && (k === 'b' || k === 'i')) {
+      e.preventDefault()
+      e.stopPropagation()
+      const where = this.selection()
+      const made = where && wrap(this.lines, where, k === 'b' ? '**' : '*')
+      if (!made) return
+      this.keep('mark', where!.from)
+      return this.apply(made)
+    }
+    if (mod && k === 'u') e.preventDefault()
+    // Tab steps a list in and out. On anything else the keyboard moves on, as it must.
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      const where = this.selection()
+      const made = where && indent(this.lines, where, e.shiftKey ? -1 : 1)
+      if (!made) return
+      e.preventDefault()
+      this.keep('mark', where!.from)
+      this.apply(made)
+    }
   }
 
   /** What an input method wrote straight into the page. */
@@ -444,6 +610,7 @@ class Sheet {
     this.lines = readText(text)
     this.clean = text
     this.history = noHistory()
+    this.open = null
     this.draw()
   }
 

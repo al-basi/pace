@@ -114,7 +114,7 @@ describe('notes', () => {
     const text = 'Cabin\n\n[ ] boots\n- [x] coffee\n- a dash\nplain [ ] text'
     const { title, body, from } = noteParts(text)
     expect([title, from]).toEqual(['Cabin', 2])
-    expect(noteLines(body)).toEqual([{ text: 'boots', ticked: false }, { text: 'coffee', ticked: true }, { text: '\u2022 a dash' }, { text: 'plain [ ] text' }])
+    expect(noteLines(body)).toEqual([{ text: 'boots', ticked: false }, { text: 'coffee', ticked: true }, { text: 'a dash', kind: 'list' }, { text: 'plain [ ] text' }])
     expect(tickLine(text, from, true)).toBe(text.replace('[ ] boots', '[x] boots'))
     expect(tickLine(text, from + 1, false)).toBe(text.replace('[x]', '[ ]'))
     expect(tickLine(text, from + 3, true)).toBe(text)
@@ -122,6 +122,23 @@ describe('notes', () => {
     expect(notePreview(text).body).toBe('\u2610 boots\n\u2611\ufe0e coffee\n\u2022 a dash\nplain [ ] text')
     expect(noteParts('')).toEqual({ body: '', from: 0 })
   })
+  it('reads a note written in markdown without leaving a mark to be read as a character', () => {
+    const text = '# Trip to **Bergen**\n\n## What to pack\n1. the **warm** coat\n1. boots\n> Sam said to bring a torch\n---\n`npm ci` and [the plan](https://x.no)'
+    const { title, body } = noteParts(text)
+    expect(title).toBe('Trip to Bergen')
+    expect(noteLines(body).map((l) => [l.kind ?? 'plain', l.text, l.level ?? l.n ?? 0])).toEqual([
+      ['head', 'What to pack', 2],
+      ['number', 'the **warm** coat', 1],
+      ['number', 'boots', 2],
+      ['quote', 'Sam said to bring a torch', 0],
+      ['rule', '', 0],
+      ['plain', '`npm ci` and [the plan](https://x.no)', 0]
+    ])
+    expect(notePreview(text).body).toBe('What to pack\n1. the warm coat\n2. boots\nSam said to bring a torch\n\nnpm ci and the plan')
+    // Nothing was changed by being read.
+    expect(noteParts(text).body + '').toContain('**warm**')
+  })
+
   it('puts boxes on the marked lines and takes them off again', () => {
     const on = toggleBoxes('List\n- a\nb', 5, 10)
     expect(on.text).toBe('List\n[ ] a\n[ ] b')
