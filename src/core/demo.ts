@@ -178,7 +178,7 @@ export function demoData(now: number, tz: string): { doc: Doc; feeds: Feeds } {
   const habit = (name: string, ...daysAgo: number[]) => ({ id: newId(), name, days: daysAgo.map((n) => addDays(today, -n)).sort() })
   doc.habits = [habit('Walk outside', 0, 1, 3, 4, 5), habit('Read 20 pages', 1, 2, 4), habit('In bed by 23', 2, 3, 6)]
   // A term of notes: some written in a lecture, some on the bus. Lengths differ on purpose,
-  // so the desk has a big one to lead with and small ones to fill the corners.
+  // so the list has both one-liners and notes with a few lines under them.
   const note = (text: string, hoursAgo: number, more: Partial<Note> = {}): Note => ({ id: newId(), text, createdAt: now - hoursAgo * HOUR, ...more })
   const inLecture = (s: Subject, back: number, text: string, more: Partial<Note> = {}): Note => ({ id: newId(), text, subjectId: s.id, createdAt: lectureBack(s.code, back, today, now, tz), ...more })
 

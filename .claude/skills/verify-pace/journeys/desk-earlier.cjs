@@ -5,7 +5,7 @@ module.exports = async (d) => {
   const { js, check, wait, press, shot } = d
   await press('.rail button', 'Notes')
   await wait(900)
-  const piles = () => js(`Object.fromEntries([...document.querySelectorAll('.pile')].map((p) => [p.title, +p.querySelector('i').textContent]))`)
+  const piles = () => js(`Object.fromEntries([...document.querySelectorAll('.pile')].map((p) => [p.title, +(p.querySelector('i')?.textContent ?? 0)]))`)
   const before = await piles()
   await js(`(async () => { const s = await window.pace.getState(); for (const x of s.doc.subjects.slice(0, 3)) window.pace.dispatch({ type: 'subject/update', id: x.id, patch: { archived: true } }); return 1 })()`)
   await wait(1200)
@@ -19,7 +19,7 @@ module.exports = async (d) => {
   const head = await js(`document.querySelector('.desk').closest('body').innerText.match(/Earlier classes\\.[^\\n]*/)?.[0] ?? ''`)
   check('the headline names the pile and counts it', /24 notes|Twenty-four/i.test(head), head)
   await shot('earlier-pile')
-  await js(`document.querySelector('.desk-grid .card').click()`)
+  await js(`document.querySelector('.desk-list .card').click()`)
   await wait(800)
   const about = await js(`document.querySelector('.sheet').innerText`)
   check('an open one still names its class', !/No class/.test(about), about.slice(0, 80).replace(/\n/g, ' | '))

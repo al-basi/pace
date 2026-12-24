@@ -1,13 +1,13 @@
-// The desk: everything you wrote down, as big as it matters right now, with the to-dos
-// beside it and the piles along the foot. One press opens a note into a large sheet.
+// The desk: the paper always at hand, under it everything you wrote down, day by day, with the
+// to-dos on one side and your pages and classes on the other. One press opens a note into a
+// large sheet.
 
-import { Milestone, NotebookPen, Plus } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LOOSE, deskOrder, findNotes, fold, lectureNow, noteLectures, noteWords, openCount, pileOf, piles, withEarlier, type DeskNote } from '../../../core/desk'
-import { hasTopic, noteParts, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
-import { dayOfTodo, deskPages, madeOf, pagesOf, type DeskPage } from '../../../core/pages'
-import { bareLine } from '../../../core/paper'
-import { MONTHS, dayKey, fmtDayShort } from '../../../core/time'
+import { Hash, Milestone, NotebookPen, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { LOOSE, findNotes, fold, lectureNow, listByDay, noteLectures, noteWords, pileOf, piles, withEarlier } from '../../../core/desk'
+import { hasTopic, readThought, taskGroups, thoughtAction, topics, type TaskGroupId } from '../../../core/notes'
+import { aboutPages, dayOfTodo, deskPages, madeOf, pagesOf, type DeskPage, type Page } from '../../../core/pages'
+import { MONTHS, dayKey, fmtDayShort, fmtTime } from '../../../core/time'
 import type { ID, Note } from '../../../core/types'
 import { newId } from '../../../core/util'
 import type { Back } from '../app-context'
@@ -40,14 +40,14 @@ export interface NotesProps {
 export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps) {
   const { doc, all, tz, now, today, dispatch, nextOf } = useStore()
   const [open, setOpen] = useState<{ id: ID; from?: DOMRect } | null>(null)
-  // Notes written in this sitting stay at the front, so you can see where they landed.
+  // Notes written in this sitting stay first, so you can see where they landed.
   const [fresh, setFresh] = useState<ID[]>([])
-  const scroll = useRef<HTMLDivElement>(null)
-  const [room, setRoom] = useState({ width: 1000, height: 700 })
+  const board = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(1000)
 
   useEffect(() => {
-    const el = scroll.current!
-    const on = new ResizeObserver(([e]) => setRoom({ width: e.contentRect.width, height: e.contentRect.height }))
+    const el = board.current!
+    const on = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
     on.observe(el)
     return () => on.disconnect()
   }, [])
@@ -62,7 +62,7 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
       was.current = open.id
       return
     }
-    const card = was.current && scroll.current?.querySelector<HTMLElement>(`[data-nav][data-id="${was.current}"]`)
+    const card = was.current && board.current?.querySelector<HTMLElement>(`[data-nav][data-id="${was.current}"]`)
     was.current = null
     if (card && document.activeElement === document.body) card.focus()
   }, [open])
@@ -70,10 +70,12 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const known = topics(doc)
   const topic = known.find((x) => `#${x}` === chosen)
   const subject = doc.subjects.find((s) => s.id === chosen && !s.archived)
+  // Which of the two scrolls depends on the room: beside the pages the paper stands still.
+  const toTop = () => board.current?.querySelectorAll('.desk-main, .desk-list').forEach((el) => el.scrollTo({ top: 0 }))
   const choose = (id: string) => {
     onPile(id)
     setOpen(null)
-    scroll.current?.scrollTo({ top: 0 })
+    toTop()
   }
   const showTopic = (x: string) => {
     onFind('')
@@ -86,7 +88,6 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
 
   const words = useMemo(() => noteWords(doc.notes), [doc.notes])
   const lectures = useMemo(() => noteLectures(doc.notes, withEarlier(all, doc.subjects)), [doc.notes, doc.subjects, all])
-  const over = useMemo(() => new Set(doc.subjects.filter((s) => s.archived).map((s) => s.id)), [doc.subjects])
   const onNow = useMemo(() => lectureNow(all, now), [all, now])
   const pages = useMemo(() => pagesOf(doc.notes), [doc.notes])
   /** Counts the presses on "New page", each of which readies the paper for one. */
@@ -102,32 +103,30 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
   const mine = doc.notes.filter((n) => here(n) && !isPage.has(n.id))
   const dayOf = useMemo(() => dayOfTodo(doc.events, today, tz, nextOf), [doc.events, today, tz, nextOf])
   // A plan of a class that is over lies in the pile of earlier classes, like its other notes.
-  const running = (n: Note) => !!chosen || !n.subjectId || !over.has(n.subjectId)
+  const running = (n: Note) => !!chosen || !doc.subjects.some((s) => s.id === n.subjectId && s.archived)
   const rows = useMemo(() => deskPages(pages.filter((p) => here(p.note) && running(p.note)), doc.todos, doc.notes, dayOf), [pages, doc.todos, doc.notes, doc.subjects, dayOf, chosen, topic])
 
   const found = useMemo(() => (find.trim() ? findNotes(find, doc.notes, doc.subjects, now) : null), [find, doc.notes, doc.subjects, now])
   const lit = useMemo(() => (find.trim() ? new Set(fold(find).split(/[^\p{L}\p{N}]+/u).filter(Boolean)) : undefined), [find])
   // The writing field redraws on a new array, so it must be the same one until the words change.
   const litList = useMemo(() => (lit ? [...lit] : undefined), [lit])
-  const list: DeskNote[] = found ? found.filter((f) => inPile(f.note)).map((f) => ({ note: f.note })) : deskOrder(mine, { today, fresh, lectures, over, ...(chosen || topic ? {} : { now: onNow }) })
+  const lists = found ? [{ id: 'found', notes: found.filter((f) => inPile(f.note)).map((f) => f.note) }].filter((x) => x.notes.length) : listByDay(mine, { today, tz, fresh, lectures, ...(chosen || topic ? {} : { now: onNow }) })
+  // The other way round: which pages each note is written about, said beside its line.
+  const written = useMemo(() => aboutPages(pages, doc.notes), [pages, doc.notes])
+  const pagesAbout = useMemo(() => {
+    const out = new Map<ID, Page[]>()
+    for (const p of pages) for (const n of written.get(p.note.id) ?? []) out.set(n.id, [...(out.get(n.id) ?? []), p])
+    return out
+  }, [pages, written])
   const hits = useMemo(() => new Map(found?.map((f) => [f.note.id, f.hits])), [found])
 
   const tasks = taskGroups(doc, today, tz, subject?.id, nextOf)
     .map((g) => ({ ...g, tasks: g.tasks.filter((x) => about(x.kind === 'todo' ? x.todo.title : x.deadline.title)) }))
     .filter((g) => g.tasks.length)
 
-  // Three columns need a wide window. The taller it is, the more lies open.
-  const columns = room.width >= 900 ? 3 : room.width >= 540 ? 2 : 1
+  // The column with pages and classes needs a wide window. Without it they are rows of chips.
+  const wide = width >= 900
   const shownPages = found ? [] : rows
-  const lies = useFit(scroll, openCount(room.height, columns), list, `${columns} ${room.height} ${chosen} ${find} ${shownPages.length}`)
-  // Whatever does not lie open waits further down, by month. What was found keeps its order: the best first.
-  const under = list.filter((x) => !lies.includes(x)).map((x) => x.note)
-  const rest = found ? under : under.sort((a, b) => b.createdAt - a.createdAt)
-  // A large card in a short window would be cut off at the foot: there, all of them are small
-  // and stand side by side, so a short desk still holds more than one note. The paper and a large
-  // card together take about 400 px, so under that much again there is no room for a second row.
-  const grand = room.height >= 560
-  const spread = spreadOut(grand ? lies.slice(1) : lies, columns, grand ? UNDER_LEAD : 0, columns === 3 ? pagesTall(shownPages) : 0)
 
   const act: CardActions = {
     open: (note, from) => setOpen({ id: note.id, from }),
@@ -137,9 +136,10 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
     toTodo: (note) => dispatch({ type: 'note/toTodo', id: note.id, todo: { id: newId(), title: note.text.trim().replace(/\s*\n\s*/g, ', '), createdAt: Date.now(), ...(note.subjectId ? { subjectId: note.subjectId } : {}) } }),
     topic: showTopic
   }
-  const card = (x: DeskNote, size: 'L' | 'M') => <DeskCard key={x.note.id} note={x.note} size={size} why={x.why} lit={hits.get(x.note.id) ?? lit} act={act} />
-
   const openNote = open && doc.notes.find((n) => n.id === open.id)
+  /** While the sheet is up, the desk under it is out of the way. */
+  const away = openNote ? { inert: '' } : {}
+  const classes = (inColumn: boolean) => <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} inColumn={inColumn} inert={!!openNote} width={width} />
   const back = openNote && focus?.id === openNote.id ? focus : { label: t('Desk'), go: () => setOpen(null) }
 
   return (
@@ -164,45 +164,32 @@ export function Notes({ focus, find, onFind, pile: chosen, onPile }: NotesProps)
         </div>
       </section>
 
-      <div className="desk-board" onKeyDown={walk}>
-        <div className={cx('desk-scroll', rest.length > 0 && 'more')} ref={scroll} {...(openNote ? { inert: '' } : {})}>
-          <div className={cx('desk-grid', `c${columns}`)}>
-            <div className="desk-main">
-              {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} newPage={newPage} autoFocus={!focus} onKept={(id) => setFresh((x) => [id, ...x])} onOpen={(id) => setOpen({ id })} />}
-              {columns < 3 && <Pages rows={shownPages} made={made} wide={false} onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />}
-              {grand && lies[0] && card(lies[0], 'L')}
-              {columns > 1 ? (
-                <div className="desk-subs">
-                  {spread.slice(columns === 3 ? 1 : 0).map((col, i) => (
-                    <div key={i} className="desk-col">
-                      {col.map((x) => card(x, 'M'))}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="desk-col">{spread[0]?.map((x) => card(x, 'M'))}</div>
-              )}
-              {/* With nothing kept at all, the paper and what it offers to write already say so. */}
-              {!list.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
-            </div>
-            {columns === 3 && (
-              <div className="desk-col desk-side">
-                <Pages rows={shownPages} made={made} wide onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />
-                {spread[0]?.map((x) => card(x, 'M'))}
-              </div>
-            )}
+      <div className={cx('desk-board', wide && 'wide')} ref={board} onKeyDown={walk}>
+        <div className="desk-main" {...away}>
+          {!found && <NewNote subject={subject} topic={topic} lecture={onNow} pages={pages} newPage={newPage} autoFocus={!focus} onKept={(id) => (setFresh((x) => [id, ...x]), toTop())} onOpen={(id) => setOpen({ id })} />}
+          {!wide && <Pages rows={shownPages} made={made} onOpen={(id) => setOpen({ id })} />}
+          <div className="desk-list">
+            <Lists lists={lists} pagesAbout={pagesAbout} hideClass={!!subject} lit={(n) => hits.get(n.id) ?? lit} act={act} onPage={(id) => setOpen({ id })} />
+            {/* With nothing kept at all, the paper and what it offers to write already say so. */}
+            {!lists.length && (find.trim() || chosen) && <Nothing find={find} where={subject?.name || (topic && `#${topic}`) || (LOOSE[chosen] ? t(LOOSE[chosen]) : '')} />}
           </div>
-          {rest.length > 0 && <Older notes={rest} byMonth={!found} lit={lit} onOpen={(id) => setOpen({ id })} />}
         </div>
-
-        <Piles notes={doc.notes.filter((n) => about(n.text))} found={found?.map((f) => f.note)} chosen={chosen} onChoose={(id) => choose(id === chosen ? '' : id)} tall={columns === 3 && !chosen && !found} inert={!!openNote} width={room.width} />
+        {wide ? (
+          <aside className="desk-side glass" {...away}>
+            {(shownPages.length > 0 || (!found && !chosen)) && <PageList rows={shownPages} about={written} made={made} onOpen={(id) => setOpen({ id })} onNew={() => setNewPage((n) => n + 1)} />}
+            {classes(true)}
+            <Topics known={known} notes={doc.notes} chosen={topic} onChoose={(x) => (x === topic ? choose('') : showTopic(x))} />
+          </aside>
+        ) : (
+          classes(false)
+        )}
 
         {openNote && (
           <Sheet
             key={openNote.id}
             note={openNote}
             back={back}
-            order={list.map((x) => x.note.id)}
+            order={lists.flatMap((x) => x.notes.map((n) => n.id))}
             lit={litList}
             words={words}
             lectures={lectures}
@@ -238,57 +225,6 @@ function walk(e: React.KeyboardEvent<HTMLDivElement>): void {
   next.scrollIntoView({ block: 'nearest' })
 }
 
-/** How many notes too long for the room left are passed over before the desk is full. */
-const PASSED = 5
-
-/**
- * The cards that fit whole, since a card half under the edge says less than no card at all.
- * A guess from the sizes alone is near enough to start with. From there a card at a time is
- * laid down, and one that is too long for the room left gives its place to the next.
- */
-function useFit(box: React.RefObject<HTMLDivElement | null>, guess: number, list: DeskNote[], when: string): DeskNote[] {
-  const key = `${when} ${list.slice(0, 40).map((x) => x.note.id + x.note.text.length).join()}`
-  const [last, setFit] = useState({ key, count: guess, long: [] as ID[] })
-  const fit = last.key === key ? last : { key, count: guess, long: [] }
-  const lies = list.filter((x) => !fit.long.includes(x.note.id)).slice(0, fit.count)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el || el.scrollTop) return
-    const floor = el.getBoundingClientRect().bottom
-    const cut = new Set([...el.querySelectorAll<HTMLElement>('.desk-grid .card')].filter((c) => c.getBoundingClientRect().bottom > floor).map((c) => c.dataset.id))
-    // Cards are laid in order and never move the ones before them, so all up to the first cut one stay.
-    const i = lies.findIndex((x, at) => at > 0 && cut.has(x.note.id))
-    if (i > 0) setFit({ key, count: i, long: [...fit.long, lies[i].note.id] })
-    else if (lies.length === fit.count && fit.count < 40 && fit.long.length < PASSED) setFit({ ...fit, count: fit.count + 1 })
-    // Measured only when something that changes the fit changes: not on every letter typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, fit.count, fit.long.length])
-  return lies
-}
-
-/** About how far down the paper and the large card reach, so the column beside them holds more. */
-const UNDER_LEAD = 430
-
-/** The lines of a note a card shows, past which it stops growing (`-webkit-line-clamp` in notes.css). */
-const LINES = 7
-
-/**
- * Fills the columns one card at a time, always the one standing lowest. The first is the one
- * beside, which starts under the block of pages when there is one.
- */
-function spreadOut(list: DeskNote[], columns: number, head: number, side: number): DeskNote[][] {
-  const out: DeskNote[][] = Array.from({ length: columns }, () => [])
-  const tall = out.map((_, i) => (columns === 3 && i === 0 ? side : head))
-  for (const x of list) {
-    const i = tall.indexOf(Math.min(...tall))
-    out[i].push(x)
-    // Near enough without measuring: a line of about forty letters, and a footer. A card never
-    // grows past the seven lines it shows, so a long note does not make its column look full.
-    tall[i] += 70 + Math.min(LINES, Math.ceil(x.note.text.length / 40)) * 21
-  }
-  return out
-}
-
 function Nothing({ find, where }: { find: string; where: string }) {
   if (find.trim())
     return (
@@ -300,115 +236,145 @@ function Nothing({ find, where }: { find: string; where: string }) {
   return <p className="desk-none">{where ? t('Nothing about {name} yet', { name: where }) : t('No notes yet')}</p>
 }
 
-/** The light end of the desk: one line each, by the month they were written in. */
-function Older({ notes, byMonth, lit, onOpen }: { notes: Note[]; byMonth: boolean; lit?: Set<string>; onOpen(id: ID): void }) {
+const HEADS: Record<string, string> = { fresh: 'Just written', back: 'Back today', lecture: 'Last lecture', pinned: 'Pinned' }
+
+/** More rows than this at once is more than anyone reads, and slower to draw than a key press. */
+const ROWS = 100
+
+/** Everything written, one row each, under the day it was written. */
+function Lists({ lists, pagesAbout, hideClass, lit, act, onPage }: { lists: { id: string; notes: Note[] }[]; pagesAbout: Map<ID, Page[]>; hideClass: boolean; lit(n: Note): Set<string> | undefined; act: CardActions; onPage(id: ID): void }) {
   const { doc, tz, today } = useStore()
-  // Two hundred lines is already more than anyone reads at once, but the rest of a pile
-  // must be reachable: the foot of the list asks for the next two hundred.
-  const [most, setMost] = useState(200)
-  const rows: { head: string; notes: Note[] }[] = []
-  for (const n of notes.slice(0, most)) {
-    const [year, month] = dayKey(n.createdAt, tz).split('-')
-    const head = byMonth ? `${t(MONTHS[Number(month) - 1])}${today.startsWith(year) ? '' : ` ${year}`}` : t('Also')
-    if (rows.at(-1)?.head !== head) rows.push({ head, notes: [] })
-    rows.at(-1)!.notes.push(n)
-  }
+  const [most, setMost] = useState(ROWS)
+  const total = lists.reduce((n, x) => n + x.notes.length, 0)
+  let room = most
   return (
-    <section className="desk-older glass">
-      {rows.map((r) => (
-        <div key={r.head}>
-          <h2>{r.head}</h2>
-          <div className="desk-lines">
-            {r.notes.map((n) => {
-              const s = doc.subjects.find((x) => x.id === n.subjectId)
-              const title = noteParts(n.text).title || bareLine(n.text.split('\n')[0])
-              return (
-                <button key={n.id} type="button" className="desk-line" data-nav data-id={n.id} onClick={() => onOpen(n.id)}>
-                  {s ? <ClassMark s={s} size={16} plain /> : <span className="class-mark loose" />}
-                  <b>{lit?.size ? title.split(/([\p{L}\p{N}]+)/u).map((w, i) => (lit.has(fold(w)) ? <mark key={i}>{w}</mark> : w)) : title}</b>
-                  <span>{byMonth ? fmtDayShort(dayKey(n.createdAt, tz)).replace(/\s\w+$/, '') : dayText(dayKey(n.createdAt, tz), today)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ))}
-      {notes.length > most && (
-        <button type="button" className="btn small" onClick={() => setMost(most + 200)}>
-          {t('Show {n} more', { n: Math.min(200, notes.length - most) })}
+    <>
+      {lists.map(({ id, notes }) => {
+        const shown = notes.slice(0, Math.max(0, room))
+        room -= notes.length
+        if (!shown.length) return null
+        const isDay = id.length === 10
+        const month = /^(\d{4})-(\d\d)$/.exec(id)
+        const head = isDay ? dayText(id, today) : month ? `${t(MONTHS[Number(month[2]) - 1])}${today.startsWith(month[1]) ? '' : ` ${month[1]}`}` : HEADS[id] && t(HEADS[id])
+        return (
+          <section key={id} className={cx('day', HEADS[id] && 'kept')}>
+            {head && <h2>{head}</h2>}
+            <div className="day-rows">
+              {shown.map((n) => {
+                const day = dayKey(n.createdAt, tz)
+                const when = isDay ? fmtTime(n.createdAt, tz, doc.settings.hour12) : month ? fmtDayShort(day).replace(/^\S+ /, '') : dayText(day, today)
+                return <DeskCard key={n.id} note={n} lit={lit(n)} act={act} row={{ when, pages: pagesAbout.get(n.id) ?? [], hideClass, onPage }} />
+              })}
+            </div>
+          </section>
+        )
+      })}
+      {total > most && (
+        <button type="button" className="btn small desk-more" onClick={() => setMost(most + ROWS)}>
+          {t('Show {n} more', { n: Math.min(ROWS, total - most) })}
         </button>
       )}
-    </section>
+    </>
   )
 }
 
-/** Pages worth a row before the rest fold away. Past this the block would be the desk. */
-const PAGES_SHOWN = 4
+/** Pages worth a row before the rest fold away: a screenful, with the classes still in sight. */
+const PAGES_SHOWN = 8
+const CHIPS_SHOWN = 4
 
 /**
- * About how far down the block of pages reaches, so the cards beside it start under it and not
- * behind it. A row with a next step takes two lines, one without takes one.
+ * What lasts: plans, people, places, anything with a name. A plan says how far it has come and
+ * the one step that comes next, and any other page how much is written about it.
  */
-function pagesTall(rows: DeskPage[]): number {
-  if (!rows.length) return 0
-  const shown = rows.slice(0, PAGES_SHOWN)
-  return 62 + shown.reduce((h, r) => h + (r.next ? 52 : 33), 0) + (rows.length > shown.length ? 34 : 0)
-}
-
-/**
- * The plans that are running, at the top of the right column: the name, how far it has come,
- * and the one step that comes next. With no pages there is no block. Where there is no right
- * column the same thing is a row of chips over the cards.
- */
-function Pages({ rows, made, wide, onOpen, onNew }: { rows: DeskPage[]; made: Map<ID, string>; wide: boolean; onOpen(id: ID): void; onNew(): void }) {
+function PageList({ rows, about, made, onOpen, onNew }: { rows: DeskPage[]; about: Map<ID, Note[]>; made: Map<ID, string>; onOpen(id: ID): void; onNew(): void }) {
   const { today } = useStore()
   const [all, setAll] = useState(false)
-  if (!rows.length) return null
   const shown = all ? rows : rows.slice(0, PAGES_SHOWN)
   const left = rows.length - shown.length
-  const more = (className: string) => (
-    <button type="button" className={className} onClick={() => setAll(true)}>
-      {t('{n} more', { n: left })}
-    </button>
-  )
-  if (!wide)
-    return (
-      <div className="page-chips" role="group" aria-label={t('Pages')}>
-        {shown.map((r) => (
-          <button key={r.page.note.id} type="button" className="page-chip" data-nav data-id={r.page.note.id} title={[r.page.name, made.get(r.page.note.id)].filter(Boolean).join(', ')} onClick={() => onOpen(r.page.note.id)}>
-            <Milestone size={14} />
-            <b>{r.page.name}</b>
-            {made.has(r.page.note.id) && <small>{made.get(r.page.note.id)}</small>}
-            {r.total > 0 && <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i>}
-          </button>
-        ))}
-        {left > 0 && more('page-chip more')}
-      </div>
-    )
   return (
-    <section className="pages glass" aria-label={t('Pages')}>
+    <section className="pages" aria-label={t('Pages')}>
       <header>
         <h2>{t('Pages')}</h2>
         <IconButton label={t('New page')} onClick={onNew}>
           <Plus size={16} />
         </IconButton>
       </header>
-      {shown.map((r) => (
-        <button key={r.page.note.id} type="button" className="page-row" data-nav data-id={r.page.note.id} onClick={() => onOpen(r.page.note.id)}>
-          <span className="page-head">
-            <b>{r.page.name}</b>
-            {made.has(r.page.note.id) && <small>{made.get(r.page.note.id)}</small>}
-            {r.total > 0 && <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i>}
-          </span>
-          {r.next && (
-            <span className="page-next">
-              <em>{r.next.title}</em>
-              {r.day && <span>{dayText(r.day, today)}</span>}
+      {shown.map((r) => {
+        const id = r.page.note.id
+        const count = about.get(id)?.length ?? 0
+        return (
+          <button key={id} type="button" className="page-row" data-nav data-id={id} onClick={() => onOpen(id)}>
+            <span className="page-head">
+              <b>{r.page.name}</b>
+              {made.has(id) && <small>{made.get(id)}</small>}
+              {r.total > 0 ? <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i> : count > 0 && <i title={t('Written about it')}>{count}</i>}
             </span>
-          )}
+            {r.next && (
+              <span className="page-next">
+                <em>{r.next.title}</em>
+                {r.day && <span>{dayText(r.day, today)}</span>}
+              </span>
+            )}
+          </button>
+        )
+      })}
+      {left > 0 && (
+        <button type="button" className="btn small" onClick={() => setAll(true)}>
+          {t('{n} more', { n: left })}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** Where there is no column for them, the same pages are a row of chips. */
+function Pages({ rows, made, onOpen }: { rows: DeskPage[]; made: Map<ID, string>; onOpen(id: ID): void }) {
+  const [all, setAll] = useState(false)
+  if (!rows.length) return null
+  const shown = all ? rows : rows.slice(0, CHIPS_SHOWN)
+  const left = rows.length - shown.length
+  return (
+    <div className="page-chips" role="group" aria-label={t('Pages')}>
+      {shown.map((r) => (
+        <button key={r.page.note.id} type="button" className="page-chip" data-nav data-id={r.page.note.id} title={[r.page.name, made.get(r.page.note.id)].filter(Boolean).join(', ')} onClick={() => onOpen(r.page.note.id)}>
+          <Milestone size={14} />
+          <b>{r.page.name}</b>
+          {made.has(r.page.note.id) && <small>{made.get(r.page.note.id)}</small>}
+          {r.total > 0 && <i>{t('{done} of {total}', { done: r.done, total: r.total })}</i>}
         </button>
       ))}
-      {left > 0 && more('btn small')}
+      {left > 0 && (
+        <button type="button" className="page-chip more" onClick={() => setAll(true)}>
+          {t('{n} more', { n: left })}
+        </button>
+      )}
+    </div>
+  )
+}
+
+const TOPICS_SHOWN = 6
+
+/** The #words in use, the most used first. */
+function Topics({ known, notes, chosen, onChoose }: { known: string[]; notes: Note[]; chosen?: string; onChoose(topic: string): void }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? known : known.filter((x, i) => i < TOPICS_SHOWN || x === chosen)
+  const counts = useMemo(() => new Map(shown.map((x) => [x, notes.filter((n) => hasTopic(n.text, x)).length])), [notes, shown.join()])
+  if (!known.length) return null
+  return (
+    <section className="side-topics" aria-label={t('Topics')}>
+      <h2>{t('Topics')}</h2>
+      {shown.map((x) => (
+        <button key={x} type="button" className={cx('side-row', x === chosen && 'on')} data-nav aria-pressed={x === chosen} onClick={() => onChoose(x)}>
+          <Hash size={15} />
+          <b>{x}</b>
+          <i>{counts.get(x)}</i>
+        </button>
+      ))}
+      {known.length > shown.length && (
+        <button type="button" className="btn small" onClick={() => setAll(true)}>
+          {t('{n} more', { n: known.length - shown.length })}
+        </button>
+      )}
     </section>
   )
 }
@@ -435,37 +401,36 @@ function chipLabel(full: string, code: string | undefined, room: number): string
   return code && room >= wide(code) ? code : ''
 }
 
-/** One pile per class along the foot, and one for everything else. */
-function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; tall: boolean; inert: boolean; width: number }) {
-  const { doc, tz, today, dispatch } = useStore()
+/** One pile per class and one for everything else: rows in the column, chips along the foot without one. */
+function Piles({ notes, found, chosen, onChoose, inColumn, inert, width }: { notes: Note[]; found?: Note[]; chosen: string; onChoose(id: string): void; inColumn: boolean; inert: boolean; width: number }) {
+  const { doc, dispatch } = useStore()
   const all = piles(notes, doc.subjects, found)
   const [over, setOver] = useState('')
-  // Past six, a pile card would be too narrow to say anything, so they all become chips.
-  const big = tall && (all.length <= 6 || (all.length === 7 && width >= 1000))
   const perRow = chipsPerRow(all.length, width)
   const chip = (width - (perRow - 1) * CHIP_GAP) / perRow
   // The name goes beside the mark where every one of them fits. Once one does not, they all drop
   // to a line of their own, which is the whole width of the chip: a nameless chip is a riddle.
   const beside = all.map((p) => chipLabel(name(p.name), p.subject?.code, chip - CHIP_TAKEN))
-  const under = !big && beside.some((x) => !x)
+  const under = !inColumn && beside.some((x) => !x)
   // With no classes there is only "Everything else", and one pile says nothing.
   if (all.length < 2) return null
+  const size = inColumn || under ? 16 : 20
   return (
-    <div className={cx('piles', big && 'tall')} style={big ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
+    <div className={cx('piles', inColumn && 'in-column')} style={inColumn ? undefined : { gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }} role="group" aria-label={t('Notes by class')} {...(inert ? { inert: '' } : {})}>
+      {inColumn && <h2>{t('Classes')}</h2>}
       {all.map((p, i) => {
-        const exam = p.subject?.examAt ? dayKey(p.subject.examAt, tz) : undefined
         const count = found ? p.found! : p.notes.length
         // On its own line the shortest of the two that fits, and failing both the name, cut short by the box.
-        const label = under ? chipLabel(name(p.name), p.subject?.code, chip - 24) || p.subject?.code || name(p.name) : beside[i]
+        const label = inColumn ? name(p.name) : under ? chipLabel(name(p.name), p.subject?.code, chip - 24) || p.subject?.code || name(p.name) : beside[i]
         return (
           <button
             key={p.id}
             type="button"
-            className={cx('pile', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', big && 'tall', big && !p.notes.length && 'empty', under && 'under')}
+            className={cx('pile', inColumn && 'side-row', chosen === p.id && 'on', found && !count && 'off', over === p.id && 'over', under && 'under')}
             style={colorVar(p.subject?.color ?? 'var(--surface)')}
             data-nav
             aria-pressed={chosen === p.id}
-            title={p.name}
+            title={name(p.name)}
             onClick={() => onChoose(p.id)}
             onDragOver={(e) => p.id !== 'earlier' && e.dataTransfer.types.includes('application/pace-note') && (e.preventDefault(), setOver(p.id))}
             onDragLeave={() => setOver('')}
@@ -477,24 +442,11 @@ function Piles({ notes, found, chosen, onChoose, tall, inert, width }: { notes: 
             }}
           >
             <span className="pile-head">
-              {p.subject ? <ClassMark s={p.subject} size={big ? 24 : under ? 16 : 20} /> : <span className="class-mark loose" style={{ '--mark': `${big ? 24 : under ? 16 : 20}px` } as React.CSSProperties}><NotebookPen /></span>}
-              {!big && !under && label && <b>{label}</b>}
-              <i>{count}</i>
+              {p.subject ? <ClassMark s={p.subject} size={size} /> : <span className="class-mark loose" style={{ '--mark': `${size}px` } as React.CSSProperties}><NotebookPen /></span>}
+              {!under && label && <b>{label}</b>}
+              {(count > 0 || !inColumn) && <i>{count}</i>}
             </span>
             {under && <b>{label}</b>}
-            {big && (
-              <>
-                <b>{name(p.name)}</b>
-                {p.notes.length > 0 && (
-                  <span className="pile-top">
-                    {p.notes.slice(0, 2).map((n) => (
-                      <span key={n.id}>{noteParts(n.text).title || bareLine(n.text.split('\n')[0])}</span>
-                    ))}
-                  </span>
-                )}
-                {exam && exam >= today && !found && <em>{t('Exam {day}', { day: fmtDayShort(exam).replace(/^\w+\s/, '') })}</em>}
-              </>
-            )}
           </button>
         )
       })}

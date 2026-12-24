@@ -1,12 +1,13 @@
-// One note as it lies on the desk. The lead note is large, the rest are medium.
+// One note: a row in the list by day, or a card of its own on a class page.
 // Pressing it opens the sheet; the keys P, T and Delete do the three things worth doing here.
 
 import { CalendarClock, Check as Tick, ListTodo, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useRef } from 'react'
-import { fold, type DeskWhy } from '../../../core/desk'
+import { fold } from '../../../core/desk'
 import { noteLines, noteParts } from '../../../core/notes'
+import type { Page } from '../../../core/pages'
 import { dayKey } from '../../../core/time'
-import type { Note } from '../../../core/types'
+import type { ID, Note } from '../../../core/types'
 import { newId } from '../../../core/util'
 import { useUi, type Back } from '../app-context'
 import { ClassMark } from '../ClassMark'
@@ -15,8 +16,6 @@ import { useStore } from '../store'
 import { Check, IconButton, colorVar, cx } from '../ui'
 import { dayText } from './tasks'
 import { Words } from './words'
-
-const WHY: Record<DeskWhy, string> = { back: 'Back today', lecture: 'Last lecture' }
 
 export interface CardActions {
   open(note: Note, from: DOMRect): void
@@ -44,14 +43,17 @@ export function useCardActions(back: Back): CardActions {
 
 interface CardProps {
   note: Note
-  size: 'L' | 'M'
-  why?: DeskWhy
   /** Folded words to light up, when something was looked for. */
   lit?: Set<string>
   act: CardActions
+  /** Set in the list: when it was written, as that list says it, and the pages it is about. */
+  row?: { when: string; pages: Page[]; hideClass: boolean; onPage(id: ID): void }
 }
 
-export function DeskCard({ note, size, why, lit, act }: CardProps) {
+/** More than two names beside a line would be longer than the line. */
+const NAMES = 2
+
+export function DeskCard({ note, lit, act, row }: CardProps) {
   const { doc, tz, today, dispatch } = useStore()
   const card = useRef<HTMLElement>(null)
   const subject = doc.subjects.find((s) => s.id === note.subjectId)
@@ -59,14 +61,14 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
   const lines = noteLines(body)
   // When something was looked for, the line that has it comes first.
   const skip = lit?.size ? lines.findIndex((l) => l.text.split(/[^\p{L}\p{N}]+/u).some((w) => lit.has(fold(w)))) : -1
-  const shown = skip > (size === 'L' ? 4 : 1) ? lines.slice(size === 'L' ? skip - 1 : skip) : lines
+  const shown = skip > 1 ? lines.slice(skip) : lines
   const isBack = !!note.showOn && note.showOn <= today
   const open = () => !window.getSelection()?.toString() && act.open(note, card.current!.getBoundingClientRect())
 
   return (
     <article
       ref={card}
-      className={cx('card', size === 'L' && 'large', subject && 'tinted', !title && lines.length === 1 && note.text.length < 120 && 'lone')}
+      className={cx('card', row && 'row', subject && 'tinted', !title && lines.length === 1 && note.text.length < 120 && 'lone')}
       style={subject ? colorVar(subject.color) : undefined}
       data-id={note.id}
       data-nav
@@ -83,7 +85,6 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
         else if (e.key === 'Delete' || e.key === 'Backspace') act.remove(note)
       }}
     >
-      {why && <p className="card-why">{t(WHY[why])}</p>}
       {title && (
         <h3>
           <Words text={title} lit={lit} onTopic={act.topic} />
@@ -106,8 +107,19 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
         )}
       </div>
       <footer>
-        {subject && <ClassMark s={subject} size={18} />}
-        <span>{dayText(dayKey(note.createdAt, tz), today)}</span>
+        {row?.pages.slice(0, NAMES).map((p) => (
+          <button key={p.note.id} type="button" className="card-chip" title={p.name} onClick={() => row.onPage(p.note.id)}>
+            <span>{p.name}</span>
+          </button>
+        ))}
+        {subject && !row && <ClassMark s={subject} size={18} />}
+        {subject && row && !row.hideClass && (
+          <span className="card-chip" title={subject.name || subject.code}>
+            <ClassMark s={subject} size={14} />
+            <span>{subject.name || subject.code}</span>
+          </span>
+        )}
+        {!row && <span>{dayText(dayKey(note.createdAt, tz), today)}</span>}
         {note.pinned && <Pin size={13} aria-label={t('Pinned')} />}
         {note.showOn && !isBack && <CalendarClock size={13} aria-label={t('Comes back {day}', { day: dayText(note.showOn, today) })} />}
         {isBack && (
@@ -116,6 +128,7 @@ export function DeskCard({ note, size, why, lit, act }: CardProps) {
             {t('Seen')}
           </button>
         )}
+        {row && <time>{row.when}</time>}
       </footer>
       <div className="card-tools">
         <IconButton label={note.pinned ? t('Unpin') : t('Pin to the top')} onClick={() => act.pin(note)}>

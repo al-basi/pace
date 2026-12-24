@@ -7,6 +7,7 @@
 
 import { noteParts } from './notes'
 import { isPage, pageName } from './pages'
+import { dayKey, diffDays } from './time'
 import { fold } from './paper'
 import { categorize, findSubject } from './subjects'
 import type { ID, Note, Occurrence, Subject } from './types'
@@ -308,58 +309,45 @@ export function findNotes(query: string, notes: Note[], subjects: Subject[], now
   return out.filter((r) => r.score > out[0].score * 0.1)
 }
 
-// ---- What lies on the desk ----
+// ---- The list, day by day ----
 
-/** Why a note lies at the front. Without one it is simply the next newest. */
-export type DeskWhy = 'back' | 'lecture'
-
-export interface DeskNote {
-  note: Note
-  why?: DeskWhy
+/** Notes under one heading: what is kept in sight, then a day, and further back a month. */
+export interface NoteList {
+  /** 'fresh', 'back', 'lecture', 'pinned', a day as YYYY-MM-DD, or a month as YYYY-MM. */
+  id: string
+  notes: Note[]
 }
 
-export interface DeskOptions {
+export interface ListOptions {
   today: string
-  /** Notes written in this sitting. They stay at the front until the page is left. */
-  fresh?: readonly ID[]
+  tz: string
+  /** Written in this sitting: first, so it is seen where it landed. */
+  fresh?: ID[]
   /** A lecture on now: the last one of that class is worth seeing again. Only when nothing is narrowed. */
   now?: Lecture
   /** Which lecture each note was written in, from `noteLectures`. */
   lectures?: Map<ID, string>
-  /** The classes that are over. Their notes come after all the others. */
-  over?: Set<ID>
 }
 
-/** Something this short would leave the large card empty. */
-const ENOUGH = 160
+/** This far back a day is still remembered as a day. Before that a month says enough, and takes less room. */
+const DAYS_APART = 14
 
-/** Everything, as big as it matters right now: what comes back today, what was just written, then the newest. */
-export function deskOrder(notes: Note[], { today, fresh = [], now, lectures, over }: DeskOptions): DeskNote[] {
+/**
+ * Everything written, newest first, in the order it happened. Four things are lifted out of it:
+ * what was written just now, what comes back today, the last lecture of a class that is in one now, and what is pinned.
+ */
+export function listByDay(notes: Note[], { today, tz, fresh = [], now, lectures }: ListOptions): NoteList[] {
   const byAge = [...notes].sort((a, b) => b.createdAt - a.createdAt)
-  const out: DeskNote[] = []
-  const put = (note: Note | undefined, why?: DeskWhy) => {
-    if (note && !out.some((x) => x.note.id === note.id)) out.push(why ? { note, why } : { note })
+  const last = now && lastLecture(byAge, now, lectures)
+  const out = new Map<string, Note[]>([['fresh', []], ['back', []], ['lecture', []], ['pinned', []]])
+  for (const n of byAge) {
+    const day = dayKey(n.createdAt, tz)
+    const id = n.showOn && n.showOn <= today ? 'back' : fresh.includes(n.id) ? 'fresh' : n === last ? 'lecture' : n.pinned ? 'pinned' : diffDays(day, today) < DAYS_APART ? day : day.slice(0, 7)
+    const had = out.get(id)
+    if (had) had.push(n)
+    else out.set(id, [n])
   }
-  const isBack = (n: Note) => !!n.showOn && n.showOn <= today
-  // What was just written comes first: you have to see where it landed.
-  for (const id of fresh) {
-    const n = byAge.find((x) => x.id === id)
-    put(n, n && isBack(n) ? 'back' : undefined)
-  }
-  for (const n of byAge) if (isBack(n)) put(n, 'back')
-  if (now) put(lastLecture(byAge, now, lectures), 'lecture')
-  for (const n of byAge) if (n.pinned) put(n)
-  // A class that is over gives its place to the ones that are running.
-  if (over?.size) for (const n of byAge) if (!n.subjectId || !over.has(n.subjectId)) put(n)
-  for (const n of byAge) put(n)
-
-  // Something short is never the big one: there would be nothing in it. What was just
-  // written stays where it landed, long or short.
-  if (out[0] && !out[0].why && !fresh.includes(out[0].note.id)) {
-    const i = out.slice(0, 8).findIndex((x) => x.note.text.length > ENOUGH)
-    if (i > 0) out.unshift(out.splice(i, 1)[0])
-  }
-  return out
+  return [...out].flatMap(([id, list]) => (list.length ? [{ id, notes: list }] : []))
 }
 
 /** The fullest note from the last time this class met before now. */
@@ -368,20 +356,6 @@ function lastLecture(byAge: Note[], now: Lecture, lectures?: Map<ID, string>): N
   const mine = byAge.filter((n) => n.subjectId === now.subjectId && Number(lectures.get(n.id)?.split('@')[1]) < now.start)
   const last = Math.max(...mine.map((n) => Number(lectures.get(n.id)!.split('@')[1])), -1)
   return mine.filter((n) => Number(lectures.get(n.id)!.split('@')[1]) === last).sort((a, b) => b.text.length - a.text.length)[0]
-}
-
-/**
- * A first guess at how many notes lie open, from the sizes alone. The page measures what
- * it drew and settles from here, so this only has to be close.
- * The large one stands over the columns beside it, so those hold less. A third column
- * stands on its own and holds a full height of notes.
- */
-export function openCount(height: number, columns: number): number {
-  const CARD = 150
-  const LEAD = 300
-  const under = Math.max(0, height - LEAD) / CARD
-  const beside = columns === 3 ? height / CARD : 0
-  return Math.max(3, Math.min(30, Math.round(1 + under * Math.min(columns, 2) + beside)))
 }
 
 // ---- Piles ----

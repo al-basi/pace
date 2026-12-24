@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deskOrder, findNotes, guessClass, keyWords, lectureNow, lectureOf, noteLectures, noteWords, openCount, piles, relatedNotes, stem, withEarlier, wordHit } from '../src/core/desk'
+import { findNotes, guessClass, keyWords, lectureNow, lectureOf, listByDay, noteLectures, noteWords, piles, relatedNotes, stem, withEarlier, wordHit } from '../src/core/desk'
 import { search } from '../src/core/search'
 import { defaultRule } from '../src/core/subjects'
 import { HOUR, atTime } from '../src/core/time'
@@ -180,52 +180,34 @@ describe('Ctrl+K is no worse than it was', () => {
   })
 })
 
-describe('what lies on the desk', () => {
-  const long = 'A note long enough to fill the large card, with a few lines of what the lecturer actually said about the exam and the parts that people forget again every single year of the course.'
-  it('puts what comes back today first, and says why', () => {
-    const back = note('Cabin trip', { showOn: today, createdAt: now - 500 * HOUR })
-    const fresh = note(long, { createdAt: now })
-    expect(deskOrder([fresh, back], { today })[0]).toEqual({ note: back, why: 'back' })
+describe('the list by day', () => {
+  const at = (day: string, minutes = 600) => atTime(day, minutes, tz)
+  const list = (notes: Note[], more = {}) => listByDay(notes, { today, tz, ...more }).map((x) => [x.id, x.notes.map((n) => n.text)])
+
+  it('has the newest first, under the day each was written', () => {
+    const kept = [note('older', { createdAt: at('2026-10-12') }), note('morning', { createdAt: at(today, 500) }), note('noon', { createdAt: at(today, 720) }), note('late', { createdAt: at('2026-10-12', 1439) })]
+    expect(list(kept)).toEqual([[today, ['noon', 'morning']], ['2026-10-12', ['late', 'older']]])
   })
-  it('never makes a short note the big one', () => {
-    const short = note('Room 214', { createdAt: now })
-    const full = note(long, { createdAt: now - HOUR })
-    expect(deskOrder([short, full], { today })[0].note).toBe(full)
+  it('says the month once a day is no longer remembered as a day', () => {
+    const kept = ['2026-10-01', '2026-09-30', '2026-09-02', '2025-09-02'].map((day) => note(day, { createdAt: at(day) }))
+    expect(list(kept)).toEqual([['2026-10-01', ['2026-10-01']], ['2026-09', ['2026-09-30', '2026-09-02']], ['2025-09', ['2025-09-02']]])
   })
-  it('keeps a note just written at the front', () => {
-    const older = note(long, { createdAt: now - HOUR })
-    const just = note('Room 214', { createdAt: now - 10 * HOUR })
-    expect(deskOrder([older, just], { today, fresh: [just.id] }).map((x) => x.note)).toEqual([just, older])
+  it('lifts out what comes back today and what is pinned, each shown once', () => {
+    const kept = [note('one', { pinned: true, createdAt: at(today) }), note('two', { showOn: today, pinned: true, createdAt: at('2026-10-01') }), note('three', { showOn: '2026-10-20', createdAt: at(today) })]
+    expect(list(kept)).toEqual([['back', ['two']], ['pinned', ['one']], [today, ['three']]])
   })
   it('brings back the last lecture of the class that is in one now', () => {
-    const at = atTime(today, 11 * 60, tz)
+    const start = at(today, 11 * 60)
     const week = 7 * 24 * HOUR
-    const lectures = [lecture('a', at - week, at - week + 2 * HOUR), lecture('a', at - HOUR, at + HOUR)]
-    const before = note(`${long} Last week.`, { subjectId: 'a', createdAt: at - week + HOUR })
-    const other = note('Something newer', { createdAt: at - HOUR })
-    const all = [before, other]
-    const order = deskOrder(all, { today, now: lectureNow(lectures, at), lectures: noteLectures(all, lectures) })
-    expect(order[0]).toEqual({ note: before, why: 'lecture' })
+    const lectures = [lecture('a', start - week, start - week + 2 * HOUR), lecture('a', start - HOUR, start + HOUR)]
+    const all = [note('Last week', { subjectId: 'a', createdAt: start - week + HOUR }), note('Something newer', { createdAt: start - HOUR })]
+    expect(list(all, { now: lectureNow(lectures, start), lectures: noteLectures(all, lectures) })).toEqual([['lecture', ['Last week']], [today, ['Something newer']]])
   })
-  it('puts what was just written first, and still says it comes back today', () => {
-    const [old, just] = [note('kept a while', { showOn: today }), note('written now', { showOn: today })]
-    const order = deskOrder([old, just], { today, fresh: [just.id] })
-    expect(order.map((x) => [x.note.text, x.why])).toEqual([
-      ['written now', 'back'],
-      ['kept a while', 'back']
-    ])
+  it('keeps what was just written first, before what comes back', () => {
+    const [old, just, both] = [note('kept a while', { showOn: today }), note('written now'), note('written for today', { showOn: today })]
+    expect(list([old, just, both], { fresh: [just.id, both.id] })).toEqual([['fresh', ['written now']], ['back', ['kept a while', 'written for today']]])
   })
-  it('shows every note once', () => {
-    const kept = [note('one', { pinned: true }), note('two', { showOn: today }), note('three')]
-    expect(deskOrder(kept, { today, fresh: [kept[2].id] })).toHaveLength(3)
-  })
-  it('opens more of them in a tall window with three columns', () => {
-    expect(openCount(800, 3)).toBeGreaterThan(openCount(800, 2))
-    expect(openCount(800, 2)).toBeGreaterThan(openCount(800, 1))
-    expect(openCount(900, 1)).toBeGreaterThan(openCount(500, 1))
-    // The large one leaves little room under it in a short window, but something always lies open.
-    expect(openCount(300, 1)).toBe(3)
-  })
+  it('is empty with nothing written', () => expect(list([])).toEqual([]))
 })
 
 describe('piles', () => {
@@ -243,7 +225,7 @@ describe('piles', () => {
     expect(texts('loose')).toEqual(['Return the books'])
     expect(texts('earlier')).toEqual(['The battle of Hastings'])
   })
-  it('gives a class that is over its lectures back, and lets its notes lie last', () => {
+  it('gives a class that is over its lectures back', () => {
     const over = classes.find((s) => s.archived)!
     const rule = { calendarIds: [], match: ['HIST100'], lectureWords: [], excludeWords: [], countUnlabeled: true }
     const at = 1_700_000_000_000
@@ -252,9 +234,6 @@ describe('piles', () => {
     const mine = [{ ...over, rule }]
     expect(noteLectures([written], [event]).size).toBe(0)
     expect(noteLectures([written], withEarlier([event], mine)).get(written.id)).toBe(`${over.id}@${at}`)
-    const newer = { ...written, id: 'new', createdAt: at + 9e9 }
-    const older = { ...note('Bike code'), createdAt: at }
-    expect(deskOrder([newer, older], { today, over: new Set([over.id]) }).map((x) => x.note.id)).toEqual([older.id, 'new'])
   })
   it('works with no classes at all', () => {
     expect(piles(kept, []).map((p) => p.id)).toEqual(['loose'])

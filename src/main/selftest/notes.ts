@@ -36,8 +36,8 @@ export async function notes(driver: Driver): Promise<void> {
   await key('Enter')
   const thought = () => getDoc().notes.find((n) => n.text.startsWith('Selftest thought'))
   check('a guessed class can be refused', !!thought() && !thought()!.subjectId, `${crossed} ${thought()?.subjectId}`)
-  const at = await js<number>(`[...document.querySelectorAll('.desk-grid .card')].findIndex((c) => c.textContent.includes('Selftest thought'))`)
-  check('what was just written lies open, near the front', at >= 0 && at < 3, `card ${at + 1}`)
+  const at = await js<number>(`[...document.querySelectorAll('.desk-list .card')].findIndex((c) => c.textContent.includes('Selftest thought'))`)
+  check('what was just written lies open, first of all', at === 0, `card ${at + 1}`)
 
   // ---- The sheet: one press opens a note, Esc puts it back ----
   await clickOn('.card', 'Selftest thought')
@@ -56,7 +56,7 @@ export async function notes(driver: Driver): Promise<void> {
   check('a note can be pinned', !!thought()?.pinned)
 
   // ---- The keyboard alone: arrow to a note, Enter opens it, Alt moves to the next ----
-  await js(`document.querySelector('.desk-grid .card').focus()`)
+  await js(`document.querySelector('.desk-list .card').focus()`)
   const first = await js<string>(`document.activeElement.getAttribute('aria-label')`)
   await key('Down')
   const second = await js<string>(`document.activeElement.getAttribute('aria-label')`)
@@ -109,10 +109,10 @@ export async function notes(driver: Driver): Promise<void> {
   await press('.beside [title]', 'In a week')
   await key('Escape')
   await wait(300)
-  check('a note can be brought back in a week', list()?.showOn === addDays(today, 7) && !(await has('.card-why')))
+  check('a note can be brought back in a week', list()?.showOn === addDays(today, 7) && !(await has('.day', 'Back today')))
   dispatch({ type: 'note/update', id: list()!.id, patch: { showOn: today } })
   await wait(400)
-  const lead = await js<string>(`[...document.querySelectorAll('.desk-grid .card')].find((c) => c.textContent.includes('Selftest list'))?.querySelector('.card-why')?.textContent ?? ''`)
+  const lead = await js<string>(`[...document.querySelectorAll('.desk-list .card')].find((c) => c.textContent.includes('Selftest list'))?.closest('.day').querySelector('h2')?.textContent ?? ''`)
   check('on its day it says so on the desk', lead === 'Back today', lead)
   await clickOn('.card', 'Selftest list', 'footer .btn')
   check('until it is seen', !list()?.showOn)
@@ -132,7 +132,7 @@ export async function notes(driver: Driver): Promise<void> {
   await js(`document.querySelector('.finder input').focus()`)
   await type('selftets thougt')
   await wait(400)
-  check('a misspelled word still finds the note', await has('.desk-main > .card:first-of-type', 'Selftest thought'))
+  check('a misspelled word still finds the note', await has('.day:first-child .card:first-child', 'Selftest thought'))
   check('the headline says what came back', await has('.top-text h1', 'note'))
   await clickOn('.card', 'Selftest thought')
   check('and it opens on the sheet', (await has('.sheet')) && (await has('.sheet .paper-write', 'Selftest thought')))

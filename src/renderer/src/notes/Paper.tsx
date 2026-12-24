@@ -591,9 +591,11 @@ class Sheet {
     // Esc is the page's unless it asked for it here.
     if (e.key === 'Escape' && this.host.leave()) return e.stopPropagation()
     // Bold and italic belong to the field while the caret is in it. Elsewhere the same keys still
-    // open the side bar and the chat, so nothing is taken away from a student who is not writing.
+    // open the side bar and the chat, so nothing is taken away from a student who is not writing. An empty field has nothing to
+    // make bold, and it has the caret whenever the desk opens, so there too the keys go on.
     if (mod && !e.altKey && (k === 'b' || k === 'i')) {
       e.preventDefault()
+      if (this.lines.every((l) => !l.text.trim())) return
       e.stopPropagation()
       const where = this.selection()
       const made = where && wrap(this.lines, where, k === 'b' ? '**' : '*')

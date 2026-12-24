@@ -1,11 +1,12 @@
 # The desk: notes, to-dos and finding them again
 
-The desk lays out what is worth looking at now. One paper at the top takes notes and to-dos; classes, days, topics and pages are read from the line. A note opens on a sheet with its class, its lecture and what goes with it beside it. A note whose first line is a heading is a page: a plan with steps, and the plans that are running stand at the top of the right column. The field in the header finds a note from half a word, Ctrl+K finds everything.
+The desk is everything you wrote down, day by day. One paper at the top takes notes and to-dos; classes, days, topics and pages are read from the line. A note opens on a sheet with its class, its lecture and what goes with it beside it. A note whose first line is a heading is a page: a plan with steps, and pages, classes and topics have a column of their own on the right. The field in the header finds a note from half a word, Ctrl+K finds everything.
 
 ## Sub-features
 
 - `capture` saves a line on the paper. One that starts with a dash is a to-do.
-- `desk` chooses what lies open and how big: what comes back today, what was just written, the last lecture, what is pinned.
+- `desk` lists every note under its day, and after two weeks under its month. Lifted out on top: what was just written,
+  what comes back today, the last lecture of a class in one now, and what is pinned. The rule is `listByDay` in `src/core/desk.ts`.
 - `sheet` opens one note large, with its class, where it came from, when to bring it back, and what goes with it.
 - `topic` groups what has the same `#topic`.
 - `list` has boxes to tick inside a note, on the desk and on the sheet.
@@ -41,7 +42,7 @@ node .claude/skills/verify-pace/check.cjs notes
 - **Capture.** `key('5')` puts the keyboard in `.new-note .paper-write`. `.new-read` says how the line is understood.
 - **Open one.** Click a `.card`, or arrow to it and press Enter. `.sheet` appears over the desk; `Escape` puts it back. `Alt+Up` and `Alt+Down` step to the next.
 - **Tick.** The `.check` in a `.tick` row, on the card or on the sheet.
-- **Piles.** `.pile` at the foot of the desk. Press it again to see everything.
+- **Piles.** `.pile` in the right column (`.desk-side`), or at the foot of the desk where the window is too narrow for one. Press it again to see everything.
 - **Find.** `.finder input` in the header for notes; `key('k', 'control')` then `.find .quick-option` for everything.
 - **Anywhere.** Switch it on in the settings, call `shortcuts['Alt+Shift+N']()`, and drive the small window with `const small = await other()`.
 - **Pages.** `.pages .page-row` in the right column, or `.page-chip` where the window is too narrow for one;
@@ -69,18 +70,20 @@ node .claude/skills/verify-pace/check.cjs notes
   1, 2, 3 and a line stepped in with Tab starts at 1. The text keeps the numbers that were typed.
 - The marks fold away when the caret leaves the piece, so the words after them move by the width of the marks. Stepping
   over a folded mark with an arrow key lands against the words: the caret never stands inside a mark it cannot see.
-- Ctrl+B and Ctrl+I are bold and italic while the caret is in a note, and the side bar and the chat everywhere else.
+- Ctrl+B and Ctrl+I are bold and italic while the caret is in a note with words in it, and the side bar and the chat
+  everywhere else, the empty paper included.
   Tab steps a list in and out; on any other line it moves the keyboard on, as it must.
 - A heading that is the first line of a note is the title of the note on its card and in Ctrl+K, with the hashes gone.
 - A page is a note like any other: it is deleted, pinned, brought back and found the same way. Deleting one leaves its
   steps and the notes written about it alone, and undo brings the ties back with the note.
-- A page is not also one of the cards, nor in the months below. While something is being looked for it is, because
+- A page is not also one of the cards, nor in the list. A note written about a page wears its name as `button.card-chip`. While something is being looked for it is, because
   there it is an answer, and it is ranked above an ordinary note that says the same words.
 - A step with a day stands in the to-do list like any to-do. Of the ones with no day only the **first open** step of
   each page is there; ticking it brings the next. The rest are seen on the page.
 - The paper guesses a page as it guesses a class: only when the line says the whole name, or `#name` of it, and always
   as a chip with a cross. The one-line "Add a to-do" field guesses nothing, because it has no room for the cross.
-- Only whole cards lie open: how many depends on the window. On the whole desk the rest waits in the piles; narrowed to one pile or to what was found, it is lines by month under "Older".
+- The list draws a hundred rows at a time, with `.desk-more` under them. In a wide window only `.desk-list` scrolls and
+  the paper stands still; in a narrow one `.desk-main` scrolls with the paper in it.
 - A to-do can wait for an event (`Todo.waits`): "Bring the goggles to the lab" stands on the day of the next lab, lies in
   that event, in Today and in its reminder, and moves to the one after when it is not ticked. A day set by hand wins.
   Nothing is guessed for a note, for a line with a day in it, or from one word in the middle of a line ("Lab report 4").
