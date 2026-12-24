@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attended, guessMoments, nextOf, waitingFor } from '../src/core/moments'
+import { attended, guessMoments, momentName, nextOf, waitingFor } from '../src/core/moments'
 import { makeBackup, readBackup } from '../src/core/backup'
 import { defaultDoc } from '../src/core/defaults'
 import { dayOfTodo } from '../src/core/pages'
@@ -86,6 +86,11 @@ describe('a to-do that waits', () => {
     const cals = [{ id: 'school', visible: true }, { id: 'life', visible: false }]
     const left = attended(events, cals, [{ ...subjects[0], hide: ['exercise'] }, { ...subjects[1], archived: true }])
     expect(left.map((o) => o.title)).toEqual(['MATH2100 Calculus 3 - Lecture'])
+  })
+  it('is named without its class, which has a mark beside it', () => {
+    const m = events[1]
+    expect(momentName(waits, m, subjects)).toBe('Exercise class')
+    expect(momentName(waits, { ...m, title: 'MATH2100' }, subjects)).toBe('MATH2100')
   })
   it('is said in the reminder of the event', () => {
     const doc = { ...defaultDoc('2027-02-01'), subjects, todos: [todo()], calendars: [{ id: 'school', name: 'S', color: '#888', visible: true }] } as unknown as Doc

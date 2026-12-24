@@ -15,7 +15,7 @@ import { useStore } from '../store'
 import { IconButton, colorVar, cx } from '../ui'
 import { MomentGuess, useMomentGuess } from './moment'
 import { Paper, type PaperHandle } from './Paper'
-import { dayText } from './tasks'
+import { dayInLine } from './tasks'
 
 /** What a first day looks like: three lines, and what each becomes. */
 const TRIES = ['# Exchange next autumn', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
@@ -128,7 +128,7 @@ export function NewNote({ subject, topic, lecture, pages = [], autoFocus, small,
           {read?.kind === 'todo' && has && (
             <span>
               <ListTodo size={15} />
-              {read.dueOn ? t('To-do, {day}', { day: dayText(read.dueOn, today).toLowerCase() }) : t('To-do')}
+              {read.dueOn ? t('To-do, {day}', { day: dayInLine(read.dueOn, today) }) : t('To-do')}
             </span>
           )}
           {has && <MomentGuess guess={guess} onDone={() => paper.current?.focus()} />}

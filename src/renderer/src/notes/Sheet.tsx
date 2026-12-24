@@ -19,7 +19,7 @@ import { t } from '../i18n'
 import { useStore } from '../store'
 import { IconButton, Menu, colorVar, cx, useEscape } from '../ui'
 import { Paper, type PaperHandle } from './Paper'
-import { TaskRow, dayText } from './tasks'
+import { TaskRow, dayInLine, dayText } from './tasks'
 
 const BACK: Record<BackOn, string> = { tomorrow: 'Tomorrow', week: 'In a week', exam: 'Before the exam' }
 
@@ -245,7 +245,7 @@ export function Sheet({ note, back, order, lit, words, lectures, from, onOpen, o
           {lecture ? <Presentation size={15} /> : <CalendarDays size={15} />}
           <span>
             {lecture
-              ? t('Lecture {n}, {day}', { n: lecture.number, day: dayText(dayKey(lecture.start, tz), today).toLowerCase() })
+              ? t('Lecture {n}, {day}', { n: lecture.number, day: dayInLine(dayKey(lecture.start, tz), today) })
               : `${dayText(dayKey(note.createdAt, tz), today)} ${fmtTime(note.createdAt, tz, doc.settings.hour12)}`}
           </span>
         </p>

@@ -26,6 +26,9 @@ export function dayText(day: string, today: string): string {
   return days > 1 && days < 7 ? t(WEEKDAYS[weekdayOf(day)]) : fmtDayShort(day)
 }
 
+/** The same inside a line: "today", but "Friday" and "Tue 5 Jan". */
+export const dayInLine = (day: string, today: string): string => (Math.abs(diffDays(today, day)) <= 1 ? dayText(day, today).toLowerCase() : dayText(day, today))
+
 /** The class a note or to-do belongs to, or none. */
 export function ClassSelect({ value, onChange }: { value?: string; onChange(id: string | undefined): void }) {
   const { doc } = useStore()
@@ -141,6 +144,10 @@ function TodoRow({ todo, subject, day, page, hideClass, markClass, hideDay, open
     setEditing(true)
     row.current?.scrollIntoView({ block: 'nearest' })
   }, [open])
+  // Open, a row is taller than it was, and the last one would open under the edge of the list.
+  useEffect(() => {
+    if (editing) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [editing])
   const event = doc.events.find((e) => e.id === todo.eventId)
   const waits = todo.waits && !todo.dueOn && !todo.doneAt ? momentText(todo.waits) : undefined
   const planned = event && !event.allDay ? event : null

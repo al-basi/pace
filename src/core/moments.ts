@@ -36,11 +36,14 @@ export function attended(occurrences: Occurrence[], calendars: { id: ID; visible
   })
 }
 
-/** What the moment is called where there is little room: "Exercise class", "Work at the café". */
-export function momentName(m: Moment, next: Occurrence | undefined, subjects: Subject[]): string {
+/** What the moment is called beside the mark of its class: "Exercise class", "Work at the café". */
+export function momentName(m: Moment, next: Occurrence, subjects: Subject[]): string {
   if ('title' in m) return m.title
   const s = subjects.find((x) => x.id === m.subjectId)
-  return next ? shortTitle(next.title, s) : ''
+  const short = shortTitle(next.title, s)
+  if (!s?.code || !short.toLowerCase().startsWith(s.code.toLowerCase())) return short
+  const rest = short.slice(s.code.length).replace(/^[\s\-–—:,|·]+/, '')
+  return rest ? rest[0].toUpperCase() + rest.slice(1) : short
 }
 
 /** The same word, or with an ending on it: "lab" and "labben", "class" and "classes". */

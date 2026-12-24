@@ -11,14 +11,14 @@ import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore } from '../store'
 import { IconButton } from '../ui'
-import { dayText } from './tasks'
+import { dayInLine } from './tasks'
 
 /** Its name and the day it falls on, or nothing when the calendar holds no more of them. */
 export function useMomentText() {
   const { doc, tz, today, nextOf } = useStore()
   return (m: Moment) => {
     const next = nextOf(m)
-    return next && { name: momentName(m, next, doc.subjects), day: dayText(dayKey(next.start, tz), today) }
+    return next && { name: momentName(m, next, doc.subjects), day: dayInLine(dayKey(next.start, tz), today) }
   }
 }
 
@@ -47,7 +47,7 @@ export function MomentGuess({ guess, onDone }: { guess: ReturnType<typeof useMom
   const text = useMomentText()
   const line = (m: Moment) => {
     const said = text(m)
-    return said && t('{name}, {day}', { name: said.name, day: said.day.toLowerCase() })
+    return said && t('{name}, {day}', { name: said.name, day: said.day })
   }
   const mark = (m: Moment) => {
     const s = 'subjectId' in m ? subjects.get(m.subjectId) : undefined
