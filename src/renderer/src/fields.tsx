@@ -12,26 +12,34 @@ import { useStore } from './store'
 import { cx } from './ui'
 
 function useDraft(value: string, onCommit: (v: string) => void, required = false) {
-  const [draft, setDraft] = useState(value)
-  // What came from outside replaces what is there, but never what is being written.
-  const seen = useRef(value)
+  const [draft, show] = useState(value)
+  const text = useRef(value)
+  // Only what was written or picked here is ever saved. Anything else in the field follows the value.
+  const edited = useRef(false)
+  // What the document has, or will have when it has answered.
+  const saved = useRef(value)
+  const latest = useRef(onCommit)
+  latest.current = onCommit
+  const put = (next: string, byHand: boolean) => {
+    edited.current = byHand
+    text.current = next
+    show(next)
+  }
   useEffect(() => {
-    // React may ask this later, when `seen` has moved on already.
-    const before = seen.current
-    setDraft((d) => (d === before ? value : d))
-    seen.current = value
+    saved.current = value
+    if (!edited.current) put(value, false)
   }, [value])
-  const latest = useRef({ draft, value, onCommit })
-  latest.current = { draft, value, onCommit }
-  const commit = (next = latest.current.draft) => {
-    if (required && !next.trim()) return setDraft(latest.current.value)
-    if (next !== latest.current.value) latest.current.onCommit(next)
-    // A second commit of the same text (blur, then unmount) must do nothing.
-    latest.current = { ...latest.current, draft: next, value: next }
-    seen.current = next
+  const commit = () => {
+    if (!edited.current) return
+    if (required && !text.current.trim()) return put(saved.current, false)
+    edited.current = false
+    if (text.current === saved.current) return
+    saved.current = text.current
+    latest.current(text.current)
   }
   useEffect(() => () => commit(), [])
-  return { draft, setDraft, commit, reset: () => setDraft(value) }
+  // `settle` says it another way, with nothing to save.
+  return { draft, setDraft: (v: string) => put(v, true), settle: (v: string) => put(v, false), commit, text: () => text.current }
 }
 
 type InputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>
@@ -90,7 +98,7 @@ function useReadable(value: string, show: (v: string) => string, read: (text: st
     next,
     set: (v: string) => {
       field.setDraft(v && show(v))
-      field.commit(v && show(v))
+      field.commit()
     },
     props: {
       value: field.draft,
@@ -99,8 +107,9 @@ function useReadable(value: string, show: (v: string) => string, read: (text: st
       onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select()
     },
     leave: () => {
+      const left = read(field.text())
       field.commit()
-      field.setDraft(next === null ? shown : next && show(next))
+      field.settle(left === null ? shown : left && show(left))
     }
   }
 }

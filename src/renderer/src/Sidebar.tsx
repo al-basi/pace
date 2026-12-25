@@ -144,16 +144,16 @@ export function Sidebar() {
           <ul>
             {subjects.map((s) => {
               const st = stats.get(s.id)
-              const pct = st && st.held ? Math.round((st.reviewed / Math.max(st.held, 1)) * 100) : 0
+              const pct = st && st.outOf ? Math.round((st.reviewed / st.outOf) * 100) : 0
               return (
                 <li key={s.id} className="side-subject" style={colorVar(s.color)}>
-                  <button type="button" onClick={() => ui.openSubject(s.id)} title={t('{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.held ?? 0 })}>
+                  <button type="button" onClick={() => ui.openSubject(s.id)} title={t(st?.counted ? '{reviewed} of {held} lectures reviewed' : '{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.outOf ?? 0 })}>
                     <ClassMark s={s} />
                     <span className="side-subject-text">
                       <span className="side-name">{shortName(s)}</span>
                       <span className="side-sub">{s.name}</span>
                     </span>
-                    {st && st.backlog.length > 0 ? <span className="side-debt">{st.backlog.length}</span> : st && st.held > 0 ? <span className="side-ok">✓</span> : null}
+                    {st && st.backlog.length > 0 ? <span className="side-debt">{st.backlog.length}</span> : st && st.outOf > 0 && st.reviewed >= st.outOf ? <span className="side-ok">✓</span> : null}
                     <span className="side-meter">
                       <span style={{ width: `${pct}%` }} />
                     </span>

@@ -112,6 +112,7 @@ function subject(v: unknown): Subject | null {
     icon: readClassIcon(v.icon, v.emoji),
     examAt: optNum(v.examAt),
     totalLectures: optNum(v.totalLectures),
+    lecturesDone: optNum(v.lecturesDone),
     deadlines: list(v.deadlines, (d): Deadline | null => (isObj(d) && optStr(d.id) && optNum(d.dueAt) !== undefined ? compact({ id: str(d.id), title: str(d.title, 'Deadline'), dueAt: num(d.dueAt, 0), done: d.done === true || undefined, canvas: canvasSource(d.canvas) }) : null)),
     rule: {
       calendarIds: strList(r.calendarIds),

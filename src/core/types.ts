@@ -156,6 +156,8 @@ export interface Subject {
   icon?: ClassIcon
   examAt?: number
   totalLectures?: number
+  /** How many the student has gone through, for a class with no lectures in the calendar to tick. */
+  lecturesDone?: number
   deadlines: Deadline[]
   rule: SubjectRule
   /** Lectures count as reviewed as soon as they have been held. */

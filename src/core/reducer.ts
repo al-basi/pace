@@ -252,7 +252,8 @@ export function reduce(doc: Doc, a: Action): Doc {
       return { ...doc, subjects: [...doc.subjects, a.subject] }
     case 'subject/update':
       // A field that closes with its class has nothing left to change, and must not become a step to undo.
-      if (!doc.subjects.some((s) => s.id === a.id)) return doc
+      const now = doc.subjects.find((s) => s.id === a.id)
+      if (!now || (Object.keys(a.patch) as (keyof typeof a.patch)[]).every((k) => now[k] === a.patch[k])) return doc
       return { ...doc, subjects: doc.subjects.map((s) => (s.id === a.id ? { ...s, ...a.patch, id: s.id } : s)) }
     case 'subject/remove': {
       const overlays = { ...doc.overlays }

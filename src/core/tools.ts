@@ -150,6 +150,9 @@ function parseRange(args: Record<string, unknown>, tz: string): { from: number; 
   return { from, to }
 }
 
+/** Said of a class with no lectures in the calendar, so that nobody takes it for caught up. */
+const BY_HAND = { counted_by_hand: true, note: 'No lectures in the calendar. The student counts them.' }
+
 function allOccurrences(ctx: ToolContext): Occurrence[] {
   return buildOccurrences(ctx.doc, ctx.feeds, { from: ctx.now - 300 * DAY, to: ctx.now + 300 * DAY, includeHidden: true })
 }
@@ -211,7 +214,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
             ...(s.alias ? { alias: s.alias } : {}),
             ...(s.examAt ? { exam: local(s.examAt, tz), days_to_exam: Math.ceil((s.examAt - ctx.now) / DAY) } : {}),
             deadlines: s.deadlines.filter((d) => !d.done).map((d) => ({ title: d.title, due: local(d.dueAt, tz) })),
-            lectures: { total: st.total, held: st.held, reviewed: st.reviewed, backlog: st.backlog.length },
+            lectures: st.counted ? { total: st.total, reviewed: st.reviewed, ...BY_HAND } : { total: st.total, held: st.held, reviewed: st.reviewed, backlog: st.backlog.length },
             attending_counts_as_reviewed: !!s.autoAttend
           }
         })
@@ -231,9 +234,7 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
         return {
           subject: s.code,
           name: s.name,
-          held: st.held,
-          reviewed: st.reviewed,
-          backlog: st.backlog.length,
+          ...(st.counted ? { total: st.total, reviewed: st.reviewed, ...BY_HAND } : { held: st.held, reviewed: st.reviewed, backlog: st.backlog.length }),
           unreviewed_lectures: st.backlog.map((o) => ({ key: o.key, title: o.title, held: local(o.start, tz), ...keysOf(o).filter((k) => planned.has(k)).slice(0, 1).reduce((_, k) => ({ already_planned_for: planned.get(k) }), {}) }))
         }
       })

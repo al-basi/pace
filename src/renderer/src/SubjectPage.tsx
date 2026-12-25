@@ -11,6 +11,7 @@ import { setDone, useUi } from './app-context'
 import { MomentField } from './fields'
 import { AddHandIn } from './HandIns'
 import { LectureBar } from './home/widgets'
+import { OneMore } from './Classes'
 import { t } from './i18n'
 import { ClassIconButton } from './IconPicker'
 import { DeskCard, useCardActions } from './notes/DeskCard'
@@ -37,6 +38,9 @@ function usual(list: (string | undefined)[]): string | undefined {
   const [most] = [...count].sort((a, b) => b[1] - a[1])
   return most && most[1] > list.length / 2 ? most[0] : undefined
 }
+
+/** A number as it is typed, none when it is empty or 0. */
+const whole = (text: string, most: number): number | undefined => Math.min(most, Math.max(0, Math.round(Number(text) || 0))) || undefined
 
 export function SubjectPage({ id, onClose }: { id: string; onClose(): void }) {
   const { doc, stats, tz, today, dispatch } = useStore()
@@ -75,7 +79,21 @@ export function SubjectPage({ id, onClose }: { id: string; onClose(): void }) {
             <MomentField value={s.examAt} clearable onCommit={(examAt) => update({ examAt })} defaultTime="09:00" label={t('Exam')} />
             {examIn !== null && <b>{examIn > 1 ? t('in {n} days', { n: examIn }) : examIn === 1 ? t('tomorrow') : examIn === 0 ? t('today') : t('over')}</b>}
           </div>
-          {st.total > 0 && (
+          {st.counted && (
+            <div className="sp-count">
+              <span>{t('Lectures')}</span>
+              {st.total > 0 && (
+                <>
+                  <LectureBar st={st} />
+                  <CommitInput type="number" min={0} max={st.total} value={String(st.reviewed)} required aria-label={t('Lectures reviewed')} onCommit={(v) => update({ lecturesDone: whole(v, st.total) })} />
+                  <span>{t('of')}</span>
+                </>
+              )}
+              <CommitInput type="number" min={0} max={999} value={st.total ? String(st.total) : ''} placeholder="0" aria-label={t('Lectures in all')} onCommit={(v) => update({ totalLectures: whole(v, 999) })} />
+              <OneMore s={s} st={st} />
+            </div>
+          )}
+          {!st.counted && (
             <div className="sp-progress">
               <LectureBar st={st} />
               <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.held })}</span>

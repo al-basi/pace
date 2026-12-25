@@ -1,7 +1,7 @@
 // One column per class: when it meets, what is left to review and to do, and
 // what was written down about it.
 
-import { shortName, fullName } from '../../core/subjects'
+import { type SubjectStats, shortName, fullName } from '../../core/subjects'
 import { GraduationCap, GripVertical, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { noteGroups, notePreview, taskGroups } from '../../core/notes'
@@ -57,6 +57,17 @@ export function Classes() {
   )
 }
 
+/** Counts one more lecture as gone through, where there are none in the calendar to tick. */
+export function OneMore({ s, st }: { s: Subject; st: SubjectStats }) {
+  const { dispatch } = useStore()
+  if (!st.counted || st.reviewed >= st.total) return null
+  return (
+    <button type="button" className="btn small" onClick={() => dispatch({ type: 'subject/update', id: s.id, patch: { lecturesDone: st.reviewed + 1 } })}>
+      {t('Reviewed one')}
+    </button>
+  )
+}
+
 function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean; onGrab?(e: React.PointerEvent): void; onArrows(e: React.KeyboardEvent): void }) {
   const { doc, all, stats, now, tz, today } = useStore()
   const ui = useUi()
@@ -109,7 +120,8 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
           <>
             <LectureBar st={st} />
             <div>
-              <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.held })}</span>
+              <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.outOf })}</span>
+              <OneMore s={s} st={st} />
               {st.backlog.length > 0 && (
                 <button type="button" className="btn small" onClick={() => plan.review({ subjectIds: [s.id] })} title={t('Fit review sessions into the free time left this week')}>
                   {t('Catch up {n}', { n: st.backlog.length })}
