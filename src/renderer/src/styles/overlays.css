@@ -485,6 +485,9 @@ input.panel-title:hover {
 }
 
 .peek-meta em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-style: normal;
   margin-left: auto;
   color: var(--muted);

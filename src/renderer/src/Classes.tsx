@@ -12,8 +12,8 @@ import { useUi } from './app-context'
 import { ClassMark } from './ClassMark'
 import { AddHandIn } from './HandIns'
 import { LectureBar } from './home/widgets'
-import { t } from './i18n'
-import { TaskRow } from './notes/tasks'
+import { plural, t } from './i18n'
+import { TaskRow, dayInLine } from './notes/tasks'
 import { usePlanner } from './planning'
 import { useStore } from './store'
 import { colorVar, cx } from './ui'
@@ -120,7 +120,7 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
           <>
             <LectureBar st={st} />
             <div>
-              <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.outOf })}</span>
+              <span>{st.outOf ? t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.outOf }) : t('{n} ahead', { n: plural(st.total, 'lecture', 'lectures') })}</span>
               <OneMore s={s} st={st} />
               {st.backlog.length > 0 && (
                 <button type="button" className="btn small" onClick={() => plan.review({ subjectIds: [s.id] })} title={t('Fit review sessions into the free time left this week')}>
@@ -138,7 +138,7 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
         {s.examAt && examDays !== null ? (
           <>
             <span>{t('Exam {day}', { day: fmtDayShort(dayKey(s.examAt, tz)) })}</span>
-            <b>{examDays > 1 ? t('{n} days', { n: examDays }) : examDays === 1 ? t('Tomorrow') : examDays === 0 ? t('Today') : t('Done')}</b>
+            <b>{examDays > 1 ? t('{n} days', { n: examDays }) : examDays === 1 ? t('Tomorrow') : examDays === 0 ? t('Today') : t('Over')}</b>
           </>
         ) : (
           <button type="button" onClick={() => ui.openSubject(s.id)}>
@@ -151,9 +151,7 @@ function ClassColumn({ s, held, onGrab, onArrows }: { s: Subject; held: boolean;
 }
 
 function dayName(at: number, today: string, tz: string): string {
-  const day = dayKey(at, tz)
-  const days = diffDays(today, day)
-  return days === 0 ? t('today') : days === 1 ? t('tomorrow') : fmtDayShort(day)
+  return dayInLine(dayKey(at, tz), today)
 }
 
 /** This week in small: the pattern of a class is as easy to recognise as its colour. */

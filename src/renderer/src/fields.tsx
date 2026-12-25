@@ -4,6 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { spokenDay } from '../../core/quickadd'
 import { readDay, readTime, showDay } from '../../core/fields'
 import { addDays, atTime, dayKey, fmtHHMM, fmtTime, minutesOfDay, parseHHMM } from '../../core/time'
 import { t } from './i18n'
@@ -145,7 +146,7 @@ export function DateField({ value, onCommit, clearable, min = '', className, ...
   const pop = useRef<HTMLDivElement>(null)
   const read = (text: string) => {
     if (!text.trim()) return clearable ? '' : null
-    const day = readDay(text, value || today)
+    const day = readDay(text, value || today) ?? spokenDay(text, today)
     return day && day < min ? min : day
   }
   const f = useReadable(value, showDay, read, onCommit)

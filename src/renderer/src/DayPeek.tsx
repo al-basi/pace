@@ -84,7 +84,7 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
                     {o.label}
                   </span>
                   <span className="peek-meta">
-                    {whenText(o, tz, doc.settings.hour12)}
+                    {whenText(o, tz, doc.settings.hour12, day)}
                     {o.location && (
                       <>
                         <MapPin size={11} /> {o.location}

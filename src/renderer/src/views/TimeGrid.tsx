@@ -357,7 +357,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       tabIndex={0}
       aria-label={`${o.label}, ${time}${o.done ? ', ' + t('done') : ''}${o.ghost ? ', ' + t('proposed') : ''}`}
       title={compact || width < SHORT_TIME || title !== o.label ? `${o.label}, ${time}` : undefined}
-      className={cx('ev', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
+      className={cx('ev', o.category === 'exam' && 'exam', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
       style={style}
       onPointerDown={(e) => onDrag(e, o, 'move')}
       // Without a pointer: a screen reader or another program that presses the button.

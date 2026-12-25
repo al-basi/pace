@@ -32,6 +32,8 @@ export function whenText(o: ViewOcc, tz: string, hour12: boolean, day?: string):
 
 /** What touches the days from `from` up to `to`, most important first: that is what stays visible when a day is full. */
 export function dayItems(events: ViewOcc[], dues: Due[], drag: DayDragger, { start: from, end: to }: Span, tz: string): DayItem[] {
+  // Days in a row first: one full day would otherwise hide a trip on all the others.
+  const long = (i: DayItem) => i.first !== i.last
   const rank = (i: { occ: ViewOcc; first: string; last: string }) => (i.occ.key === drag.dragging ? 0 : i.first !== i.last ? 1 : i.occ.allDay ? 2 : 3)
   const items = events.flatMap((occ) => {
     const { start, end } = drag.now(occ)
@@ -39,7 +41,7 @@ export function dayItems(events: ViewOcc[], dues: Due[], drag: DayDragger, { sta
     return [{ occ, start, ...daysOf({ allDay: occ.allDay, start, end }, tz) }]
   })
   items.sort((a, b) => rank(a) - rank(b) || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0) || diffDays(b.first, b.last) - diffDays(a.first, a.last) || a.start - b.start)
-  return [...dues.map((due) => ({ first: drag.dayOf(due), last: drag.dayOf(due), due })), ...items]
+  return [...items.filter(long), ...[...dues].sort((a, b) => Number(a.done) - Number(b.done)).map((due) => ({ first: drag.dayOf(due), last: drag.dayOf(due), due })), ...items.filter((i) => !long(i))]
 }
 
 export function DayLanes({ items, days, rows, drag }: { items: DayItem[]; days: string[]; rows: number; drag: DayDragger }) {
@@ -78,7 +80,7 @@ function EventChip({ occ: o, lane, place, drag }: { occ: ViewOcc; lane: Lane<Day
       tabIndex={0}
       aria-label={label}
       title={label}
-      className={cx('mchip', o.allDay && 'allday', o.done && 'done', o.ghost && 'ghost', o.source === 'feed' && 'readonly', drag.dragging === o.key && 'dragging', lane.before && 'before', lane.after && 'after', leaving && `leaving-${leaving}`)}
+      className={cx('mchip', o.category === 'exam' && 'exam', o.allDay && 'allday', o.done && 'done', o.ghost && 'ghost', o.source === 'feed' && 'readonly', drag.dragging === o.key && 'dragging', lane.before && 'before', lane.after && 'after', leaving && `leaving-${leaving}`)}
       style={{ ...colorVar(o.color), ...place }}
       onPointerDown={(e) => drag.start(e, o, 'move')}
       // Without a pointer: a screen reader or another program that presses the button.

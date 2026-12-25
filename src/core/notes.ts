@@ -6,7 +6,7 @@ import { dayOfTodo, pageName, pagesOf, waitingSteps } from './pages'
 import { TICK, TOPIC, URL, bare, bareLine, fold, levelOf, numbers, readText, titleAt } from './paper'
 import { parseQuickAdd } from './quickadd'
 import type { Action } from './reducer'
-import { hasWord, saysAlias } from './subjects'
+import { hasWord, saysAlias, saysName } from './subjects'
 import { addDays, dayKey, diffDays } from './time'
 import type { NextOf } from './moments'
 import type { Deadline, Doc, ID, Moment, Note, Subject, Todo } from './types'
@@ -58,7 +58,7 @@ export function readThought(input: string, kind: Thought['kind'], subjects: Subj
   // A mark with no words behind it is nothing to keep: "# " on its own is the start of a
   // heading, not a note, as "- " is the start of a to-do and not one.
   if (!text || MARK_ONLY.test(text)) return null
-  subject ??= active.find((s) => hasWord(text, s.code)) ?? active.find((s) => saysAlias(text, s)) ?? active.find((s) => s.name.length > 3 && hasWord(text, s.name))
+  subject ??= active.find((s) => hasWord(text, s.code)) ?? active.find((s) => saysAlias(text, s)) ?? active.filter((s) => saysName(text, s)).sort((a, b) => b.name.length - a.name.length)[0]
   const out: Thought = { kind, text, ...(subject ? { subjectId: subject.id } : {}) }
   if (kind === 'note') return out
 

@@ -158,9 +158,11 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClas
         </b>
       </button>
       {!hideClass && <ClassTag s={s} mark={markClass} />}
-      <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
-        {day === today ? time : dayText(day, today)}
-      </span>
+      {!d.done && (
+        <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
+          {day === today ? time : dayText(day, today)}
+        </span>
+      )}
       {d.dueAt > Date.now() && (
         <Menu className="on-hover" label={t('Set time aside for {title}', { title: d.title })} items={[60, 120, 240, 480].map((min) => ({ label: t('{time} of work', { time: fmtDuration(min) }), onSelect: () => plan.handIn(s, d, min) }))}>
           <CalendarPlus size={15} />

@@ -117,7 +117,7 @@
   cursor: pointer;
 }
 
-/* An outline and a circle: something to hand in, or in grey, to do. Filled and outlined: an exam. */
+/* An outline and a circle: something to hand in or to do, in grey without a class. Filled and outlined: an exam. */
 .due {
   container: due / inline-size;
   color: var(--ink);
@@ -699,6 +699,11 @@ button.month-wk:hover {
 
 .mchip:hover .grip::after {
   opacity: 0.6;
+}
+
+.mchip.exam,
+.ev.exam {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, var(--ink));
 }
 
 .mchip:hover {

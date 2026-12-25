@@ -11,7 +11,7 @@ import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
 import { keysOf } from '../../../core/done'
 import { freeSlots } from '../../../core/freetime'
-import { leftToday, openDeadlines } from '../../../core/headline'
+import { leftToday, toHandIn } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
 import { type SubjectStats, shortName, fullName, shortLabel } from '../../../core/subjects'
@@ -54,7 +54,7 @@ function AgendaMeta() {
 
 /** What is left comes first, and of that what has no hour. What has been waits below it to be ticked off, then comes tomorrow. */
 function Agenda() {
-  const { now, today } = useStore()
+  const { doc, now, today } = useStore()
   const dues = useDues()
   const due = dues.filter((d) => d.day === today)
   const dueNext = dues.filter((d) => d.day === addDays(today, 1))
@@ -64,18 +64,18 @@ function Agenda() {
   const left = list.filter((o) => !past(o))
   if (!list.length && !tomorrow.length && !due.length && !dueNext.length) return <Empty>{t('Nothing today or tomorrow.')}</Empty>
   return (
-    <ul className="rows">
+    <ul className={cx('rows', doc.settings.hour12 && 'h12')}>
       {due.map((d) => (
         <DueRow key={d.key} d={d} />
       ))}
       {left.map((o) => (
-        <AgendaRow key={o.key} o={o} />
+        <AgendaRow key={o.key} o={o} day={today} />
       ))}
       {!left.length && !due.some((d) => !d.done) && <li className="rows-note">{t('Nothing left today.')}</li>}
       {[
-        { label: t('Earlier today'), dues: [], rows: list.filter(past) },
-        { label: t('Tomorrow'), dues: dueNext, rows: tomorrow }
-      ].map(({ label, dues, rows }) => dues.length + rows.length > 0 && [<li key={label} className="rows-head">{label}</li>, ...dues.map((d) => <DueRow key={d.key} d={d} />), ...rows.map((o) => <AgendaRow key={label + o.key} o={o} past={past(o)} />)])}
+        { label: t('Earlier today'), day: today, dues: [], rows: list.filter(past) },
+        { label: t('Tomorrow'), day: addDays(today, 1), dues: dueNext, rows: tomorrow }
+      ].map(({ label, day, dues, rows }) => dues.length + rows.length > 0 && [<li key={label} className="rows-head">{label}</li>, ...dues.map((d) => <DueRow key={d.key} d={d} />), ...rows.map((o) => <AgendaRow key={label + o.key} o={o} day={day} past={past(o)} />)])}
     </ul>
   )
 }
@@ -98,14 +98,15 @@ function DueRow({ d }: { d: Due }) {
   )
 }
 
-function AgendaRow({ o, past }: { o: ViewOcc; past?: boolean }) {
+/** `day` is the day it is listed under: what began before that says when it ends. */
+function AgendaRow({ o, past, day }: { o: ViewOcc; past?: boolean; day: string }) {
   const { tz, doc, subjects, dispatch, nextOf } = useStore()
   const kept = waitingFor(o, doc.todos, nextOf)
   const ui = useUi()
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
   const code = shortName(subject)
   const sub = [code && !o.label.includes(code) ? code : '', o.location].filter(Boolean).join(', ')
-  const time = o.allDay ? t('All day') : fmtTime(o.start, tz, doc.settings.hour12)
+  const time = o.allDay ? t('All day') : dayKey(o.start, tz) < day ? `–${fmtTime(o.end, tz, doc.settings.hour12)}` : fmtTime(o.start, tz, doc.settings.hour12)
   return (
     <li className={cx(o.done && 'done', past && 'past')} style={colorVar(o.color)}>
       <time>{time}</time>
@@ -285,16 +286,18 @@ function LectureProgress() {
   const toClasses = useClassesAction()
   const subjects = doc.subjects.filter((s) => !s.archived)
   if (!subjects.length) return <Empty action={toClasses}>{t('No classes yet.')}</Empty>
+  const counted = subjects.filter((s) => stats.get(s.id)!.total > 0)
+  if (!counted.length) return <Empty action={toClasses}>{t('No lectures yet.')}</Empty>
   return (
     <ul className="lectures">
-      {subjects.map((s) => {
+      {counted.map((s) => {
         const st = stats.get(s.id)!
         return (
           <li key={s.id} style={colorVar(s.color)}>
             <button type="button" onClick={() => ui.openSubject(s.id)}>
               <span className="lectures-head">
                 <b>{fullName(s)}</b>
-                <span>{t('{reviewed} of {held}', { reviewed: st.reviewed, held: st.outOf })}</span>
+                <span>{st.outOf ? t('{reviewed} of {held}', { reviewed: st.reviewed, held: st.outOf }) : t('{n} ahead', { n: st.total })}</span>
               </span>
               <LectureBar st={st} />
             </button>
@@ -365,7 +368,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
   const done = list.filter((o) => o.done).length
   const pct = list.length ? Math.round((done / list.length) * 100) : 0
   const color = kind === 'calendar' ? doc.calendars.find((c) => c.id === id)?.color : kind === 'subject' ? doc.subjects.find((s) => s.id === id)?.color : undefined
-  const name = kind === 'calendar' ? doc.calendars.find((c) => c.id === id)?.name : kind === 'subject' ? doc.subjects.find((s) => s.id === id)?.code : kind === 'study' ? t('Study sessions') : t('My own events')
+  const name = kind === 'calendar' ? doc.calendars.find((c) => c.id === id)?.name : kind === 'subject' ? shortName(doc.subjects.find((s) => s.id === id)) : kind === 'study' ? t('Study sessions') : t('My own events')
   const rangeText = range === 'today' ? t('today') : range === 'month' ? t('this month') : t('this week')
   if (configuring)
     return (
@@ -410,8 +413,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
 // ---- Deadlines -----------------------------------------------------------------------------------
 
 function DeadlineMeta() {
-  const { doc, now } = useStore()
-  const n = openDeadlines(doc.subjects, now).length
+  const n = toHandIn(useStore().doc.subjects)
   return n ? <Meta>{t('{n} open', { n })}</Meta> : null
 }
 
@@ -671,7 +673,7 @@ function FocusMeta() {
   const { doc } = useStore()
   const timer = useFocusTimer()
   const [chosen, setChosen] = useState(() => localStorage.getItem(FOCUS_SUBJECT) ?? '')
-  if (timer.phase !== 'idle') return <Meta>{timer.phase === 'break' ? t('Break') : timer.paused ? t('Paused') : (doc.subjects.find((s) => s.id === timer.subjectId)?.code ?? t('Focus'))}</Meta>
+  if (timer.phase !== 'idle') return <Meta>{timer.phase === 'break' ? t('Break') : timer.paused ? t('Paused') : (shortName(doc.subjects.find((s) => s.id === timer.subjectId)) ?? t('Focus'))}</Meta>
   const subjects = doc.subjects.filter((s) => !s.archived)
   if (!subjects.length) return null
   return (
@@ -722,12 +724,12 @@ function Timeline({ day, list, range: [from, to], labels }: { day: string; list:
   const nowAt = minutesOfDay(now, tz)
   const pct = (min: number) => ((Math.min(Math.max(min, from), to) - from) / (to - from)) * 100
   const hours: number[] = []
-  for (let h = from / 60; h <= to / 60; h += labels ? 2 : 3) hours.push(h)
+  for (let h = from / 60; h <= to / 60; h += labels && to - from <= 14 * 60 ? 2 : labels ? 4 : 3) hours.push(h)
   return (
-    <div className={cx('tl', labels && 'labels')}>
+    <div className={cx('tl', labels && 'labels', doc.settings.hour12 && 'h12')}>
       {hours.map((h) => (
         <span key={h} className="tl-hour" style={{ top: `${pct(h * 60)}%` }}>
-          {labels && <i>{String(h).padStart(2, '0')}</i>}
+          {labels && <i>{doc.settings.hour12 ? fmtTime(Date.UTC(2020, 0, 1, h), 'UTC', true) : String(h).padStart(2, '0')}</i>}
         </span>
       ))}
       {lanes.map(({ occ: o, col, cols, span, ...at }) => {
@@ -789,15 +791,16 @@ function DayTop({ items, rows, day }: { items: TopItem[]; rows: number; day: str
 }
 
 const TOP_WEEK = 3
-const TOP_DAY = 5
+/** By how many rows of the home screen the widget is high: the hours need the most of it. */
+const topDay = (h: number) => (h <= 2 ? 1 : h === 3 ? 3 : 5)
 
-function CalDay() {
+function CalDay({ h = 4 }: { h?: number }) {
   const { visible, today } = useStore()
   const [items] = useTops([today])
   const range = useHourRange([today], visible)
   return (
     <div className="w-cal day">
-      <DayTop items={items} rows={Math.min(TOP_DAY, items.length)} day={today} />
+      <DayTop items={items} rows={Math.min(topDay(h), items.length)} day={today} />
       <Timeline day={today} list={visible} range={range} labels />
     </div>
   )
@@ -833,7 +836,7 @@ function CalMonth() {
 }
 
 export const WIDGETS: Record<WidgetInstance['type'], { render(p: WidgetProps): ReactNode; Meta?: ComponentType; configurable?: boolean }> = {
-  calDay: { render: () => <CalDay /> },
+  calDay: { render: ({ w }) => <CalDay h={w.h} /> },
   calWeek: { render: () => <CalWeek />, Meta: WeekMeta },
   calMonth: { render: () => <CalMonth /> },
   agenda: { render: () => <Agenda />, Meta: AgendaMeta },

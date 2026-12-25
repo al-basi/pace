@@ -750,11 +750,13 @@ class Sheet {
       e.stopPropagation()
       return this.host.page(name)
     }
-    // Undo belongs to the field while the caret is in it, never to the app behind it.
+    // Undo belongs to the field while there is writing in it to undo. An empty one lets the app take back what was just kept.
     if (mod && (k === 'z' || k === 'y')) {
+      const ahead = k === 'y' || e.shiftKey
+      if (this.lines.every((l) => !l.text) && !step(this.history, { lines: this.lines, caret: spotAt(0, 0) }, ahead)) return
       e.preventDefault()
       e.stopPropagation()
-      return this.back(k === 'y' || e.shiftKey)
+      return this.back(ahead)
     }
     if (mod && e.key === 'Enter') {
       const where = this.selection()

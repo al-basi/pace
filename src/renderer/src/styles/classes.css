@@ -578,6 +578,7 @@
 }
 
 .sp-names input {
+  text-overflow: ellipsis;
   min-height: 0;
   padding: 0 8px;
   border-color: transparent !important;
@@ -741,6 +742,7 @@
 
 .sp-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 12px 12px 4px 14px;
