@@ -294,7 +294,7 @@ function LectureProgress() {
             <button type="button" onClick={() => ui.openSubject(s.id)}>
               <span className="lectures-head">
                 <b>{fullName(s)}</b>
-                <span>{t('{reviewed} of {held}', { reviewed: st.reviewed, held: st.held })}</span>
+                <span>{t('{reviewed} of {held}', { reviewed: st.reviewed, held: st.outOf })}</span>
               </span>
               <LectureBar st={st} />
             </button>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { makeBackup, readBackup } from '../src/core/backup'
 import { findEmoji, readClassIcon, searchGlyphs } from '../src/core/class-icon'
 import { defaultDoc } from '../src/core/defaults'
 import { planPicture } from '../src/core/icon-picture'
@@ -136,8 +137,19 @@ describe('finding the events of a class', () => {
     expect(matchesSubject(subject({ rule: defaultRule('IN1000') }), 'c', 'Write essay in 1000 words')).toBe(false)
   })
 
+  const lecture = (start: number, done: boolean) => ({ key: `${start}`, subjectId: 's', category: 'lecture', start, end: start + 1, done }) as Occurrence
+
+  it('a class with no lectures in the calendar is counted by hand', () => {
+    const math = { ...subject(), totalLectures: 20, lecturesDone: 3 }
+    expect(subjectStats(math, [], 50)).toMatchObject({ counted: true, total: 20, reviewed: 3, outOf: 20, backlog: [] })
+    expect(subjectStats({ ...math, totalLectures: 2 }, [], 50)).toMatchObject({ reviewed: 2, outOf: 2 })
+    expect(subjectStats(subject(), [], 50)).toMatchObject({ total: 0, reviewed: 0, outOf: 0 })
+    // Once the timetable has them, those are what is ticked.
+    expect(subjectStats(math, [lecture(1, true), lecture(3, false)], 50)).toMatchObject({ counted: false, total: 20, reviewed: 1, outOf: 2 })
+    const kept = readBackup(JSON.stringify(makeBackup({ ...defaultDoc('2026-10-06'), subjects: [math] }, {}, 1)), '2026-10-06')
+    expect(kept.doc.subjects[0]).toMatchObject({ totalLectures: 20, lecturesDone: 3 })
+  })
   it('a lecture ticked ahead of time is not one of those held', () => {
-    const lecture = (start: number, done: boolean) => ({ key: `${start}`, subjectId: 's', category: 'lecture', start, end: start + 1, done }) as Occurrence
     expect(subjectStats(subject(), [lecture(1, true), lecture(3, false), lecture(90, true)], 50)).toMatchObject({ held: 2, reviewed: 1, total: 3 })
   })
 })

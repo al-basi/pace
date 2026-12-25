@@ -277,6 +277,10 @@ export interface SubjectStats {
   total: number
   held: number
   reviewed: number
+  /** None are in the calendar, so the student counts them. When each is held is not known. */
+  counted: boolean
+  /** What `reviewed` is out of: those held, or all of them when they are counted. */
+  outOf: number
   /** Held but not yet reviewed, oldest first. */
   backlog: Occurrence[]
   upcoming: Occurrence[]
@@ -291,10 +295,17 @@ export function subjectStats(subject: Subject, occurrences: Occurrence[], now: n
     .filter((o) => o.subjectId === subject.id && o.category === 'lecture' && (termStart === undefined || o.start >= termStart))
     .sort((a, b) => a.start - b.start)
   const held = lectures.filter((o) => o.end <= now)
+  if (!lectures.length) {
+    const total = Math.max(0, subject.totalLectures ?? 0)
+    const reviewed = Math.max(0, Math.min(subject.lecturesDone ?? 0, total))
+    return { subjectId: subject.id, total, held: reviewed, reviewed, counted: true, outOf: total, backlog: [], upcoming: [] }
+  }
   return {
     subjectId: subject.id,
     total: Math.max(subject.totalLectures ?? 0, lectures.length),
     held: held.length,
+    counted: false,
+    outOf: held.length,
     // One ticked ahead of time counts once it has been.
     reviewed: held.filter((o) => isReviewed(o, subject, now)).length,
     backlog: held.filter((o) => !isReviewed(o, subject, now)),

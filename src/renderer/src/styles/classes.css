@@ -665,6 +665,29 @@
   width: 200px;
 }
 
+.sp-count .segs,
+.sp-count .meter {
+  --c: var(--c-seen);
+  flex: none;
+  width: 160px;
+}
+
+.sp-count input {
+  width: 48px;
+  padding-inline: 4px;
+  text-align: center;
+  appearance: textfield;
+}
+
+.sp-count input::-webkit-inner-spin-button {
+  display: none;
+}
+
+.sp-count input:placeholder-shown {
+  border-color: var(--line);
+}
+
+.sp-count .btn,
 .sp-progress .btn {
   color: var(--ink);
 }

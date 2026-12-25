@@ -1,6 +1,6 @@
 {
   "name": "pace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pace — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
   "main": "out/main/index.js",
   "author": "Pace contributors",
