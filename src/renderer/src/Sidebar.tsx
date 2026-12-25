@@ -147,7 +147,7 @@ export function Sidebar() {
               const pct = st && st.outOf ? Math.round((st.reviewed / st.outOf) * 100) : 0
               return (
                 <li key={s.id} className="side-subject" style={colorVar(s.color)}>
-                  <button type="button" onClick={() => ui.openSubject(s.id)} title={t('{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.held ?? 0 })}>
+                  <button type="button" onClick={() => ui.openSubject(s.id)} title={t(st?.counted ? '{reviewed} of {held} lectures reviewed' : '{reviewed} of {held} held lectures reviewed', { reviewed: st?.reviewed ?? 0, held: st?.outOf ?? 0 })}>
                     <ClassMark s={s} />
                     <span className="side-subject-text">
                       <span className="side-name">{shortName(s)}</span>
