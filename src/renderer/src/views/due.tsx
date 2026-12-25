@@ -73,7 +73,7 @@ export function openDue(ui: Ui, d: Due): void {
 }
 
 /** `.todo` is the widget on the home screen. */
-export const dueClass = (d: Due) => cx(d.kind === 'todo' ? 'to-do' : d.kind, d.done && 'done')
+export const dueClass = (d: Due) => cx(d.kind === 'todo' ? 'to-do' : d.kind, !d.subject && 'no-class', d.done && 'done')
 export const dueColor = (d: Due) => colorVar(d.subject?.color ?? 'var(--muted)')
 
 export function dueWhen(d: Due, tz: string, hour12: boolean): string {

@@ -18,9 +18,6 @@ import { MomentGuess, useMomentGuess } from './moment'
 import { Paper, type PaperHandle } from './Paper'
 import { dayInLine, useStepNews } from './tasks'
 
-/** What a first day looks like: three lines, and what each becomes. */
-const TRIES = ['# Exchange next autumn', '- read chapter 4 tomorrow', 'Bring the formula sheet #exam']
-
 /**
  * A half-written thought waits where it was left. Changing screen takes the paper off the page and
  * closing the window takes it off the machine, so what is on it lives outside both until it is kept.
@@ -200,15 +197,6 @@ export function NewNote({ subject, topic, lecture, pages = [], newPage = 0, auto
           </button>
         </div>
       </footer>
-      {!doc.notes.length && !has && (
-        <div className="new-tries">
-          {TRIES.map((x) => (
-            <button key={x} type="button" className="try" onClick={() => (setText(x), paper.current?.focus())}>
-              {t(x)}
-            </button>
-          ))}
-        </div>
-      )}
     </section>
   )
 }

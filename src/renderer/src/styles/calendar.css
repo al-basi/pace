@@ -130,7 +130,7 @@
   background: none;
 }
 
-.due.to-do {
+.due.no-class {
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
@@ -359,6 +359,15 @@
   display: -webkit-box;
   -webkit-line-clamp: var(--lines);
   -webkit-box-orient: vertical;
+  /* A word wider than the block is broken. Otherwise its end is lost without a sign. */
+  overflow-wrap: anywhere;
+}
+
+/* With one line, a long first word would leave only the dots. */
+.ev-title.one {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ev.compact {
@@ -367,9 +376,6 @@
 }
 
 .ev.compact .ev-title {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: var(--text-xs);
 }
 
@@ -382,7 +388,6 @@
   font-size: 10.5px;
   line-height: 14px;
   letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
 }
 
 .ev.narrow.compact {

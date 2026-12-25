@@ -24,7 +24,7 @@ const MIN_BLOCK = 19
 const MIN_COLUMN = 56
 /** Below this width a block shows its title only. */
 const NARROW = 88
-/** Below this width there is room for when it starts, not for when it ends. */
+/** Below this width there is no room for the mark of the class, nor for when it ends. */
 const SHORT_TIME = 116
 /** Wide enough for the whole title. */
 const ROOMY = 280
@@ -320,6 +320,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
   const showTime = !compact && !narrow
   const showPlace = showTime && lines > 3 && !!o.location
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
+  const titleLines = narrow ? Math.max(1, Math.floor((height - 6) / 14)) : clamp(lines - Number(showTime) - Number(showPlace), 1, 3)
   const past = o.end < now && doc.settings.dimPast && !o.ghost
   const title = width < ROOMY ? shortLabel(o, subject) : o.label
   const share = (part: number) => `calc((100% - ${seg.folded ? STRIP : 0}px) * ${part / seg.cols}`
@@ -330,7 +331,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
     height,
     left: `${share(seg.col)} + 1px)`,
     width: `${share(seg.span)} - 3px)`,
-    '--lines': narrow ? Math.max(1, Math.floor((height - 6) / 14)) : clamp(lines - Number(showTime) - Number(showPlace), 1, 3)
+    '--lines': titleLines
   } as React.CSSProperties
   const time = `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`
   const resolve = (accept: boolean) => o.ghost && dispatch({ type: 'proposal/resolve', proposalId: o.ghost.proposalId, accept: accept ? [o.ghost.changeId] : [], reject: accept ? [] : [o.ghost.changeId], at: Date.now() })
@@ -349,8 +350,8 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
     >
       <div className="ev-main">
-        <span className="ev-title">
-          {subject && <ClassMark s={subject} plain />}
+        <span className={cx('ev-title', titleLines === 1 && 'one')}>
+          {subject && width >= SHORT_TIME && <ClassMark s={subject} plain />}
           {title}
         </span>
         {showTime && <span className="ev-time">{width < SHORT_TIME ? fmtTime(o.start, tz, doc.settings.hour12) : time}</span>}
