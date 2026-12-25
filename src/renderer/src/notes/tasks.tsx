@@ -10,7 +10,7 @@ import { dayOfTodo, isPage, madeOf, pagesOf, waitingSteps } from '../../../core/
 import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import { timeFor } from '../../../core/todo-time'
 import type { Deadline, ID, Note, Subject, Todo } from '../../../core/types'
-import { defaultCalendarId, newEvent, useUi } from '../app-context'
+import { defaultCalendarId, madeTodo, newEvent, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { DateField, MomentField } from '../fields'
 import { t } from '../i18n'
@@ -220,7 +220,12 @@ function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, ope
                 {waits.name}
               </button>
             )}
-            {!planned && (
+            {planned ? (
+              <button type="button" className="btn small" onClick={() => dispatch(madeTodo({ eventId: planned.id }, todo.dueOn ?? dayKey(planned.start, tz)))}>
+                <X size={14} />
+                {plannedText(planned.start, today, tz, doc.settings.hour12)}
+              </button>
+            ) : (
               <button type="button" className="btn small" onClick={() => (findTime(todo), setEditing(false))}>
                 {t('Find time')}
               </button>

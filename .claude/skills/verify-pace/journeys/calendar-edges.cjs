@@ -40,7 +40,14 @@ module.exports = async ({ js, key, press, type, wait, shot, act, has, check, doc
   const block = await js(`(() => { const r = document.querySelector('.ev[data-key="l:${down.id}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 8, top: document.querySelector('.tg-scroll').getBoundingClientRect().top } })()`)
   await drag(block.x, block.y, block.x, block.top - 14)
   await wait(500)
-  check('let go over the all-day row, it stays where it was', (await doc()).events.find((e) => e.id === down.id).start === down.start, clock((await doc()).events.find((e) => e.id === down.id).start))
+  const lifted = (await doc()).events.find((e) => e.id === down.id)
+  check('let go above the hours, it lies on the whole day', lifted.allDay === true && lifted.date === mon, JSON.stringify(lifted))
+  const chip = await js(`(() => { const r = document.querySelector('.mchip[data-key="l:${down.id}"]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + 8 } })()`)
+  const there = await at(mon, 13 * 60 + 5)
+  await drag(chip.x, chip.y, there.x, there.y)
+  await wait(500)
+  const lowered = (await doc()).events.find((e) => e.id === down.id)
+  check('and dragged down again it has its length back', !lowered.allDay && clock(lowered.start).endsWith('13:00') && lowered.end - lowered.start === down.end - down.start, `${clock(lowered.start)} ${clock(lowered.end)}`)
 
   // Out of sight.
   await act({ type: 'view/add', view: { id: 'only', name: 'Only lectures', calendarIds: null, categories: ['lecture'] } })

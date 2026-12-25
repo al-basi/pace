@@ -144,3 +144,4 @@ module.exports = async ({ win, js, doc, act, wait, key, press, rect, check, shot
     await shot('colours')
   }
 }
+module.exports.look = look

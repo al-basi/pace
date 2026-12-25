@@ -4,15 +4,15 @@ import { Check as CheckIcon, MapPin, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { foldColumns, isBar, moveSpan, packColumns, shiftClock, type Folded, type Packed, type Span } from '../../../core/calendar-layout'
 import { shortLabel } from '../../../core/subjects'
-import { MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
+import { DAY, MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
 import { clamp } from '../../../core/util'
-import { setDone, useUi } from '../app-context'
+import { madeTodo, setDone, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
-import { panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
-import { useDues } from './due'
+import { dayAt, panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
+import { useDues, type Due } from './due'
 import { itemKeys } from './item-keys'
 import { DayLanes, dayItems } from './lanes'
 import { useSlide } from './use-slide'
@@ -61,11 +61,13 @@ interface GridDrag extends Press, Span {
   /** Where it was grabbed. */
   day: string
   minute: number
+  /** Held above the hours: the day it would lie on without any. */
+  onto?: string
   rect?: DOMRect
 }
 
 export function TimeGrid({ days }: { days: string[] }) {
-  const { doc, visible, affected, now, tz, today } = useStore()
+  const { doc, visible, affected, now, tz, today, dispatch } = useStore()
   const ui = useUi()
   const dues = useDues()
   const create = useCreate()
@@ -150,10 +152,16 @@ export function TimeGrid({ days }: { days: string[] }) {
     return atTime(at.day, clamp(Math.floor(at.minute / SNAP) * SNAP, 0, 24 * 60 - minutes), tz)
   })
 
+  /** The to-do an event is the time of. */
+  const todoOf = (o: ViewOcc) => doc.todos.find((x) => x.eventId && x.eventId === o.eventId)
+
   const [dropped, save] = useDropped()
   const [drag, begin] = useDrag<GridDrag>(
     (d, e) => {
       if (d.occ && d.occ.source !== 'local') return d
+      const onto = d.mode === 'move' && d.occ!.eventId && !d.occ!.ghost && d.occ!.end - d.occ!.start <= DAY && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8 ? dayAt(e.clientX, e.clientY) : undefined
+      if (onto) return onto === d.onto ? d : { ...d, onto }
+      if (d.onto) d = { ...d, onto: undefined }
       scrollAtEdge(e.clientY)
       const at = under(e)
       const by = snap(at.minute - d.minute)
@@ -166,7 +174,7 @@ export function TimeGrid({ days }: { days: string[] }) {
       } else if (d.mode === 'resize') {
         next = { start: d.occ!.start, end: Math.max(shiftClock(d.occ!.end, 0, by, tz), d.occ!.start + SNAP * MIN) }
       } else if (scrollRef.current!.scrollTop <= 0 && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8) {
-        // Over the all-day row there is no time to move it to.
+        // Above the hours, but not over a day.
         next = { start: d.occ!.start, end: d.occ!.end }
       } else next = moveSpan(d.occ!, diffDays(d.day, at.day), by, tz)
       return next.start === d.start && next.end === d.end ? d : { ...d, ...next }
@@ -174,7 +182,9 @@ export function TimeGrid({ days }: { days: string[] }) {
     (d) => {
       if (d.mode === 'create') return create({ start: d.start, end: d.moved ? d.end : d.start + settings.defaultEventMinutes * MIN })
       if (!d.moved || d.occ!.source !== 'local') return ui.openEvent(d.occ!.key, d.rect)
-      save(d.occ!, d)
+      if (!d.onto) return save(d.occ!, d)
+      if (todoOf(d.occ!)) dispatch(madeTodo(d.occ!, d.onto))
+      else dispatch({ type: 'event/update', id: d.occ!.eventId!, patch: { allDay: true, date: d.onto, endDate: addDays(d.onto, 1) } })
     }
   )
 
@@ -214,7 +224,12 @@ export function TimeGrid({ days }: { days: string[] }) {
   for (let h = firstHour; h < lastHour; h++) hours.push(h)
   const nowMin = minutesOfDay(now, tz)
   const week = weekNumber(days[0], settings.weekStart)
-  const items = dayItems(bars, dues.filter((d) => days.includes(d.day)), dayDrag, { start: from, end: to }, tz)
+  // Held above the hours it already looks like what it becomes there.
+  const onto = moving?.onto
+  const todo = onto && todoOf(moving!.occ!)
+  const held: Due[] = todo ? [{ key: 'held', kind: 'todo', title: todo.title, at: dayStart(onto, tz), day: onto, done: !!todo.doneAt, subject: doc.subjects.find((s) => s.id === todo.subjectId) }] : []
+  const heldBar: ViewOcc[] = onto && !todo ? [{ ...moving!.occ!, key: 'held', allDay: true, start: dayStart(onto, tz), end: dayStart(addDays(onto, 1), tz) }] : []
+  const items = dayItems([...bars, ...heldBar], [...dues.filter((d) => days.includes(d.day)), ...held], dayDrag, { start: from, end: to }, tz)
   const closesPanel = useRef(false)
 
   const block = (s: Segment & Omit<Packed<Segment>, keyof Segment> & { folded: boolean }, dragging: boolean) => (
@@ -256,7 +271,7 @@ export function TimeGrid({ days }: { days: string[] }) {
             ))}
           </div>
           {days.map((day, i) => {
-            const floating = moving && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
+            const floating = moving && !onto && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
             const made = drag?.mode === 'create' && drag.moved && drag.day === day ? drag : null
             const aside = dayDrag.aside && dayKey(dayDrag.aside.start, tz) === day ? dayDrag.aside : null
             const draft = made ?? aside

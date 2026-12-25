@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dragDays, type DayDragMode, type Span } from '../../../core/calendar-layout'
 import type { Action } from '../../../core/reducer'
-import { MIN, dayKey, diffDays } from '../../../core/time'
+import { DAY, MIN, dayKey, diffDays } from '../../../core/time'
 import { defaultCalendarId, newEvent, useUi, whyHidden } from '../app-context'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
@@ -91,6 +91,8 @@ interface DayDrag extends Press {
   mode: DayDragMode
   from: string
   to: string
+  /** Over the hours: the time it would get there. */
+  start: number | null
   rect: DOMRect
 }
 
@@ -101,7 +103,7 @@ interface DueDrag extends Press {
   start: number | null
 }
 
-const dayAt = (x: number, y: number): string | undefined => {
+export const dayAt = (x: number, y: number): string | undefined => {
   for (const el of document.elementsFromPoint(x, y)) if (el instanceof HTMLElement && el.dataset.day) return el.dataset.day
   return undefined
 }
@@ -114,14 +116,24 @@ export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number
   const { doc, activeView, tz, dispatch, toast } = useStore()
   const ui = useUi()
   const [dropped, save] = useDropped()
+  const oneDay = (o: ViewOcc) => o.allDay && !!o.eventId && !o.ghost && o.end - o.start < 1.5 * DAY
+  /** How long an all-day event gets among the hours: as long as it was there before. */
+  const hoursOf = (o: ViewOcc): number => {
+    const had = doc.events.find((e) => e.id === o.eventId)
+    const minutes = had && had.start > 0 ? (had.end - had.start) / MIN : 0
+    return minutes > 0 && minutes < 24 * 60 ? minutes : doc.settings.defaultEventMinutes
+  }
   const spanOf = (d: DayDrag) => dragDays(d.occ, d.mode, diffDays(d.from, d.to), tz)
   const [drag, begin] = useDrag<DayDrag>(
     (d, e) => {
-      const to = dayAt(e.clientX, e.clientY)
-      return d.occ.source !== 'local' || !to || to === d.to ? d : { ...d, to }
+      if (d.occ.source !== 'local') return d
+      const start = d.mode === 'move' && oneDay(d.occ) ? (hourAt?.(e, hoursOf(d.occ)) ?? null) : null
+      const to = start === null ? (dayAt(e.clientX, e.clientY) ?? d.to) : d.from
+      return to === d.to && start === d.start ? d : { ...d, to, start }
     },
     (d) => {
       if (!d.moved || d.occ.source !== 'local') ui.openEvent(d.occ.key, d.rect)
+      else if (d.start !== null) dispatch({ type: 'event/update', id: d.occ.eventId!, patch: { allDay: false, date: undefined, endDate: undefined, start: d.start, end: d.start + hoursOf(d.occ) * MIN } })
       else save(d.occ, spanOf(d))
     }
   )
@@ -130,7 +142,7 @@ export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number
     if (e.button !== 0 || !from) return
     e.stopPropagation()
     // From where it is shown: the last drag may not have come back from the document yet.
-    begin({ occ: { ...occ, ...dropped(occ) }, mode, from, to: from, x: e.clientX, y: e.clientY, moved: false, rect: e.currentTarget.closest('[data-key]')!.getBoundingClientRect() })
+    begin({ occ: { ...occ, ...dropped(occ) }, mode, from, to: from, start: null, x: e.clientX, y: e.clientY, moved: false, rect: e.currentTarget.closest('[data-key]')!.getBoundingClientRect() })
   }
   // Only a to-do has a day of the user's own choosing. The school decides when an exam or a hand-in is.
   const [heldDue, setHeldDue] = useState<{ key: string; day: string } | null>(null)
@@ -177,8 +189,8 @@ export function useDayDrag(hourAt?: (e: PointerEvent, minutes: number) => number
     start,
     startDue,
     dragging: drag?.moved ? drag.occ.key : dueDrag?.moved ? dueDrag.due.key : null,
-    /** The time a to-do or hand-in would get where it is held now. */
-    aside: dueDrag && dueDrag.start !== null ? { title: dueDrag.due.title, start: dueDrag.start, end: dueDrag.start + lengthOf(dueDrag.due) * MIN } : null,
+    /** The time a to-do, a hand-in or an all-day event would get where it is held now. */
+    aside: drag && drag.start !== null ? { title: drag.occ.label, start: drag.start, end: drag.start + hoursOf(drag.occ) * MIN } : dueDrag && dueDrag.start !== null ? { title: dueDrag.due.title, start: dueDrag.start, end: dueDrag.start + lengthOf(dueDrag.due) * MIN } : null,
     dayOf: (due: Due): string => (dueDrag?.due.key === due.key ? dueDrag.to : heldDue?.key === due.key ? heldDue.day : due.day),
     /** Where an event is right now, also in the middle of a drag. */
     now: (o: ViewOcc): Span => (drag?.moved && drag.occ.key === o.key ? spanOf(drag) : dropped(o))

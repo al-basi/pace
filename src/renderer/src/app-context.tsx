@@ -52,6 +52,9 @@ export function setDone(dispatch: (a: Action) => void, o: Pick<Occurrence, 'key'
   dispatch({ type: 'done/set', key: o.key, also: o.copies?.map((c) => c.key), done, at: Date.now() })
 }
 
+/** Gives up the hours of an event: it becomes a to-do on that day, or the to-do it was before. */
+export const madeTodo = (o: Pick<Occurrence, 'eventId' | 'subjectId'>, dueOn: string): Action => ({ type: 'event/toTodo', id: o.eventId!, dueOn, todoId: newId(), noteId: newId(), subjectId: o.subjectId, at: Date.now() })
+
 const LAST_CALENDAR = 'pace.lastCalendar'
 
 /** Where new events go: the calendar used last, else the first of the user's own that is not for study sessions. One that shows, if there is any. */

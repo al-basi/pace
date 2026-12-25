@@ -3,14 +3,14 @@
 import { moveSpan } from '../../core/calendar-layout'
 import { keysOf, overlayOf } from '../../core/done'
 import { shortName } from '../../core/subjects'
-import { ArrowUpRight, EyeOff, Link2, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, EyeOff, Link2, ListTodo, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activitiesOf } from '../../core/timetable'
 import { DAY, MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
 import { waitingFor } from '../../core/moments'
 import { newId } from '../../core/util'
-import { rememberCalendar, setDone, useUi } from './app-context'
+import { madeTodo, rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
 import { CommitInput, CommitTextarea, DateField, NumberField, TimeField } from './fields'
@@ -148,6 +148,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   const duration = ev.end - ev.start
   const endMin = minutesOfDay(ev.end, tz)
   const lastDay = ev.allDay && ev.endDate ? addDays(ev.endDate, -1) : dayKey(ev.end, tz)
+  /** The to-do this is the time of. Then there is no "All day": without hours it is that to-do. */
+  const todo = doc.todos.find((x) => x.eventId === ev.id)
   const autoSubject = doc.subjects.find((s) => s.id === occ.subjectId)
   const linked = (ev.linkedLectureKeys ?? []).map((k) => ({ key: k, occ: all.find((o) => keysOf(o).includes(k)) }))
   const candidates = occ.subjectId ? (stats.get(occ.subjectId)?.backlog ?? []).filter((o) => !keysOf(o).some((k) => ev.linkedLectureKeys?.includes(k))) : []
@@ -243,7 +245,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             </>
           )}
         </div>
-        <Switch checked={!!ev.allDay} onChange={toggleAllDay} label={t('All day')} />
+        {(!todo || ev.allDay) && <Switch checked={!!ev.allDay} onChange={toggleAllDay} label={t('All day')} />}
         <div className="panel-grid">
           <span>{t('Calendar')}</span>
           <select
@@ -321,6 +323,11 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
         <button type="button" className={cx('btn ghost', repeating && 'on')} onClick={() => setRepeating(!repeating)}>
           <Repeat2 size={14} /> {ev.seriesId ? t('Repeat more') : t('Repeat')}
         </button>
+        {!linked.length && (
+          <button type="button" className="btn ghost" title={todo ? t('Give up the time and keep the to-do') : undefined} onClick={() => (dispatch(madeTodo(occ, todo?.dueOn ?? day)), onClose())}>
+            <ListTodo size={14} /> {todo ? t('Back to to-do') : t('Make it a to-do')}
+          </button>
+        )}
         {ev.seriesId ? (
           <Menu
             label={t('Delete')}
@@ -337,7 +344,8 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
             type="button"
             className="btn ghost danger"
             onClick={() => {
-              dispatch({ type: 'event/remove', id: ev.id })
+              // Deleting a to-do from its time deletes the to-do. "Back to to-do" is there to keep it.
+              dispatch(todo && !ev.done ? { type: 'todo/remove', id: todo.id } : { type: 'event/remove', id: ev.id })
               onClose()
             }}
           >
