@@ -15,6 +15,25 @@ const TZ = 'Europe/Oslo'
 const NOW = Date.UTC(2026, 9, 13, 5)
 const math: Subject = { id: 'm', code: 'MATH2100', name: 'Calculus 3', alias: 'Calc', color: '#112233', deadlines: [], rule: defaultRule('MATH2100') }
 
+describe('a class written by its name', () => {
+  const [one, two] = [
+    { ...math, id: 'a', alias: undefined, code: 'STAT1', name: 'Statistics', rule: defaultRule('STAT1') },
+    { ...math, id: 'b', alias: undefined, code: 'STAT2', name: 'Statistics 2', rule: defaultRule('STAT2') }
+  ]
+  const own = (text: string) => findSubject([one, two], 'c', text, true)?.id
+  it('is found in what the student wrote, and not in what a school wrote', () => {
+    expect([own('Statistics lecture'), own('Statistics 2 lecture'), own('STAT2 Statistics')]).toEqual(['a', 'b', 'b'])
+    expect(findSubject([one, two], 'c', 'Statistics lecture')).toBeUndefined()
+    expect(own('PHYS1250 Statistics')).toBeUndefined()
+    expect(own('Statistically speaking')).toBeUndefined()
+    // A class called "Lecture" would take every lecture.
+    expect(findSubject([{ ...one, name: 'Lecture' }], 'c', 'Lecture with Sam', true)).toBeUndefined()
+  })
+  it('the same way in a to-do', () => {
+    expect(readThought('Read for Statistics 2', 'todo', [one, two], '2026-12-25')?.subjectId).toBe('b')
+  })
+})
+
 describe('the alias of a class', () => {
   it('stands in for the code and the name', () => {
     expect([shortName(math), fullName(math)]).toEqual(['Calc', 'Calc'])

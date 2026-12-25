@@ -702,6 +702,7 @@ button.widget-meta:hover {
 }
 
 .w-focus-ring svg {
+  pointer-events: none;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -865,7 +866,16 @@ button.widget-meta:hover {
 }
 
 .w-exam-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The colour of the days says it too. */
+@container tile (max-width: 180px) {
+  .w-exams .pill {
+    display: none;
+  }
 }
 
 @container tile (max-width: 240px) {
@@ -1330,8 +1340,13 @@ button.widget-meta:hover {
   color: var(--muted);
 }
 
+.w-cal-top .exam {
+  background: color-mix(in srgb, var(--c) var(--event-mix), var(--surface));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, var(--ink));
+}
+
 .w-cal-top .done {
-  opacity: 0.55;
+  color: var(--muted);
   text-decoration: line-through;
 }
 
@@ -1384,7 +1399,8 @@ button.widget-meta:hover {
 }
 
 .w-cal-col.past .tl-ev {
-  opacity: 0.55;
+  background: color-mix(in srgb, var(--c) 22%, var(--surface));
+  color: var(--ink-2);
 }
 
 .w-cal-head {
@@ -1504,7 +1520,9 @@ button.widget-meta:hover {
 }
 
 .tl-ev.done {
-  opacity: 0.45;
+  background: color-mix(in srgb, var(--c) 22%, var(--surface));
+  color: var(--ink-2);
+  text-decoration: line-through;
 }
 
 .tl-now {
@@ -1863,3 +1881,62 @@ li:focus-within > .on-hover.on-hover {
   }
 }
 
+/* ---- Two columns wide in a small window: the name comes first, the rest gives way ---- */
+@container tile (max-width: 180px) {
+  .todo .class-tag,
+  .todo .todo-when {
+    display: none;
+  }
+
+  .todo li:has(> .todo-when.late) .row-main {
+    color: var(--danger);
+  }
+
+  .rows.tight li > em {
+    display: none !important;
+  }
+
+  .free-slot {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .free-slot > :nth-child(3) {
+    display: none;
+  }
+}
+
+@container tile (max-height: 110px) and (max-width: 240px) {
+  .now .big strong,
+  .free .big strong {
+    display: inline;
+    margin: 0 4px 0 0;
+    font-size: var(--text-xl);
+    line-height: 1.1;
+  }
+
+  .widget-progress .spread small {
+    display: none;
+  }
+}
+
+/* No room for the letters beside the dates, and the dates are in order. */
+@container day-col (max-width: 44px) {
+  .w-cal-head i {
+    display: none;
+  }
+}
+
+/* "12pm" is longer than "12". */
+.tl.labels.h12 {
+  margin-left: 36px;
+}
+
+.tl.labels.h12 .tl-hour i {
+  left: -36px;
+}
+
+/* "11:59pm" is longer than "23:59". */
+.rows.h12 time {
+  width: 58px;
+}

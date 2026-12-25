@@ -697,6 +697,13 @@ const endOfDefault = (start: number, minutes: number) => Math.min(start + minute
 
 const tidy = (text: string) => text.replace(new RegExp(`(?:[\\s,;:–—-]*${MARK})+[\\s,;:–—-]*`, 'g'), ' ').trim()
 
+/** The day in "tomorrow" or "next friday", when the text is nothing but that day. */
+export function spokenDay(input: string, today: string): string | null {
+  const none = '1900-01-01'
+  const read = parseQuickAdd(input, today, 60, { day: none, calendars: [] })
+  return read?.allDay && read.date !== none && !read.dates && !read.lastDate && read.title === input.replace(/\s+/g, ' ').trim() ? read.date : null
+}
+
 export function parseQuickAdd(input: string, today: string, defaultMinutes = 60, opts: QuickAddOptions = {}): QuickAddResult | null {
   const clean = input.replaceAll(MARK, '').replace(/\s+/g, ' ').trim()
   let { text, f } = scan(clean, RULES, today, opts)

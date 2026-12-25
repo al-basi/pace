@@ -12,7 +12,7 @@ import { readPictureChoice } from './pictures'
 import { DEFAULT_LOOK, DEFAULT_RULES, DEFAULT_SETTINGS, GRID_COLUMNS, WIDGET_CATALOG, WIDGET_MAX_ROWS, WIDGET_MIN, WIDGET_SIZES, defaultDoc } from './defaults'
 import { DEFAULT_CAPTURE, isShortcut } from './shortcut'
 import { defaultRule } from './subjects'
-import { isDayKey, isValidTimeZone } from './time'
+import { addDays, isDayKey, isValidTimeZone } from './time'
 import { SCHOOLS } from './timetable'
 import { isHexColor } from './util'
 
@@ -352,14 +352,27 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
   // Earlier versions had one chat without end.
   const conversations = Array.isArray(input.conversations) ? list(input.conversations, conversation) : splitHistory(list(input.chat, chatMessage), timezone)
 
+  // A to-do whose time was made "all day" stood in the calendar as an event with no way back. Without hours it is a to-do on that day.
+  let events = list(input.events, (e) => event(e, localIds))
+  const bare = new Map(events.filter((e) => e.allDay && e.date && !e.done && !e.notes && !e.location && !e.linkedLectureKeys?.length && (!e.endDate || e.endDate <= addDays(e.date, 1))).map((e) => [e.id, e.date!]))
+  const given = new Set<string>()
+  const todos = list(input.todos, todo).map((x) => {
+    const dueOn = x.eventId && !x.doneAt ? bare.get(x.eventId) : undefined
+    if (!dueOn) return x
+    given.add(x.eventId!)
+    const { eventId: _, ...rest } = x
+    return { ...rest, dueOn: x.dueOn ?? dueOn }
+  })
+  if (given.size) events = events.filter((e) => !given.has(e.id))
+
   return {
     version: 1,
     calendars: uniqueCalendars.length ? uniqueCalendars : base.calendars,
-    events: list(input.events, (e) => event(e, localIds)),
+    events,
     subjects: list(input.subjects, subject),
     overlays,
     widgets: preSummit && widgets.map((w) => w.type).join() === OLD_DEFAULT_WIDGETS ? base.widgets : widgets,
-    todos: list(input.todos, todo),
+    todos,
     notes,
     habits: list(input.habits, habit),
     views: list(input.views, (v) => savedView(v, calendarIds)),

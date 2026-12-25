@@ -12,7 +12,7 @@ import { MomentField } from './fields'
 import { AddHandIn } from './HandIns'
 import { LectureBar } from './home/widgets'
 import { OneMore } from './Classes'
-import { t } from './i18n'
+import { plural, t } from './i18n'
 import { ClassIconButton } from './IconPicker'
 import { DeskCard, useCardActions } from './notes/DeskCard'
 import { NewNote } from './notes/NewNote'
@@ -96,7 +96,7 @@ export function SubjectPage({ id, onClose }: { id: string; onClose(): void }) {
           {!st.counted && (
             <div className="sp-progress">
               <LectureBar st={st} />
-              <span>{t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.held })}</span>
+              <span>{st.held ? t('{reviewed} of {held} reviewed', { reviewed: st.reviewed, held: st.held }) : t('{n} ahead', { n: plural(st.total, 'lecture', 'lectures') })}</span>
               {st.backlog.length > 0 && (
                 <button type="button" className="btn small" title={t('Fit review sessions into the free time left this week')} onClick={() => (onClose(), plan.review({ subjectIds: [s.id] }))}>
                   {t('Catch up {n}', { n: st.backlog.length })}

@@ -286,31 +286,6 @@
   opacity: 1;
 }
 
-.new-tries {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.new-tries .try {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--r-full);
-  background: var(--glass);
-  backdrop-filter: blur(var(--blur));
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
-.new-tries .try:hover {
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
 /* ---- The column: pages, topics and classes ---- */
 .pages,
 .side-topics,

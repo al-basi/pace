@@ -10,7 +10,7 @@ import { dayOfTodo, isPage, madeOf, pagesOf, waitingSteps } from '../../../core/
 import { WEEKDAYS, dayKey, diffDays, fmtDayShort, fmtDuration, fmtTime, weekdayOf } from '../../../core/time'
 import { timeFor } from '../../../core/todo-time'
 import type { Deadline, ID, Note, Subject, Todo } from '../../../core/types'
-import { defaultCalendarId, newEvent, useUi } from '../app-context'
+import { defaultCalendarId, madeTodo, newEvent, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { DateField, MomentField } from '../fields'
 import { t } from '../i18n'
@@ -158,9 +158,11 @@ function HandInRow({ task: { deadline: d, subject: s, day }, hideClass, markClas
         </b>
       </button>
       {!hideClass && <ClassTag s={s} mark={markClass} />}
-      <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
-        {day === today ? time : dayText(day, today)}
-      </span>
+      {!d.done && (
+        <span className={cx('todo-when', d.dueAt < Date.now() && 'late')} title={`${fmtDayShort(day)}, ${time}`}>
+          {day === today ? time : dayText(day, today)}
+        </span>
+      )}
       {d.dueAt > Date.now() && (
         <Menu className="on-hover" label={t('Set time aside for {title}', { title: d.title })} items={[60, 120, 240, 480].map((min) => ({ label: t('{time} of work', { time: fmtDuration(min) }), onSelect: () => plan.handIn(s, d, min) }))}>
           <CalendarPlus size={15} />
@@ -220,7 +222,12 @@ function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, ope
                 {waits.name}
               </button>
             )}
-            {!planned && (
+            {planned?.linkedLectureKeys?.length ? null : planned ? (
+              <button type="button" className="btn small" onClick={() => dispatch(madeTodo({ eventId: planned.id }, todo.dueOn ?? dayKey(planned.start, tz)))}>
+                <X size={14} />
+                {plannedText(planned.start, today, tz, doc.settings.hour12)}
+              </button>
+            ) : (
               <button type="button" className="btn small" onClick={() => (findTime(todo), setEditing(false))}>
                 {t('Find time')}
               </button>

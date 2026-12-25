@@ -7,7 +7,7 @@ import type { Action } from '../../core/reducer'
 import type { Doc, LocalEvent } from '../../core/types'
 
 const concerns = (a: Action, id: string): boolean =>
-  (a.type === 'event/update' && a.id === id) || (a.type === 'done/set' && a.key === `l:${id}`) || (a.type === 'event/addMany' && a.series?.eventId === id)
+  ((a.type === 'event/update' || a.type === 'event/toTodo') && a.id === id) || (a.type === 'done/set' && a.key === `l:${id}`) || (a.type === 'event/addMany' && a.series?.eventId === id)
 
 export function useNewEvent(saved: Doc | null, send: (a: Action) => void) {
   const [event, setEvent] = useState<LocalEvent | null>(null)

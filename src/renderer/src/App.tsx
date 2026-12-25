@@ -240,17 +240,29 @@ export function App() {
     return () => window.removeEventListener('pace:proposal', on)
   }, [doc, tz, view, dispatch, toast])
 
+  /** The field that was emptied by hand: its own undo brings the words back. */
+  const rubbedOut = useRef<EventTarget | null>(null)
+  useEffect(() => {
+    const on = (e: Event) => (rubbedOut.current = (e.target as HTMLInputElement).value === '' ? e.target : null)
+    window.addEventListener('input', on, true)
+    return () => window.removeEventListener('input', on, true)
+  }, [])
+
   // ---- Keyboard ----
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
       const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === 'z' && !typing) {
+      // A field has its own undo for what is written in it. A list, a switch or a field that was emptied by keeping its words has none.
+      const words = el.tagName === 'TEXTAREA' || el.isContentEditable || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'button'].includes(el.type))
+      const empty = !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '').trim())
+      const ownUndo = words && (!empty || rubbedOut.current === el)
+      if (mod && e.key.toLowerCase() === 'z' && !ownUndo) {
         e.preventDefault()
         return e.shiftKey ? api.redo() : api.undo()
       }
-      if (mod && e.key.toLowerCase() === 'y' && !typing) return api.redo()
+      if (mod && e.key.toLowerCase() === 'y' && !ownUndo) return api.redo()
       if (mod && e.key === ',') return setOverlay({ kind: 'settings' })
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()

@@ -51,7 +51,7 @@ export function Header({ editing, onEdit, onToggleChat, find, onFind, pile }: { 
   const inPile = (n: Note) => !pile || pile.startsWith('#') || pileOf(n, doc.subjects) === pile
   const found = useMemo(() => (looking ? findNotes(find, doc.notes, doc.subjects, now).filter((f) => inPile(f.note)).length : 0), [looking, find, doc.notes, doc.subjects, now, pile])
   const openPile = screen === 'notes' && !looking && pile ? deskHeadline(doc, pile, now, tz) : null
-  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz, openToday(dues, today))))
+  const { fact, next } = looking ? findHeadline(found) : (openPile ?? (screen === 'calendar' ? calendarHeadline(view, date, doc.settings.weekStart) : screen === 'classes' ? classesHeadline(doc.subjects, now, tz) : screen === 'canvas' ? canvasHeadline(canvas, doc, now) : screen === 'notes' ? notesHeadline(doc, now, tz, nextOf, doc.settings.hour12) : homeHeadline(visible.filter((o) => !('ghost' in o && o.ghost)), doc.subjects, now, tz, openToday(dues, today))))
 
   return (
     <header className="top">

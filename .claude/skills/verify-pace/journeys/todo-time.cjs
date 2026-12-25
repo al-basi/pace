@@ -29,7 +29,7 @@ module.exports = async ({ doc, js, key, press, type, wait, check, shot, act }) =
   await act({ type: 'todo/plan', id: 'early', event: { id: 'ski', calendarId: events[0].calendarId, title: 'Return the skis', start, end: start + 36e5 } })
   await act({ type: 'ui/update', patch: { screen: 'calendar', date: iso(inDays(3)) } })
   for (const view of ['month', 'agenda', 'week']) {
-    await act({ type: 'ui/update', patch: { view, date: iso(inDays(view === 'agenda' ? 0 : 3)) } })
+    await act({ type: 'ui/update', patch: { view, date: iso(inDays(view === 'month' ? 3 : 0)) } })
     await wait(1100)
     const count = async (words) => js(`[...document.querySelectorAll('[data-key], .agenda-row')].filter((e) => e.innerText.includes(${JSON.stringify(words)}) && !e.parentElement.closest('[data-key], .agenda-row')).length`)
     // A week shows seven days, and the three may lie in two of them.

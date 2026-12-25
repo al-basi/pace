@@ -177,10 +177,19 @@ export function saysAlias(text: string, s: Pick<Subject, 'alias'>): boolean {
   return wholeWord(alias, alias.length < 4 ? 'u' : 'iu').test(text) && !findCourseCodes(text).length
 }
 
-/** The class a title is about. `own` is for what the student wrote: nobody else knows the alias. */
+/** "Statistics 2" is that class, and not "Statistics". */
+const longest = (list: Subject[]): Subject | undefined => [...list].sort((a, b) => b.name.length - a.name.length)[0]
+
+/** Whether something the student wrote names a class by its full name: "Cell Biology lecture". */
+export function saysName(text: string, s: Pick<Subject, 'name'>): boolean {
+  const name = s.name.trim()
+  return name.length > 3 && !isKindWord(name) && hasWord(text, name) && !findCourseCodes(text).length
+}
+
+/** The class a title is about. `own` is for what the student wrote. A school's title has the code, and a name in it can be another class's. */
 export function findSubject(subjects: Subject[], calendarId: string, text: string, own = false): Subject | undefined {
   const fits = (s: Subject) => !s.archived && (!s.rule.calendarIds.length || s.rule.calendarIds.includes(calendarId))
-  return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? (own ? subjects.find((s) => fits(s) && saysAlias(text, s)) : undefined)
+  return subjects.find((s) => matchesSubject(s, calendarId, text)) ?? (own ? (subjects.find((s) => fits(s) && saysAlias(text, s)) ?? longest(subjects.filter((s) => fits(s) && saysName(text, s)))) : undefined)
 }
 
 /**

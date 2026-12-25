@@ -18,6 +18,9 @@ const notHandedIn = (subjects: Subject[]): NextDeadline[] =>
     .flatMap((s) => s.deadlines.filter((d) => !d.done).map((d) => ({ subject: s, title: d.title, dueAt: d.dueAt })))
     .sort((a, b) => a.dueAt - b.dueAt)
 
+/** Every hand-in still to do, overdue or not. */
+export const toHandIn = (subjects: Subject[]): number => notHandedIn(subjects).length
+
 /** Open hand-ins that are not overdue, soonest first. */
 export const openDeadlines = (subjects: Subject[], now: number): NextDeadline[] => notHandedIn(subjects).filter((d) => d.dueAt >= now)
 
@@ -86,7 +89,7 @@ export function findHeadline(found: number): { fact: string; next: string } {
 }
 
 /** Overdue first, then today, then whatever comes next. */
-export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string, nextOf?: NextOf): { fact: string; next: string } {
+export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | 'notes'>, now: number, tz: string, nextOf?: NextOf, hour12 = false): { fact: string; next: string } {
   const today = dayKey(now, tz)
   if (!doc.notes.length && !doc.todos.length) return { fact: 'A clear desk.', next: 'Put the first thing on it.' }
   const groups = taskGroups(doc, today, tz, undefined, nextOf).filter((g) => g.id !== 'done')
@@ -95,7 +98,10 @@ export function notesHeadline(doc: Pick<Doc, 'todos' | 'subjects' | 'events' | '
   const fact = soon.length ? `${countWord(soon.length)} for today.` : 'Nothing for today.'
   // An hour on it is what makes one of them the one that decides the day.
   const handIn = soon.find((x) => x.kind === 'handIn')
-  if (handIn?.kind === 'handIn') return { fact, next: `${handIn.deadline.title.split(':')[0]} is due at ${fmtTime(handIn.deadline.dueAt, tz, false)}.` }
+  if (handIn?.kind === 'handIn') {
+    const name = handIn.deadline.title.split(':')[0]
+    return { fact, next: handIn.deadline.dueAt < now ? `${name} is overdue.` : `${name} is due at ${fmtTime(handIn.deadline.dueAt, tz, hour12)}.` }
+  }
   // Whatever today holds, a day is decided by the next thing with a deadline, or failing that a to-do.
   const ahead = groups.flatMap((g) => g.tasks).filter((x) => x.day && !soon.includes(x))
   const next = ahead.find((x) => x.kind === 'handIn') ?? ahead[0]

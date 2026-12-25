@@ -4,17 +4,17 @@ import { Check as CheckIcon, MapPin, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { foldColumns, isBar, moveSpan, packColumns, shiftClock, type Folded, type Packed, type Span } from '../../../core/calendar-layout'
 import { shortLabel } from '../../../core/subjects'
-import { MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
+import { DAY, MIN, addDays, atTime, dayKey, dayStart, diffDays, fmtTime, minutesOfDay, parseDayKey, weekNumber, weekdayOf, WEEKDAYS } from '../../../core/time'
 import { clamp } from '../../../core/util'
-import { setDone, useUi } from '../app-context'
+import { madeTodo, setDone, useUi } from '../app-context'
 import { ClassMark } from '../ClassMark'
 import { t } from '../i18n'
 import { useStore, type ViewOcc } from '../store'
 import { Check, colorVar, cx } from '../ui'
-import { panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
-import { useDues } from './due'
+import { dayAt, panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
+import { useDues, type Due } from './due'
 import { itemKeys } from './item-keys'
-import { DayLanes, dayItems } from './lanes'
+import { DayLanes, HELD, dayItems } from './lanes'
 import { useSlide } from './use-slide'
 
 const SNAP = 15
@@ -24,7 +24,7 @@ const MIN_BLOCK = 19
 const MIN_COLUMN = 56
 /** Below this width a block shows its title only. */
 const NARROW = 88
-/** Below this width there is room for when it starts, not for when it ends. */
+/** Below this width there is no room for the mark of the class, nor for when it ends. */
 const SHORT_TIME = 116
 /** Wide enough for the whole title. */
 const ROOMY = 280
@@ -61,11 +61,13 @@ interface GridDrag extends Press, Span {
   /** Where it was grabbed. */
   day: string
   minute: number
+  /** Held above the hours: the day it would lie on without any. */
+  onto?: string
   rect?: DOMRect
 }
 
 export function TimeGrid({ days }: { days: string[] }) {
-  const { doc, visible, affected, now, tz, today } = useStore()
+  const { doc, visible, affected, now, tz, today, dispatch } = useStore()
   const ui = useUi()
   const dues = useDues()
   const create = useCreate()
@@ -150,10 +152,17 @@ export function TimeGrid({ days }: { days: string[] }) {
     return atTime(at.day, clamp(Math.floor(at.minute / SNAP) * SNAP, 0, 24 * 60 - minutes), tz)
   })
 
+  /** The to-do an event is the time of. */
+  const todoOf = (o: ViewOcc) => doc.todos.find((x) => x.eventId && x.eventId === o.eventId)
+  const linksOf = (o: ViewOcc) => !!doc.events.find((x) => x.id === o.eventId)?.linkedLectureKeys?.length
+
   const [dropped, save] = useDropped()
   const [drag, begin] = useDrag<GridDrag>(
     (d, e) => {
       if (d.occ && d.occ.source !== 'local') return d
+      const onto = d.mode === 'move' && d.occ!.eventId && !d.occ!.ghost && !(todoOf(d.occ!) && linksOf(d.occ!)) && d.occ!.end - d.occ!.start <= DAY && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8 ? dayAt(e.clientX, e.clientY) : undefined
+      if (onto) return onto === d.onto ? d : { ...d, onto }
+      if (d.onto) d = { ...d, onto: undefined }
       scrollAtEdge(e.clientY)
       const at = under(e)
       const by = snap(at.minute - d.minute)
@@ -166,7 +175,7 @@ export function TimeGrid({ days }: { days: string[] }) {
       } else if (d.mode === 'resize') {
         next = { start: d.occ!.start, end: Math.max(shiftClock(d.occ!.end, 0, by, tz), d.occ!.start + SNAP * MIN) }
       } else if (scrollRef.current!.scrollTop <= 0 && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8) {
-        // Over the all-day row there is no time to move it to.
+        // Above the hours, but not over a day.
         next = { start: d.occ!.start, end: d.occ!.end }
       } else next = moveSpan(d.occ!, diffDays(d.day, at.day), by, tz)
       return next.start === d.start && next.end === d.end ? d : { ...d, ...next }
@@ -174,7 +183,9 @@ export function TimeGrid({ days }: { days: string[] }) {
     (d) => {
       if (d.mode === 'create') return create({ start: d.start, end: d.moved ? d.end : d.start + settings.defaultEventMinutes * MIN })
       if (!d.moved || d.occ!.source !== 'local') return ui.openEvent(d.occ!.key, d.rect)
-      save(d.occ!, d)
+      if (!d.onto) return save(d.occ!, d)
+      if (todoOf(d.occ!)) dispatch(madeTodo(d.occ!, d.onto))
+      else dispatch({ type: 'event/update', id: d.occ!.eventId!, patch: { allDay: true, date: d.onto, endDate: addDays(d.onto, 1) } })
     }
   )
 
@@ -214,7 +225,12 @@ export function TimeGrid({ days }: { days: string[] }) {
   for (let h = firstHour; h < lastHour; h++) hours.push(h)
   const nowMin = minutesOfDay(now, tz)
   const week = weekNumber(days[0], settings.weekStart)
-  const items = dayItems(bars, dues.filter((d) => days.includes(d.day)), dayDrag, { start: from, end: to }, tz)
+  // Held above the hours it already looks like what it becomes there.
+  const onto = moving?.onto
+  const todo = onto && todoOf(moving!.occ!)
+  const held: Due[] = todo ? [{ key: HELD, kind: 'todo', title: todo.title, at: dayStart(onto, tz), day: onto, done: !!todo.doneAt, subject: doc.subjects.find((s) => s.id === todo.subjectId) }] : []
+  const heldBar: ViewOcc[] = onto && !todo ? [{ ...moving!.occ!, key: HELD, allDay: true, start: dayStart(onto, tz), end: dayStart(addDays(onto, 1), tz) }] : []
+  const items = dayItems([...bars, ...heldBar], [...dues.filter((d) => days.includes(d.day)), ...held], dayDrag, { start: from, end: to }, tz)
   const closesPanel = useRef(false)
 
   const block = (s: Segment & Omit<Packed<Segment>, keyof Segment> & { folded: boolean }, dragging: boolean) => (
@@ -256,7 +272,7 @@ export function TimeGrid({ days }: { days: string[] }) {
             ))}
           </div>
           {days.map((day, i) => {
-            const floating = moving && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
+            const floating = moving && !onto && segmentOn(day, { ...moving.occ!, start: moving.start, end: moving.end }, moving, tz)
             const made = drag?.mode === 'create' && drag.moved && drag.day === day ? drag : null
             const aside = dayDrag.aside && dayKey(dayDrag.aside.start, tz) === day ? dayDrag.aside : null
             const draft = made ?? aside
@@ -320,6 +336,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
   const showTime = !compact && !narrow
   const showPlace = showTime && lines > 3 && !!o.location
   const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
+  const titleLines = narrow ? Math.max(1, Math.floor((height - 6) / 14)) : clamp(lines - Number(showTime) - Number(showPlace), 1, 3)
   const past = o.end < now && doc.settings.dimPast && !o.ghost
   const title = width < ROOMY ? shortLabel(o, subject) : o.label
   const share = (part: number) => `calc((100% - ${seg.folded ? STRIP : 0}px) * ${part / seg.cols}`
@@ -330,7 +347,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
     height,
     left: `${share(seg.col)} + 1px)`,
     width: `${share(seg.span)} - 3px)`,
-    '--lines': narrow ? Math.max(1, Math.floor((height - 6) / 14)) : clamp(lines - Number(showTime) - Number(showPlace), 1, 3)
+    '--lines': titleLines
   } as React.CSSProperties
   const time = `${fmtTime(o.start, tz, doc.settings.hour12)}–${fmtTime(o.end, tz, doc.settings.hour12)}`
   const resolve = (accept: boolean) => o.ghost && dispatch({ type: 'proposal/resolve', proposalId: o.ghost.proposalId, accept: accept ? [o.ghost.changeId] : [], reject: accept ? [] : [o.ghost.changeId], at: Date.now() })
@@ -341,7 +358,7 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       tabIndex={0}
       aria-label={`${o.label}, ${time}${o.done ? ', ' + t('done') : ''}${o.ghost ? ', ' + t('proposed') : ''}`}
       title={compact || width < SHORT_TIME || title !== o.label ? `${o.label}, ${time}` : undefined}
-      className={cx('ev', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
+      className={cx('ev', o.category === 'exam' && 'exam', o.done && 'done', past && 'past', compact && 'compact', narrow && 'narrow', o.ghost && 'ghost', dragging && 'dragging', leaving && `leaving-${leaving}`, o.source === 'feed' && 'readonly', !seg.startsHere && 'cont-top', !seg.endsHere && 'cont-bottom')}
       style={style}
       onPointerDown={(e) => onDrag(e, o, 'move')}
       // Without a pointer: a screen reader or another program that presses the button.
@@ -349,8 +366,8 @@ function EventBlock({ seg, offset, px, column, bodyHeight, dragging, leaving, on
       onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
     >
       <div className="ev-main">
-        <span className="ev-title">
-          {subject && <ClassMark s={subject} plain />}
+        <span className={cx('ev-title', titleLines === 1 && 'one')}>
+          {subject && width >= SHORT_TIME && <ClassMark s={subject} plain />}
           {title}
         </span>
         {showTime && <span className="ev-time">{width < SHORT_TIME ? fmtTime(o.start, tz, doc.settings.hour12) : time}</span>}
