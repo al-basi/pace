@@ -1,3 +1,4 @@
+import { canBeDone } from '../../../core/done'
 import { shortName } from '../../../core/subjects'
 import { MapPin } from 'lucide-react'
 import { useMemo, useRef } from 'react'
@@ -83,12 +84,12 @@ export function AgendaView() {
                 const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
                 return (
                   <li key={o.key} data-key={o.key} className={cx('agenda-row', o.done && 'done', o.ghost && 'ghost')} style={colorVar(o.color)}>
-                    {o.ghost ? <span className="agenda-ghost">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
+                    {o.ghost ? <span className="agenda-ghost">AI</span> : !canBeDone(o) ? <span className="no-check" /> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
                     <button
                       type="button"
                       className="agenda-main"
                       onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
-                      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
+                      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost || !canBeDone(o) ? undefined : () => setDone(dispatch, o, !o.done))}
                     >
                       <span className="agenda-time">{whenText(o, tz, hour12, day)}</span>
                       <span className="agenda-bar" />

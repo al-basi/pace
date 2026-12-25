@@ -70,6 +70,7 @@ function event(v: unknown, calendarIds: Set<string>): LocalEvent | null {
     allDay: allDay || undefined,
     date: allDay ? str(v.date) : undefined,
     endDate: allDay ? str(v.endDate) : undefined,
+    busy: v.busy === true || undefined,
     location: optStr(v.location),
     notes: optStr(v.notes),
     done: v.done === true || undefined,

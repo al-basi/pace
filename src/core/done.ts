@@ -25,6 +25,13 @@ export function overlayOf(overlays: Doc['overlays'], keys: string[]): Overlay | 
 /** All keys of an event: its own, and those of its copies in other calendars. */
 export const keysOf = (o: Pick<Occurrence, 'key' | 'copies'>): string[] => [o.key, ...(o.copies ?? []).map((c) => c.key)]
 
+/**
+ * A birthday is not something to finish. A lecture or a study session is, also without an hour, and so
+ * may be what a school puts on a whole day for a class: many write their deadlines that way.
+ */
+export const canBeDone = (o: Pick<Occurrence, 'allDay' | 'category' | 'done' | 'source' | 'subjectId'>): boolean =>
+  !o.allDay || o.done || !['other', 'exam'].includes(o.category) || (o.source === 'feed' && !!o.subjectId)
+
 const tick = ({ doneAt: _, ...todo }: Todo, done: boolean, at: number): Todo => (done ? { ...todo, doneAt: at } : todo)
 
 export function setDone(doc: Doc, key: string, done: boolean, at: number, cascade: boolean): Doc {

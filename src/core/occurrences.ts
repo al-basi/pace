@@ -31,6 +31,7 @@ function decorateLocal(e: LocalEvent, cal: Calendar, subjects: Subject[], byId: 
     start,
     end,
     allDay: !!e.allDay,
+    ...(e.allDay && e.busy ? { busy: true } : {}),
     location: e.location,
     notes: e.notes,
     done: !!e.done,

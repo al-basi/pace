@@ -9,7 +9,7 @@ const { join, resolve } = require('path')
 const REPO = resolve(__dirname, '../../..')
 const PARTS = ['home', 'views', 'classes', 'canvas', 'chat', 'shell', 'notes', 'data', 'quickadd', 'calendar']
 // Look over every page in several sizes, as a new student and in the demo week. Only in the full run.
-const LOOKS = { fits: '', 'fits-demo': '--demo', 'fits-windows': '--demo', 'small-widgets': '--now=2026-10-14T13:00', 'todo-or-event': '', 'undo-in-fields': '' }
+const LOOKS = { 'all-day': '--now=2027-01-13T09:00', fits: '', 'fits-demo': '--demo', 'fits-windows': '--demo', 'small-widgets': '--now=2026-10-14T13:00', 'todo-or-event': '', 'undo-in-fields': '' }
 // More windows than this at once make each other late.
 const AT_ONCE = availableParallelism() >= 12 ? 3 : 2
 const LONGEST = 170_000

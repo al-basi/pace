@@ -160,6 +160,8 @@ interface Store {
   dispatch(action: Action): void
   /** Shows an event that is saved once something is written in it. */
   startEvent(event: LocalEvent): void
+  /** The event that was just made by clicking in the calendar, while nothing is written in it. */
+  freshId: string | null
   dropNewEvent(keep?: string): void
   toasts: Toast[]
   toast(text: string, opts?: { undo?: boolean; error?: boolean }): void
@@ -195,7 +197,7 @@ let toastId = 1
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [saved, setDoc] = useState<Doc | null>(null)
-  const { doc, dispatch, startEvent, dropNewEvent } = useNewEvent(saved, api.dispatch)
+  const { doc, dispatch, startEvent, dropNewEvent, freshId } = useNewEvent(saved, api.dispatch)
   const [feeds, setFeeds] = useState<Feeds>({})
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [labels, setLabels] = useState<{ undo: string | null; redo: string | null }>({ undo: null, redo: null })
@@ -343,6 +345,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dispatch,
     startEvent,
     dropNewEvent,
+    freshId,
     toasts,
     toast,
     dismissToast

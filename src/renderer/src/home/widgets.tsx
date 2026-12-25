@@ -9,8 +9,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ComponentType, type Re
 import { waitingFor } from '../../../core/moments'
 import { packColumns } from '../../../core/calendar-layout'
 import { WIDGET_CATALOG } from '../../../core/defaults'
-import { keysOf } from '../../../core/done'
-import { freeSlots } from '../../../core/freetime'
+import { keysOf, canBeDone } from '../../../core/done'
+import { freeSlots, takesTime } from '../../../core/freetime'
 import { leftToday, toHandIn } from '../../../core/headline'
 import { activeDays, examPace, streak, studyMinutesByDay, weekLoad, type PaceStatus } from '../../../core/stats'
 import { DAY, HOUR, MIN, addDays, dayKey, dayStart, diffDays, fmtDayShort, fmtDuration, fmtTime, isoWeek, minutesOfDay, parseDayKey, startOfWeek, weekdayOf, WEEKDAYS } from '../../../core/time'
@@ -120,7 +120,7 @@ function AgendaRow({ o, past, day }: { o: ViewOcc; past?: boolean; day: string }
         {/* What was kept for it. It is ticked in the event itself, one press away. */}
         {kept.length > 0 && <span className="row-kept">{kept.length > 1 ? t('{title} and {n} more', { title: kept[0].title, n: kept.length - 1 }) : kept[0].title}</span>}
       </button>
-      <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />
+      {canBeDone(o) && <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
     </li>
   )
 }
@@ -358,6 +358,7 @@ function ProgressBar({ w, configuring }: WidgetProps) {
   const from = dayStart(range === 'today' ? today : range === 'month' ? today.slice(0, 8) + '01' : weekStart, tz)
   const to = range === 'today' ? dayStart(addDays(today, 1), tz) : range === 'month' ? from + 32 * DAY : dayStart(addDays(weekStart, 7), tz)
   const list = all.filter((o) => {
+    if (!canBeDone(o)) return false
     if (o.start < from || o.start >= to) return false
     if (range === 'month' && dayKey(o.start, tz).slice(0, 7) !== today.slice(0, 7)) return false
     if (kind === 'calendar') return inAny(new Set([id]), o)
@@ -471,8 +472,8 @@ function StudyLoad() {
   const from = dayStart(weekStart, tz)
   const to = dayStart(addDays(weekStart, 7), tz)
   const data = useMemo(() => {
-    const week = visible.filter((o) => !o.ghost && !o.allDay && o.end > from && o.start < to)
-    const study = week.filter((o) => o.category === 'study')
+    const week = visible.filter((o) => !o.ghost && takesTime(o) && o.end > from && o.start < to)
+    const study = week.filter((o) => o.category === 'study' && !o.allDay)
     const planned = study.reduce((sum, o) => sum + (o.end - o.start), 0) / HOUR
     const done = study.filter((o) => o.done).reduce((sum, o) => sum + (o.end - o.start), 0) / HOUR
     const free = freeSlots({ busy: week, from, to, rules: doc.rules, tz, minMinutes: 30, now }).reduce((sum, s) => sum + (s.end - s.start), 0) / HOUR

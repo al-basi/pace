@@ -254,7 +254,7 @@ export function TimeGrid({ days }: { days: string[] }) {
       {items.length > 0 && (
         <div className="tg-allday" onPointerDownCapture={() => (closesPanel.current = panelIsOpen())}>
           {days.map((day, i) => (
-            <div key={day} data-day={day} className="tg-allday-cell" style={{ gridColumn: i + 2 }} onClick={() => !closesPanel.current && create({ start: 0, end: 0, allDay: true, date: day, endDate: addDays(day, 1) })} />
+            <div key={day} data-day={day} className="tg-allday-cell" style={{ gridColumn: i + 2 }} onClick={() => !closesPanel.current && create({ title: t('New'), start: 0, end: 0, allDay: true, date: day, endDate: addDays(day, 1) })} />
           ))}
           <div className="tg-lanes enters">
             <DayLanes items={items} days={days} rows={ALL_DAY_ROWS} drag={dayDrag} />

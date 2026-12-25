@@ -4,7 +4,7 @@
 
 import type { Change, Deadline, Doc, LocalEvent, Occurrence, Subject } from './types'
 import { keysOf } from './done'
-import { freeSlots } from './freetime'
+import { freeSlots, takesTime } from './freetime'
 import { STUDY_PLAN, findCalendar } from './proposals'
 import { subjectStats, shortName } from './subjects'
 import { termStartOf } from './occurrences'
@@ -43,12 +43,13 @@ function openPlan({ doc, occurrences, from, to, now }: Window, shortest: number)
   const { rules } = doc
   const tz = doc.settings.timezone
   const visible = new Set(doc.calendars.filter((c) => c.visible).map((c) => c.id))
-  const inWindow = occurrences.filter((o) => inAny(visible, o) && !o.allDay && o.end > from && o.start < to)
+  const inWindow = occurrences.filter((o) => inAny(visible, o) && takesTime(o) && o.end > from && o.start < to)
   let slots = freeSlots({ busy: inWindow, from, to, rules, tz, minMinutes: shortest, now })
   const load = new Map<string, number>() // busy minutes per day, to keep full days lighter
   const study = new Map<string, number>() // study minutes per day, capped by the rules
   const count = (map: Map<string, number>, day: string, minutes: number) => map.set(day, (map.get(day) ?? 0) + minutes)
   for (const o of inWindow) {
+    if (o.allDay) continue
     const minutes = (o.end - o.start) / MIN
     count(load, dayKey(o.start, tz), minutes)
     if (o.category === 'study') count(study, dayKey(o.start, tz), minutes)

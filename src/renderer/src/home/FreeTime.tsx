@@ -1,7 +1,7 @@
 // The gaps between everything else: how much of today is still open, and where.
 
 import { useMemo } from 'react'
-import { openTime } from '../../../core/freetime'
+import { openTime, takesTime } from '../../../core/freetime'
 import { MIN, WEEKDAYS, addDays, atTime, dayStart, diffDays, fmtDuration, fmtTime, parseHHMM, weekdayOf } from '../../../core/time'
 import { defaultCalendarId, newEvent, useUi } from '../app-context'
 import { t } from '../i18n'
@@ -17,7 +17,7 @@ export function FreeTime() {
   const { doc, visible, tz, today, now, dispatch, toast } = useStore()
   const ui = useUi()
   const { rules, settings } = doc
-  const slots = useMemo(() => openTime({ busy: visible.filter((o) => !o.allDay && !o.ghost), from: dayStart(today, tz), to: dayStart(addDays(today, DAYS), tz), rules, tz, minMinutes: SHORTEST, now }), [visible, today, tz, rules, now])
+  const slots = useMemo(() => openTime({ busy: visible.filter((o) => takesTime(o) && !o.ghost), from: dayStart(today, tz), to: dayStart(addDays(today, DAYS), tz), rules, tz, minMinutes: SHORTEST, now }), [visible, today, tz, rules, now])
   if (!slots.length) return <Empty>{t('No free time this week.')}</Empty>
 
   // Late in the evening today has nothing left to give, so the next day with a gap takes over.

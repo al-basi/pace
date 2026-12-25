@@ -1,6 +1,7 @@
 // Everything that is drawn on whole days: bars across them, exams and hand-ins,
 // and in the month every event. The all-day row and the month use the same pieces.
 
+import { canBeDone } from '../../../core/done'
 import { daysOf, fitLanes, isBar, layLanes, type Lane, type Span } from '../../../core/calendar-layout'
 import { shortLabel } from '../../../core/subjects'
 import { diffDays, fmtDayShort, fmtTime } from '../../../core/time'
@@ -88,7 +89,7 @@ function EventChip({ occ: o, lane, place, drag }: { occ: ViewOcc; lane: Lane<Day
       onPointerDown={(e) => drag.start(e, o, 'move')}
       // Without a pointer: a screen reader or another program that presses the button.
       onClick={(e) => e.detail === 0 && e.target === e.currentTarget && ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())}
-      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}
+      onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost || !canBeDone(o) ? undefined : () => setDone(dispatch, o, !o.done))}
     >
       {!o.allDay && <span className="mchip-time">{fmtTime(o.start, tz, doc.settings.hour12)}</span>}
       <span className="mchip-title">{shortLabel(o, o.subjectId ? subjects.get(o.subjectId) : undefined)}</span>
