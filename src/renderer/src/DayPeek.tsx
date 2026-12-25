@@ -1,6 +1,7 @@
 // One day in a side panel: tick things off, open an event, add something
 // quickly. The rest of the screen steps back while it is open.
 
+import { canBeDone } from '../../core/done'
 import { shortName, fullName } from '../../core/subjects'
 import { ClassMark } from './ClassMark'
 import { ArrowUpRight, MapPin, Plus, X } from 'lucide-react'
@@ -77,8 +78,8 @@ export function DayPeek({ day, onClose }: { day: string; onClose(): void }) {
             const subject = o.subjectId ? subjects.get(o.subjectId) : undefined
             return (
               <li key={o.key} data-key={o.key} className={cx('peek-row', o.done && 'done', o.ghost && 'ghost', !o.allDay && o.end <= now && 'past')} style={colorVar(o.color)}>
-                {o.ghost ? <span className="ai-tag">AI</span> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
-                <button type="button" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())} onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost ? undefined : () => setDone(dispatch, o, !o.done))}>
+                {o.ghost ? <span className="ai-tag">AI</span> : !canBeDone(o) ? <span className="no-check" /> : <Check checked={o.done} onChange={(v) => setDone(dispatch, o, v)} />}
+                <button type="button" onClick={(e) => ui.openEvent(o.key, e.currentTarget.getBoundingClientRect())} onKeyDown={itemKeys((rect) => ui.openEvent(o.key, rect), o.ghost || !canBeDone(o) ? undefined : () => setDone(dispatch, o, !o.done))}>
                   <span className="peek-title">
                     {subject && <ClassMark s={subject} plain />}
                     {o.label}

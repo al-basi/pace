@@ -1,7 +1,7 @@
 // Details and editing for one event, shown next to it.
 
 import { moveSpan } from '../../core/calendar-layout'
-import { keysOf, overlayOf } from '../../core/done'
+import { canBeDone, keysOf, overlayOf } from '../../core/done'
 import { shortName } from '../../core/subjects'
 import { ArrowUpRight, EyeOff, Link2, ListTodo, Lock, MapPin, Repeat2, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -9,12 +9,13 @@ import { activitiesOf } from '../../core/timetable'
 import { DAY, MIN, addDays, atTime, dayKey, diffDays, fmtDayLong, fmtDuration, fmtDayShort, fmtTime, isDayKey, minutesOfDay, parseHHMM, fmtHHMM } from '../../core/time'
 import type { Category, LocalEvent, Overlay } from '../../core/types'
 import { waitingFor } from '../../core/moments'
+import { readThought, thoughtAction } from '../../core/notes'
 import { newId } from '../../core/util'
 import { madeTodo, rememberCalendar, setDone, useUi } from './app-context'
 import { t } from './i18n'
 import { useStore, type ViewOcc } from './store'
 import { CommitInput, CommitTextarea, DateField, NumberField, TimeField } from './fields'
-import { Check, IconButton, Menu, Switch, colorVar, cx, useEscape } from './ui'
+import { Check, IconButton, Menu, Segmented, Switch, colorVar, cx, useEscape } from './ui'
 
 const CATEGORY_LABELS: Record<Category, string> = { lecture: 'Lecture', exercise: 'Exercise', lab: 'Lab', seminar: 'Seminar', exam: 'Exam', study: 'Study session', other: 'Other' }
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
@@ -23,7 +24,7 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[]
 const MESSAGE_ROOM = 72
 
 export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor?: DOMRect; onClose(): void }) {
-  const { visible, all } = useStore()
+  const { visible, all, freshId } = useStore()
   const occ: ViewOcc | undefined = visible.find((o) => o.key === occKey) ?? all.find((o) => keysOf(o).includes(occKey))
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -66,7 +67,7 @@ export function EventPanel({ occKey, anchor, onClose }: { occKey: string; anchor
   if (!occ) return null
   return (
     <div ref={ref} className="panel" role="dialog" aria-label={t('Event details')} style={{ ...colorVar(occ.color), left: pos?.left ?? -9999, top: pos?.top ?? 0 }}>
-      {occ.ghost ? <GhostBody occ={occ} onClose={onClose} /> : occ.source === 'local' ? <LocalBody occ={occ} onClose={onClose} /> : <FeedBody occ={occ} onClose={onClose} />}
+      {occ.ghost ? <GhostBody occ={occ} onClose={onClose} /> : occ.allDay && occ.eventId === freshId ? <NewBody occ={occ} onClose={onClose} /> : occ.source === 'local' ? <LocalBody occ={occ} onClose={onClose} /> : <FeedBody occ={occ} onClose={onClose} />}
     </div>
   )
 }
@@ -135,6 +136,55 @@ function TypeSelect({ value, onChange }: { value: string; onChange(v: string): v
         </option>
       ))}
     </select>
+  )
+}
+
+/** Something new on a day, without an hour. A to-do and an event are both that, so it asks which. */
+function NewBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
+  const { doc, tz, dispatch } = useStore()
+  const [text, setText] = useState('')
+  const [kind, setKind] = useState<'todo' | 'event'>('todo')
+  const input = useRef<HTMLInputElement>(null)
+  const saved = useRef(false)
+  const day = dayKey(occ.start, tz)
+  const save = () => {
+    const title = text.trim()
+    if (saved.current || !title) return
+    saved.current = true
+    if (kind === 'event') return dispatch({ type: 'event/update', id: occ.eventId!, patch: { title } })
+    dispatch({ type: 'event/remove', id: occ.eventId! })
+    const read = readThought(title, 'todo', doc.subjects, day)
+    // The day is the one that was clicked, so a day in the words stays in the words.
+    dispatch(thoughtAction({ kind: 'todo', text: read && !read.dueOn ? read.text : title, subjectId: read?.subjectId, dueOn: day }, newId(), Date.now()))
+  }
+  const latest = useRef(save)
+  latest.current = save
+  // Closing it keeps what was written, like every other field.
+  useEffect(() => () => latest.current(), [])
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+        if (kind === 'todo' || !text.trim()) onClose()
+      }}
+    >
+      <header className="panel-head">
+        <input ref={input} className="panel-title" value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'todo' ? t('What do you have to do?') : t('What is happening?')} aria-label={t('Title')} autoFocus />
+        <IconButton label={t('Close')} onClick={onClose}>
+          <X size={16} />
+        </IconButton>
+      </header>
+      <div className="panel-body">
+        <div className="panel-new">
+          <Segmented label={t('To-do or event')} value={kind} onChange={(k) => (setKind(k), input.current!.focus())} options={[{ value: 'todo', label: t('To-do') }, { value: 'event', label: t('Event') }]} />
+          <span>{fmtDayShort(day)}</span>
+          <button type="submit" className="btn primary small" disabled={!text.trim()}>
+            {t('Add')}
+          </button>
+        </div>
+      </div>
+    </form>
   )
 }
 
@@ -221,7 +271,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   return (
     <>
       <header className="panel-head">
-        <Check checked={!!ev.done} onChange={(v) => setDone(dispatch, occ, v)} />
+        {canBeDone(occ) && <Check checked={!!ev.done} onChange={(v) => setDone(dispatch, occ, v)} />}
         <CommitInput className="panel-title" value={ev.title} onCommit={(v) => update({ title: v.trim() || ev.title })} aria-label={t('Title')} autoFocus={ev.title === 'New event'} onFocus={(e) => ev.title === 'New event' && e.currentTarget.select()} />
         <IconButton label={t('Close')} onClick={onClose}>
           <X size={16} />
@@ -246,6 +296,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           )}
         </div>
         {(!todo || ev.allDay) && <Switch checked={!!ev.allDay} onChange={toggleAllDay} label={t('All day')} />}
+        {ev.allDay && <Switch checked={!!ev.busy} onChange={(busy) => update({ busy: busy || undefined })} label={t('Busy')} hint={t('No study time is planned then')} />}
         <div className="panel-grid">
           <span>{t('Calendar')}</span>
           <select
@@ -368,7 +419,7 @@ function FeedBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
   return (
     <>
       <header className="panel-head">
-        <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} label={occ.category !== 'lecture' ? undefined : occ.done ? t('Reviewed') : t('Mark as reviewed')} />
+        {canBeDone(occ) && <Check checked={occ.done} onChange={(v) => setDone(dispatch, occ, v)} label={occ.category !== 'lecture' ? undefined : occ.done ? t('Reviewed') : t('Mark as reviewed')} />}
         <h3 className="panel-title">{occ.label}</h3>
         <IconButton label={t('Close')} onClick={onClose}>
           <X size={16} />

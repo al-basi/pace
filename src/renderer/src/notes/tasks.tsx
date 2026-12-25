@@ -1,5 +1,6 @@
 // One line of a to-do list. Clicking its text opens it for editing: words, class, day, and time set aside.
 
+import { takesTime } from '../../../core/freetime'
 import { shortName, fullName } from '../../../core/subjects'
 import { CalendarClock, CalendarPlus, FileUp, NotebookPen, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -101,7 +102,7 @@ function useFindTime() {
     const calendarId = defaultCalendarId(doc)
     if (!calendarId) return toast(t('Add a calendar of your own first.'), { error: true })
     const now = Date.now()
-    const at = timeFor(todo, { busy: visible.filter((o) => !o.allDay && !(o.eventId && o.eventId === todo.eventId)), rules: doc.rules, tz, now, minutes: doc.settings.defaultEventMinutes })
+    const at = timeFor(todo, { busy: visible.filter((o) => takesTime(o) && !(o.eventId && o.eventId === todo.eventId)), rules: doc.rules, tz, now, minutes: doc.settings.defaultEventMinutes })
     if (!at) return toast(todo.dueOn && todo.dueOn >= dayKey(now, tz) ? t('No free time left before it is due.') : t('No free time in the next two weeks.'), { error: true })
     dispatch({ type: 'todo/plan', id: todo.id, event: newEvent(calendarId, { ...at, ...(todo.subjectId ? { subjectId: todo.subjectId } : {}) }) })
   }

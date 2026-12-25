@@ -42,6 +42,8 @@ export interface LocalEvent {
   date?: string
   /** All-day events: day after the last day (exclusive), YYYY-MM-DD. */
   endDate?: string
+  /** All-day events: nothing is planned on its days. */
+  busy?: boolean
   location?: string
   notes?: string
   done?: boolean
@@ -507,6 +509,8 @@ export interface Occurrence {
   start: number
   end: number
   allDay: boolean
+  /** All day, and nothing is planned on its days. */
+  busy?: boolean
   location?: string
   notes?: string
   description?: string

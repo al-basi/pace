@@ -13,15 +13,18 @@ export function useNewEvent(saved: Doc | null, send: (a: Action) => void) {
   const [event, setEvent] = useState<LocalEvent | null>(null)
   /** Set while nothing has been sent yet. */
   const unsaved = useRef<LocalEvent | null>(null)
+  const [freshId, setFresh] = useState<string | null>(null)
 
   const startEvent = useCallback((e: LocalEvent) => {
     unsaved.current = e
+    setFresh(e.id)
     setEvent(e)
   }, [])
   /** Forgets it, unless it has been saved or the panel for `keep` is still open. */
   const dropNewEvent = useCallback((keep?: string) => {
     if (!unsaved.current || keep === `l:${unsaved.current.id}`) return
     unsaved.current = null
+    setFresh(null)
     setEvent(null)
   }, [])
 
@@ -34,6 +37,7 @@ export function useNewEvent(saved: Doc | null, send: (a: Action) => void) {
         if (a.type === 'event/update' && Object.entries(patch).every(([k, v]) => e[k as keyof LocalEvent] === v)) return
         const next = { ...e, ...patch, id: e.id }
         unsaved.current = null
+        setFresh(null)
         setEvent(next)
         send({ type: 'event/add', event: next })
         if (a.type === 'event/update') return
@@ -49,5 +53,5 @@ export function useNewEvent(saved: Doc | null, send: (a: Action) => void) {
   }, [arrived])
 
   const doc = useMemo(() => (saved && event && !arrived ? { ...saved, events: [...saved.events, event] } : saved), [saved, event, arrived])
-  return { doc, dispatch, startEvent, dropNewEvent }
+  return { doc, dispatch, startEvent, dropNewEvent, freshId }
 }

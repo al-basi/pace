@@ -116,6 +116,19 @@
   padding: 12px 10px 6px 14px;
 }
 
+.panel-new {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.panel-new > span {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .panel-title {
   flex: 1;
   min-width: 0;
@@ -293,9 +306,13 @@ input.panel-title:hover {
 .panel-foot {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
   padding: 8px 10px;
   border-top: 1px solid var(--line);
+}
+
+.panel-foot .btn {
+  padding: 0 8px;
 }
 
 /* ---- Overlays ---- */

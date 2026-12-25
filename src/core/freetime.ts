@@ -1,6 +1,6 @@
 // Free time under the user's planning rules.
 
-import type { PlanningRules } from './types'
+import type { Occurrence, PlanningRules } from './types'
 import { holidayOn } from './holidays'
 import { MIN, addDays, atTime, dayKey, parseHHMM, weekdayOf } from './time'
 
@@ -14,7 +14,7 @@ export interface FreeSlot extends Interval {
 }
 
 export interface FreeTimeInput {
-  /** Timed commitments. All-day events should be left out by the caller. */
+  /** What `takesTime`. */
   busy: Interval[]
   from: number
   to: number
@@ -24,6 +24,9 @@ export interface FreeTimeInput {
   /** Nothing is free before this instant. */
   now?: number
 }
+
+/** A birthday lasts all day and leaves the day free. A trip does not, once it is marked as busy. */
+export const takesTime = (o: Pick<Occurrence, 'allDay' | 'busy'>): boolean => !o.allDay || !!o.busy
 
 export function mergeIntervals(list: Interval[]): Interval[] {
   const sorted = list.filter((i) => i.end > i.start).sort((a, b) => a.start - b.start)

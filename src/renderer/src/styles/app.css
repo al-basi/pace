@@ -487,6 +487,12 @@ input[type='radio'] {
   transition: background var(--med) var(--ease), box-shadow var(--fast);
 }
 
+/* Holds the place of the circle, so the names stay in one line. */
+.no-check {
+  width: 22px;
+  flex: none;
+}
+
 .check.small {
   width: 18px;
   height: 18px;

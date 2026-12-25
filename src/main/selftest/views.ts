@@ -165,6 +165,9 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   await wait(2500)
   bar = await box(twice)
   await drag(bar.right - 3, bar.top + 9, bar.right - 3 + wide, bar.top + 9)
+  // The clock moves on in between, as it does twice a minute.
+  await js(`window.dispatchEvent(new Event('focus'))`)
+  await wait(100)
   bar = await box(twice)
   check('the first of two quick drags is seen at once', Math.abs(bar.width - 3 * wide) < 12, `${Math.round(bar.width / wide)} days`)
   await drag(bar.left + 3, bar.top + 9, bar.left + 3 + wide, bar.top + 9)
@@ -179,8 +182,9 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   await key('Escape')
   const spot = (await rectOf(`.tg-allday-cell[data-day="${day(0)}"]`))!
   await click(spot.left + 30, spot.top + 6)
+  await js(`[...document.querySelectorAll('.panel [role="radio"]')].find((e) => e.innerText === 'Event').click()`)
   for (const ch of 'Bill') win.webContents.sendInputEvent({ type: 'char', keyCode: ch })
-  await key('Enter')
+  await pressButton('Return')
   const bill = getDoc().events[getDoc().events.length - 1]
   check('a click in the all-day row makes an all-day event', bill.title === 'Bill' && bill.allDay === true && bill.date === day(0) && bill.endDate === day(1))
 

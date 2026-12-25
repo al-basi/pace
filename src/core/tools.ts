@@ -7,7 +7,7 @@ import { assistantReads, classOf, isUnread, type CanvasSnapshot } from './canvas
 import { courseStates } from './canvas-courses'
 import { blocksToText } from './canvas-html'
 import { keysOf } from './done'
-import { freeSlots } from './freetime'
+import { freeSlots, takesTime } from './freetime'
 import { buildOccurrences, termStartOf } from './occurrences'
 import { pageById, pagesOf } from './pages'
 import { STUDY_PLAN, findSubjectRef, normalizeChanges } from './proposals'
@@ -168,7 +168,7 @@ function describe(o: Occurrence, doc: Doc) {
     weekday: WEEKDAYS[weekdayOf(dayKey(o.start, tz))],
     start: o.allDay ? dayKey(o.start, tz) : local(o.start, tz),
     end: o.allDay ? dayKey(o.end - 1, tz) : local(o.end, tz),
-    ...(o.allDay ? { all_day: true } : {}),
+    ...(o.allDay ? { all_day: true, busy_all_day: !!o.busy } : {}),
     calendar: cal?.name ?? '',
     editable: cal?.kind === 'local',
     ...(subject ? { subject: subject.code } : {}),
@@ -293,10 +293,10 @@ export function runTool(name: string, rawArgs: unknown, ctx: ToolContext): unkno
       const { from, to } = parseRange(args, tz)
       if (to - from > 62 * DAY) throw new ToolError('Ask for at most two months of free time at once.')
       const minMinutes = typeof args.min_minutes === 'number' && args.min_minutes > 0 ? args.min_minutes : doc.rules.lectureMinutes
-      const occ = buildOccurrences(doc, ctx.feeds, { from, to }).filter((o) => !o.allDay)
+      const occ = buildOccurrences(doc, ctx.feeds, { from, to }).filter(takesTime)
       const slots = freeSlots({ busy: occ, from, to, rules: doc.rules, tz, minMinutes, now: ctx.now })
       const planned: Record<string, number> = {}
-      for (const o of occ) if (o.category === 'study') planned[dayKey(o.start, tz)] = (planned[dayKey(o.start, tz)] ?? 0) + (o.end - o.start) / MIN
+      for (const o of occ) if (o.category === 'study' && !o.allDay) planned[dayKey(o.start, tz)] = (planned[dayKey(o.start, tz)] ?? 0) + (o.end - o.start) / MIN
       return {
         max_study_minutes_per_day: doc.rules.maxStudyHoursPerDay * 60,
         study_minutes_already_planned: planned,

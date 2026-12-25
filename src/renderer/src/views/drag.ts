@@ -74,9 +74,10 @@ export function saveSpan(dispatch: (a: Action) => void, o: ViewOcc, { start, end
 
 /** Keeps something where it was dropped until the document has caught up, so it does not jump back for a moment. */
 export function useDropped(): [(o: ViewOcc) => Span, (o: ViewOcc, span: Span) => void] {
-  const { visible, dispatch, tz } = useStore()
+  const { doc, dispatch, tz } = useStore()
   const [held, setHeld] = useState<{ key: string; span: Span } | null>(null)
-  useEffect(() => setHeld(null), [visible])
+  // Only the document can catch up. What is visible is also worked out again when the clock ticks.
+  useEffect(() => setHeld(null), [doc])
   const save = (o: ViewOcc, span: Span) => {
     if (span.start === o.start && span.end === o.end) return
     setHeld({ key: o.key, span })
