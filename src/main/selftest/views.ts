@@ -166,6 +166,7 @@ export async function views({ dispatch, getDoc, win, wait, js, mouse, drag, clic
   bar = await box(twice)
   await drag(bar.right - 3, bar.top + 9, bar.right - 3 + wide, bar.top + 9)
   bar = await box(twice)
+  check('the first of two quick drags is seen at once', Math.abs(bar.width - 3 * wide) < 12, `${Math.round(bar.width / wide)} days`)
   await drag(bar.left + 3, bar.top + 9, bar.left + 3 + wide, bar.top + 9)
   check('a second drag builds on the first, also before that is saved', event(twice).date === day(1) && event(twice).endDate === day(3), `${event(twice).date} to ${event(twice).endDate}`)
   win.webContents.send = send

@@ -8,6 +8,8 @@ const { join, resolve } = require('path')
 
 const REPO = resolve(__dirname, '../../..')
 const PARTS = ['home', 'views', 'classes', 'canvas', 'chat', 'shell', 'notes', 'data', 'quickadd', 'calendar']
+// Look over every page in several sizes, as a new student and in the demo week. Only in the full run.
+const LOOKS = { fits: '', 'fits-demo': '--demo', 'fits-windows': '--demo', 'small-widgets': '--now=2026-10-14T13:00', 'todo-or-event': '', 'undo-in-fields': '' }
 // More windows than this at once make each other late.
 const AT_ONCE = availableParallelism() >= 12 ? 3 : 2
 const LONGEST = 170_000
@@ -48,10 +50,10 @@ const run = (name, command) =>
 async function main() {
   // A failed build leaves the old one in place, and everything after it would test that.
   if (!(await run('build', 'npx electron-vite build'))) return false
-  const queue = chosen.length ? chosen : PARTS
+  const queue = chosen.length ? chosen : [...PARTS, ...Object.keys(LOOKS)]
   const lane = async () => {
     let good = true
-    for (let part = queue.shift(); part; part = queue.shift()) good = (await run(part, `npx electron . --selftest --part=${part}`)) && good
+    for (let part = queue.shift(); part; part = queue.shift()) good = (await run(part, part in LOOKS ? `npx electron .claude/skills/verify-pace/drive.cjs .claude/skills/verify-pace/journeys/${part}.cjs ${LOOKS[part]}` : `npx electron . --selftest --part=${part}`)) && good
     return good
   }
   const all = await Promise.all([run('types', 'npx tsc --noEmit -p tsconfig.json'), run('unit', 'npx vitest run --exclude **/*-speed.test.ts'), ...Array.from({ length: AT_ONCE }, lane)])

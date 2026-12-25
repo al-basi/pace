@@ -20,6 +20,9 @@ module.exports = async ({ js, doc, act, wait, key, press, type, check, shot }) =
   check('while writing, only the words are undone', (await doc()).todos.length === todos + 1)
   await key('a', 'control')
   await key('Backspace')
+  // The app writes things down by itself too.
+  await act({ type: 'ui/update', patch: { date: '2026-12-01' } })
+  await wait(300)
   await undo()
   check('also when they were rubbed out', (await doc()).todos.length === todos + 1)
 

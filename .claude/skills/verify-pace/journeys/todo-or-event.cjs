@@ -82,4 +82,18 @@ module.exports = async ({ js, doc, act, wait, key, press, type, has, drag, rect,
   const made = d.todos.find((t) => t.title === 'Clean the flat')
   check('an all-day event becomes a to-do on that day', !d.events.some((e) => e.id === 'day') && made?.dueOn === day && (await has('.due.to-do', 'Clean the flat')))
   check('with what was written in it', d.notes.some((n) => n.id === made?.pageId && n.text.includes('Windows too')))
+
+  // A study session with lectures in it stays where it is: a to-do has no place for them.
+  await act({ type: 'todo/add', todo: { id: 'study', title: 'Read about sets', createdAt: Date.now(), subjectId: 'm' } })
+  const three = new Date(new Date().setHours(3, 0, 0, 0)).getTime()
+  await act({ type: 'todo/plan', id: 'study', event: { id: 'session', calendarId, title: 'Read about sets', start: three, end: three + 36e5, subjectId: 'm' } })
+  await act({ type: 'event/update', id: 'session', patch: { linkedLectureKeys: ['some:lecture'] } })
+  await js(`document.querySelector('.tg-scroll').scrollTop = 0`)
+  await settle()
+  const block = await rect('.ev[data-key="l:session"]')
+  const head = await rect(`.tg-dayhead[data-day="${day}"]`)
+  await drag(block.x, block.top + 8, block.x, head.y)
+  await settle()
+  const kept = (await doc()).events.find((e) => e.id === 'session')
+  check('a session with lectures in it keeps them and its hours', kept?.linkedLectureKeys?.length === 1 && kept.start === three && !kept.allDay, kept)
 }
