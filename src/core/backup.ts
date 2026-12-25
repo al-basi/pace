@@ -361,7 +361,7 @@ export function sanitizeDoc(input: unknown, today: string): Doc {
     if (!dueOn) return x
     given.add(x.eventId!)
     const { eventId: _, ...rest } = x
-    return { ...rest, dueOn }
+    return { ...rest, dueOn: x.dueOn ?? dueOn }
   })
   if (given.size) events = events.filter((e) => !given.has(e.id))
 

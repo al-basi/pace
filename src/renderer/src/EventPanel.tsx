@@ -343,6 +343,7 @@ function LocalBody({ occ, onClose }: { occ: ViewOcc; onClose(): void }) {
           <button
             type="button"
             className="btn ghost danger"
+            title={todo && !ev.done ? t('Delete the to-do and its time') : undefined}
             onClick={() => {
               // Deleting a to-do from its time deletes the to-do. "Back to to-do" is there to keep it.
               dispatch(todo && !ev.done ? { type: 'todo/remove', id: todo.id } : { type: 'event/remove', id: ev.id })

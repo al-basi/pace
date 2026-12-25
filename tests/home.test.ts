@@ -106,7 +106,7 @@ describe('to-dos', () => {
 
   it('a planned to-do and its event are ticked as one, from either side', () => {
     const planned = reduce(doc, { type: 'todo/plan', id: 'a', event })
-    expect(planned.events).toEqual([event])
+    expect(planned.events).toEqual([{ ...event, subjectId: null }])
     expect(planned.todos[0].eventId).toBe('e')
     const fromTodo = reduce(planned, { type: 'todo/done', id: 'a', done: true, at: NOW })
     const fromEvent = reduce(planned, { type: 'done/set', key: 'l:e', done: true, at: NOW })

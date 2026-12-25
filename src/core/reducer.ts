@@ -175,7 +175,8 @@ export function undoLabel(a: Action): string | null {
 
 function toTodo(doc: Doc, a: Extract<Action, { type: 'event/toTodo' }>): Doc {
   const e = doc.events.find((x) => x.id === a.id)
-  if (!e) return doc
+  // A to-do has no place for the lectures a study session covers.
+  if (!e || e.linkedLectureKeys?.length) return doc
   const own = doc.todos.find((t) => t.eventId === e.id)
   const words = [e.location, e.notes].filter(Boolean).join('\n')
   const about = own ? own.subjectId : a.subjectId
@@ -245,10 +246,11 @@ export function reduce(doc: Doc, a: Action): Doc {
         const cal = doc.calendars.find((c) => c.id === a.patch.calendarId)
         if (!cal || cal.kind !== 'local') return doc
       }
-      if (!doc.events.some((e) => e.id === a.id)) return doc
+      const was = doc.events.find((e) => e.id === a.id)
+      if (!was) return doc
       const { title, subjectId } = a.patch
-      // A to-do and its time are one thing to the student, so they have one name and one class.
-      const same = { ...(title ? { title } : {}), ...(subjectId !== undefined ? { subjectId: subjectId ?? undefined } : {}) }
+      // A to-do and its time are one thing to the student, so they have one name and one class. Time that was used is history.
+      const same = was.done ? {} : { ...(title ? { title } : {}), ...(subjectId !== undefined ? { subjectId: subjectId ?? undefined } : {}) }
       return {
         ...doc,
         events: doc.events.map((e) => (e.id === a.id ? { ...e, ...a.patch, id: e.id } : e)),
@@ -330,11 +332,11 @@ export function reduce(doc: Doc, a: Action): Doc {
       const title = a.patch.title?.trim()
       if (title === '' || !doc.todos.some((t) => t.id === a.id)) return doc
       const eventId = doc.todos.find((t) => t.id === a.id)!.eventId
-      const same = { ...(title ? { title } : {}), ...('subjectId' in a.patch ? { subjectId: a.patch.subjectId } : {}) }
+      const same = { ...(title ? { title } : {}), ...('subjectId' in a.patch ? { subjectId: a.patch.subjectId ?? null } : {}) }
       return {
         ...doc,
         todos: doc.todos.map((t) => (t.id === a.id ? { ...t, ...a.patch, ...(title ? { title } : {}) } : t)),
-        events: eventId && Object.keys(same).length ? doc.events.map((e) => (e.id === eventId ? { ...e, ...same } : e)) : doc.events
+        events: eventId && Object.keys(same).length ? doc.events.map((e) => (e.id === eventId && !e.done ? { ...e, ...same } : e)) : doc.events
       }
     }
     case 'todo/moveMany': {
@@ -354,8 +356,8 @@ export function reduce(doc: Doc, a: Action): Doc {
       // One to-do has one event: asked again, the one it has is moved, and says what the to-do says now.
       const has = doc.events.find((e) => e.id === todo.eventId && !e.done)
       const { start, end, title, subjectId } = a.event
-      if (has) return { ...doc, events: doc.events.map((e) => (e === has ? { ...e, start, end, title, subjectId, allDay: undefined, date: undefined, endDate: undefined } : e)) }
-      const added = reduce(doc, { type: 'event/add', event: a.event })
+      if (has) return { ...doc, events: doc.events.map((e) => (e === has ? { ...e, start, end, title, subjectId: subjectId ?? null, allDay: undefined, date: undefined, endDate: undefined } : e)) }
+      const added = reduce(doc, { type: 'event/add', event: { ...a.event, subjectId: subjectId ?? null } })
       return added === doc ? doc : { ...added, todos: added.todos.map((t) => (t.id === a.id ? { ...t, eventId: a.event.id } : t)) }
     }
     case 'note/add':

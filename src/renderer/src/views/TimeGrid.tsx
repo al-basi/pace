@@ -14,7 +14,7 @@ import { Check, colorVar, cx } from '../ui'
 import { dayAt, panelIsOpen, useCreate, useDayDrag, useDrag, useDropped, type Press } from './drag'
 import { useDues, type Due } from './due'
 import { itemKeys } from './item-keys'
-import { DayLanes, dayItems } from './lanes'
+import { DayLanes, HELD, dayItems } from './lanes'
 import { useSlide } from './use-slide'
 
 const SNAP = 15
@@ -154,12 +154,13 @@ export function TimeGrid({ days }: { days: string[] }) {
 
   /** The to-do an event is the time of. */
   const todoOf = (o: ViewOcc) => doc.todos.find((x) => x.eventId && x.eventId === o.eventId)
+  const linksOf = (o: ViewOcc) => !!doc.events.find((x) => x.id === o.eventId)?.linkedLectureKeys?.length
 
   const [dropped, save] = useDropped()
   const [drag, begin] = useDrag<GridDrag>(
     (d, e) => {
       if (d.occ && d.occ.source !== 'local') return d
-      const onto = d.mode === 'move' && d.occ!.eventId && !d.occ!.ghost && d.occ!.end - d.occ!.start <= DAY && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8 ? dayAt(e.clientX, e.clientY) : undefined
+      const onto = d.mode === 'move' && d.occ!.eventId && !d.occ!.ghost && !(todoOf(d.occ!) && linksOf(d.occ!)) && d.occ!.end - d.occ!.start <= DAY && e.clientY < scrollRef.current!.getBoundingClientRect().top - 8 ? dayAt(e.clientX, e.clientY) : undefined
       if (onto) return onto === d.onto ? d : { ...d, onto }
       if (d.onto) d = { ...d, onto: undefined }
       scrollAtEdge(e.clientY)
@@ -227,8 +228,8 @@ export function TimeGrid({ days }: { days: string[] }) {
   // Held above the hours it already looks like what it becomes there.
   const onto = moving?.onto
   const todo = onto && todoOf(moving!.occ!)
-  const held: Due[] = todo ? [{ key: 'held', kind: 'todo', title: todo.title, at: dayStart(onto, tz), day: onto, done: !!todo.doneAt, subject: doc.subjects.find((s) => s.id === todo.subjectId) }] : []
-  const heldBar: ViewOcc[] = onto && !todo ? [{ ...moving!.occ!, key: 'held', allDay: true, start: dayStart(onto, tz), end: dayStart(addDays(onto, 1), tz) }] : []
+  const held: Due[] = todo ? [{ key: HELD, kind: 'todo', title: todo.title, at: dayStart(onto, tz), day: onto, done: !!todo.doneAt, subject: doc.subjects.find((s) => s.id === todo.subjectId) }] : []
+  const heldBar: ViewOcc[] = onto && !todo ? [{ ...moving!.occ!, key: HELD, allDay: true, start: dayStart(onto, tz), end: dayStart(addDays(onto, 1), tz) }] : []
   const items = dayItems([...bars, ...heldBar], [...dues.filter((d) => days.includes(d.day)), ...held], dayDrag, { start: from, end: to }, tz)
   const closesPanel = useRef(false)
 

@@ -222,7 +222,7 @@ function TodoRow({ todo, subject, day, about, hideClass, markClass, hideDay, ope
                 {waits.name}
               </button>
             )}
-            {planned ? (
+            {planned?.linkedLectureKeys?.length ? null : planned ? (
               <button type="button" className="btn small" onClick={() => dispatch(madeTodo({ eventId: planned.id }, todo.dueOn ?? dayKey(planned.start, tz)))}>
                 <X size={14} />
                 {plannedText(planned.start, today, tz, doc.settings.hour12)}

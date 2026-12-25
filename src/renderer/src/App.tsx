@@ -240,13 +240,10 @@ export function App() {
     return () => window.removeEventListener('pace:proposal', on)
   }, [doc, tz, view, dispatch, toast])
 
-  /** Something was typed since the document last changed. */
-  const typed = useRef(false)
+  /** The field that was emptied by hand: its own undo brings the words back. */
+  const rubbedOut = useRef<EventTarget | null>(null)
   useEffect(() => {
-    typed.current = false
-  }, [doc])
-  useEffect(() => {
-    const on = () => (typed.current = true)
+    const on = (e: Event) => (rubbedOut.current = (e.target as HTMLInputElement).value === '' ? e.target : null)
     window.addEventListener('input', on, true)
     return () => window.removeEventListener('input', on, true)
   }, [])
@@ -260,7 +257,7 @@ export function App() {
       // A field has its own undo for what is written in it. A list, a switch or a field that was emptied by keeping its words has none.
       const words = el.tagName === 'TEXTAREA' || el.isContentEditable || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'button'].includes(el.type))
       const empty = !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '').trim())
-      const ownUndo = words && (!empty || typed.current)
+      const ownUndo = words && (!empty || rubbedOut.current === el)
       if (mod && e.key.toLowerCase() === 'z' && !ownUndo) {
         e.preventDefault()
         return e.shiftKey ? api.redo() : api.undo()

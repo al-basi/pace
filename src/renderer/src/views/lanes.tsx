@@ -30,18 +30,21 @@ export function whenText(o: ViewOcc, tz: string, hour12: boolean, day?: string):
   return o.allDay ? t('All day') : `${start}–${fmtTime(o.end, tz, hour12)}`
 }
 
+/** The key of something that is held over a day it is not on yet. */
+export const HELD = 'held'
+
 /** What touches the days from `from` up to `to`, most important first: that is what stays visible when a day is full. */
 export function dayItems(events: ViewOcc[], dues: Due[], drag: DayDragger, { start: from, end: to }: Span, tz: string): DayItem[] {
-  // Days in a row first: one full day would otherwise hide a trip on all the others.
-  const long = (i: DayItem) => i.first !== i.last
-  const rank = (i: { occ: ViewOcc; first: string; last: string }) => (i.occ.key === drag.dragging ? 0 : i.first !== i.last ? 1 : i.occ.allDay ? 2 : 3)
+  // What is held in the air must be seen. Then days in a row: one full day would otherwise hide a trip on all the others.
+  const long = (i: DayItem) => i.first !== i.last || i.occ?.key === drag.dragging || i.occ?.key === HELD
+  const rank = (i: { occ: ViewOcc; first: string; last: string }) => (i.occ.key === drag.dragging || i.occ.key === HELD ? 0 : i.first !== i.last ? 1 : i.occ.allDay ? 2 : 3)
   const items = events.flatMap((occ) => {
     const { start, end } = drag.now(occ)
     if (start >= to || (end <= from && !(start === end && start >= from))) return []
     return [{ occ, start, ...daysOf({ allDay: occ.allDay, start, end }, tz) }]
   })
   items.sort((a, b) => rank(a) - rank(b) || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0) || diffDays(b.first, b.last) - diffDays(a.first, a.last) || a.start - b.start)
-  return [...items.filter(long), ...[...dues].sort((a, b) => Number(a.done) - Number(b.done)).map((due) => ({ first: drag.dayOf(due), last: drag.dayOf(due), due })), ...items.filter((i) => !long(i))]
+  return [...items.filter(long), ...[...dues].sort((a, b) => Number(b.key === HELD) - Number(a.key === HELD) || Number(a.done) - Number(b.done)).map((due) => ({ first: drag.dayOf(due), last: drag.dayOf(due), due })), ...items.filter((i) => !long(i))]
 }
 
 export function DayLanes({ items, days, rows, drag }: { items: DayItem[]; days: string[]; rows: number; drag: DayDragger }) {
