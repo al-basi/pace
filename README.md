@@ -4,6 +4,10 @@
 
 A desktop calendar built for students. Bring in your timetable, tick off lectures as you review them, arrange your own home screen, and let the assistant plan the week on your ChatGPT plan. It suggests, and you decide.
 
+<a href="https://github.com/al-basi/pace/releases/latest/download/Pace-Setup.exe"><img src="docs/download.svg" width="264" height="52" alt="Download for Windows"></a>
+
+Free and open source. It updates itself. [What is new](https://github.com/al-basi/pace/releases/latest)
+
 ![Home](docs/screenshots/home.jpg)
 
 - **Your calendars in one place.** Subscribe to your school's timetable, Google Calendar or any iCal link (read-only, kept up to date), and keep your own calendars next to them.
@@ -28,9 +32,11 @@ A desktop calendar built for students. Bring in your timetable, tick off lecture
 
 ## Download
 
-Get `Pace-Setup-<version>.exe` from the [latest release](../../releases/latest) and open it. Pace installs for your user, without administrator rights.
+1. [Download Pace-Setup.exe](https://github.com/al-basi/pace/releases/latest/download/Pace-Setup.exe). The link always gives the newest version.
+2. Open the file. Windows may say that it does not know the app, because the installer is not signed yet. Choose "More info", then "Run anyway".
+3. Pace starts by itself. It is installed for your user only, so you do not need administrator rights.
 
-Windows may say that it does not know the app, because the installer is not signed yet. Choose "More info", then "Run anyway".
+You need 64-bit Windows 10 or 11. Older versions are under [Releases](https://github.com/al-basi/pace/releases).
 
 Pace looks for a new version when it starts and every six hours, downloads it, and shows "Restart to update". You can switch that off under Settings, General. macOS and Linux have no download yet, but Pace runs there from the source code.
 
@@ -39,8 +45,8 @@ Pace looks for a new version when it starts and every six hours, downloads it, a
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```bash
-git clone <this repository>
-cd <its folder>
+git clone https://github.com/al-basi/pace.git
+cd pace
 npm install
 npm run dev        # start the app with live reload
 ```
@@ -55,7 +61,7 @@ Other commands:
 | `node .claude/skills/verify-pace/check.cjs` | Builds and runs every check side by side, in two to three minutes. The folder also explains how to drive the app from a script |
 | `npm run screenshots` | Regenerates `docs/screenshots` from demo data (`PACE_SHOTS=folder` for every screen) |
 | `npm run typecheck` | TypeScript check |
-| `npm run dist` | Build a Windows installer (`dist/Pace-Setup-<version>.exe`) with electron-builder |
+| `npm run dist` | Build a Windows installer (`dist/Pace-Setup.exe`) with electron-builder |
 
 To look around without your own data, choose "Try the demo week" on first start, or run `npx electron . --demo` with an empty data folder (`PACE_DATA_DIR=some/folder`).
 
@@ -139,8 +145,9 @@ Some choices worth knowing about:
 
 1. Raise the version: `npm version minor` (or `patch`). This commits it and makes the tag.
 2. `git push --follow-tags`. GitHub tests the code, builds the installer and puts it in a draft release (`.github/workflows/release.yml`).
-3. Read the draft under Releases, write what is new, and publish it. Everyone who has Pace gets it from then on.
+3. Read the draft under Releases, write what is new, and publish it. Everyone who has Pace gets it from then on, and the download link gives it to everyone else.
 
+The installer is called `Pace-Setup.exe` in every release. The download link depends on that name.
 Updates are read without a login, so they work only while the repository is public.
 
 ## Contributing
