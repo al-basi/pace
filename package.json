@@ -1,6 +1,6 @@
 {
   "name": "pace",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Pace — a customizable study calendar where your own AI assistant plans the week, and you approve every change.",
   "main": "out/main/index.js",
   "author": "Pace contributors",
@@ -28,7 +28,7 @@
     ],
     "win": {
       "target": "nsis",
-      "artifactName": "Pace-Setup-${version}.${ext}"
+      "artifactName": "Pace-Setup.${ext}"
     },
     "mac": {
       "target": "dmg"
