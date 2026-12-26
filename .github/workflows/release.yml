@@ -29,6 +29,10 @@ jobs:
       # The installer looks for updates in the repository that built it.
       - name: Build the installer
         shell: bash
-        run: npx electron-builder --win --publish always -c.publish.owner="$GITHUB_REPOSITORY_OWNER" -c.publish.repo="${GITHUB_REPOSITORY#*/}"
+        run: npx electron-builder --win --publish never -c.publish.owner="$GITHUB_REPOSITORY_OWNER" -c.publish.repo="${GITHUB_REPOSITORY#*/}"
+      # electron-builder uploads files side by side, and each one may make a draft of its own.
+      - name: Put it in a draft release
+        shell: bash
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Pace ${GITHUB_REF_NAME#v}" --generate-notes dist/Pace-Setup.exe dist/Pace-Setup.exe.blockmap dist/latest.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
